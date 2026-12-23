@@ -7,7 +7,10 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "map/map_version_id.h"
@@ -36,6 +39,19 @@ namespace rme::tfs_rust {
 
 	/// Nothing for a map outside a server folder.
 	[[nodiscard]] std::optional<DataRoot> FindDataRoot(const std::filesystem::path& map_file);
+
+	enum class Companion : uint8_t { Spawns, Houses };
+
+	/// The name the server looks for first.
+	[[nodiscard]] std::string CompanionNameFor(Companion kind, std::string_view stem);
+
+	/// The file beside the map that the server reads, or the name for a new one. `header_name` is the name in the map file.
+	[[nodiscard]] std::string CompanionName(
+		Companion kind,
+		std::string_view stem,
+		std::string_view header_name,
+		const std::function<bool(const std::string&)>& exists
+	);
 
 	/// The item changes on top of items.ron that exist, in the order they are applied.
 	[[nodiscard]] std::vector<std::filesystem::path> ItemOverlays(const DataRoot& data, uint32_t rules_version);

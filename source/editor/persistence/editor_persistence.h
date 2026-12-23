@@ -33,6 +33,9 @@ public:
 	);
 	static bool importMiniMap(Editor& editor, FileName filename, int import, int import_x_offset, int import_y_offset, int import_z_offset);
 
+	// Names the companion files of a map after its new file name.
+	static void nameCompanions(Map& map, const std::string& stem);
+
 private:
     static void alignForceLoadedMapVersion(Map& map, std::optional<MapVersionID> reference_otbm, int active_protocol, uint32_t active_items_major);
 	static void importTowns(Editor& editor, Map& imported_map, const Position& offset, ImportType house_import_type, std::unordered_map<uint32_t, uint32_t>& town_id_map);

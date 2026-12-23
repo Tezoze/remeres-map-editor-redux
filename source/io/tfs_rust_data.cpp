@@ -4,6 +4,7 @@
 
 #include "io/tfs_rust_data.h"
 
+#include <algorithm>
 #include <span>
 #include <string>
 #include <system_error>
@@ -67,6 +68,28 @@ namespace rme::tfs_rust {
 			}
 		}
 		return std::nullopt;
+	}
+
+	std::string CompanionNameFor(Companion kind, std::string_view stem) {
+		return std::string(stem) + (kind == Companion::Spawns ? "-spawn.xml" : "-houses.xml");
+	}
+
+	std::string CompanionName(
+		Companion kind,
+		std::string_view stem,
+		std::string_view header_name,
+		const std::function<bool(const std::string&)>& exists
+	) {
+		// The same order as in the server (pipeline.rs).
+		std::vector<std::string> names{CompanionNameFor(kind, stem)};
+		if (kind == Companion::Houses) {
+			names.push_back(std::string(stem) + "-house.xml");
+		}
+		if (!header_name.empty()) {
+			names.emplace_back(header_name);
+		}
+		const auto found = std::ranges::find_if(names, exists);
+		return found == names.end() ? names.front() : *found;
 	}
 
 	std::vector<fs::path> ItemOverlays(const DataRoot& data, uint32_t rules_version) {

@@ -36,6 +36,7 @@ protected:
 	wxChoice* town_id_field;
 	wxSpinCtrl* id_field;
 	wxTextCtrl* rent_field;
+	wxTextCtrl* size_field = nullptr; // only for TFS-RUST maps
 	wxCheckBox* guildhall_field;
 
 	std::vector<uint32_t> town_ids_;

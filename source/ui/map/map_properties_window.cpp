@@ -185,6 +185,10 @@ MapPropertiesWindow::MapPropertiesWindow(wxWindow* parent, MapTab* view, Editor&
 		for (wxChoice* locked : {version_choice, protocol_choice, compression_choice}) {
 			locked->Disable();
 		}
+		// The server finds these files by the name of the map.
+		for (wxTextCtrl* locked : {house_filename_ctrl, spawn_filename_ctrl}) {
+			locked->Disable();
+		}
 	}
 
 	version_choice->Bind(wxEVT_CHOICE, &MapPropertiesWindow::OnChangeVersion, this);

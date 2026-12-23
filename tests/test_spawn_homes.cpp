@@ -12,14 +12,18 @@
 #include "editor/persistence/editor_persistence.h"
 #include "game/creature.h"
 #include "game/creatures.h"
+#include "game/house.h"
 #include "game/materials.h"
 #include "game/spawn.h"
+#include "game/town.h"
 #include "io/iomap_otbm.h"
 #include "io/map_xml_io.h"
 #include "item_definitions/core/item_definition_store.h"
 #include "map/map.h"
 #include "map/map_region.h"
 #include "map/tile.h"
+#include "map/tile_operations.h"
+#include "map_diff/map_xml_meaning.h"
 #include "support/dialog_answers.h"
 #include "support/spawn_sample.h"
 
@@ -27,6 +31,7 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -34,6 +39,7 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <set>
 #include <string>
 #include <string_view>
 
@@ -171,6 +177,99 @@ namespace {
 		});
 		return floors;
 	}
+
+	constexpr uint16_t kChest = 200;
+
+	std::string houseFile(std::string_view rows) {
+		return std::format("<?xml version=\"1.0\"?>\n<houses>\n{}</houses>\n", rows);
+	}
+
+	/// A map file with five tiles of house 1 and two of house 2. Its header names a house file that does not exist.
+	struct HouseFixture {
+		SpawnFixture files;
+		MapVersion version;
+		fs::path map_file = files.root / "forgotten.otbm";
+
+		explicit HouseFixture(MapDialect dialect = MapDialect::TfsRust) : version(versionOf(dialect)) {
+			ResolvedItemDefinitionRow chest;
+			chest.server_id = kChest;
+			chest.client_id = kChest;
+			chest.flags = flagMask(ItemFlag::Unpassable);
+			g_item_definitions.append(std::move(chest));
+
+			Map map;
+			map.convert(version);
+			for (int x = 0; x < 7; ++x) {
+				Tile* tile = map.getOrCreateTile(Position(100 + x, 100, 7));
+				tile->ground = Item::Create(kGrass);
+				tile->setHouseID(x < 5 ? 1 : 2);
+			}
+			// Where the houses are entered.
+			map.getOrCreateTile(Position(100, 101, 7))->ground = Item::Create(kGrass);
+			map.setHouseFilename("forgotten-house.xml");
+			map.setSpawnFilename("spawns.xml");
+			IOMapOTBM writer(version);
+			REQUIRE(writer.saveMap(map, fileName(map_file)));
+			fs::remove(files.root / "forgotten-house.xml");
+		}
+
+		std::unique_ptr<Map> load() const {
+			auto map = std::make_unique<Map>();
+			map->convert(version);
+			IOMapOTBM reader(version);
+			INFO(reader.getError().utf8_string());
+			REQUIRE(reader.loadMap(*map, fileName(map_file)));
+			return map;
+		}
+
+		std::unique_ptr<Map> load(std::string_view rows) const {
+			write(files.root / "forgotten-houses.xml", houseFile(rows));
+			return load();
+		}
+
+		std::string save(Map& map) const {
+			IOMapOTBM writer(version);
+			REQUIRE(writer.saveMap(map, fileName(map_file)));
+			return read(files.root / map.getHouseFilename());
+		}
+
+		std::set<std::string> names() const {
+			std::set<std::string> names;
+			for (const auto& entry : fs::directory_iterator(files.root)) {
+				names.insert(entry.path().filename().string());
+			}
+			return names;
+		}
+	};
+
+	/// A map opened in an editor, into which its own file is imported.
+	struct ImportedHouses {
+		const HouseFixture& fixture;
+		CopyBuffer copybuffer;
+		Editor editor;
+
+		ImportedHouses(const HouseFixture& fixture, std::string_view rows) : fixture(fixture), editor(copybuffer, fixture.version) {
+			write(fixture.files.root / "forgotten-houses.xml", houseFile(rows));
+			IOMapOTBM reader(fixture.version);
+			REQUIRE(reader.loadMap(editor.map, fileName(fixture.map_file)));
+		}
+
+		/// Returns the house file after the import.
+		std::string run(int offset, ImportType houses) {
+			DialogAnswers dialogs(wxID_OK);
+			// The list of warnings needs a screen.
+			g_settings.setInteger(Config::SHOW_LOAD_WARNINGS_DIALOG, 0);
+			REQUIRE(EditorPersistence::importMap(editor, fileName(fixture.map_file), offset, 0, houses, IMPORT_DONT, false));
+			return fixture.save(editor.map);
+		}
+	};
+
+	constexpr std::string_view kCastle
+		= "\t<house name=\"Castle\" houseid=\"1\" entryx=\"100\" entryy=\"101\" entryz=\"7\" rent=\"19210\" townid=\"3\" size=\"687\" />\n";
+	constexpr std::string_view kCottage
+		= "\t<house name=\"Cottage\" houseid=\"2\" entryx=\"100\" entryy=\"101\" entryz=\"7\" rent=\"5\" townid=\"3\" size=\"9\" />\n";
+	constexpr std::string_view kEmptyHouse
+		= "\t<house name=\"Nowhere\" houseid=\"3\" entryx=\"900\" entryy=\"900\" entryz=\"6\" rent=\"5\" townid=\"3\" size=\"84\" />\n";
 
 } // namespace
 
@@ -426,6 +525,309 @@ TEST_CASE("standard_map_spawns_unchanged", "[spawn_homes]") {
 	CHECK(EditorOperations::ApplyBulkSpawnSize(open.editor, 4, 30) == 1);
 }
 
+TEST_CASE("houses_load_from_plural_file", "[houses]") {
+	const HouseFixture fixture;
+	const std::string rows = std::string(kCastle) + std::string(kCottage);
+	{
+		const auto map = fixture.load(rows);
+		CHECK(map->getWarnings().empty());
+		CHECK(map->getHouseFilename() == "forgotten-houses.xml");
+		const House* castle = map->houses.getHouse(1);
+		REQUIRE(castle);
+		CHECK(castle->name == "Castle");
+		CHECK(castle->rent == 19210);
+		CHECK(castle->townid == 3);
+		CHECK(castle->getExit() == Position(100, 101, 7));
+		CHECK(fixture.save(*map) == houseFile(rows));
+	}
+	CHECK(fixture.names() == std::set<std::string>{"forgotten.otbm", "forgotten-houses.xml", "spawns.xml"});
+	CHECK(read(fixture.map_file).contains("forgotten-houses.xml"));
+	CHECK_FALSE(read(fixture.map_file).contains("forgotten-house.xml"));
+	CHECK(fixture.load()->houses.getHouse(1)->name == "Castle");
+}
+
+TEST_CASE("house_file_in_another_folder_stops_saves", "[houses]") {
+	const HouseFixture fixture;
+	{
+		const auto map = fixture.load("");
+		map->setHouseFilename("sub/h.xml");
+		IOMapOTBM writer(fixture.version);
+		REQUIRE(writer.saveMap(*map, fileName(fixture.map_file)));
+	}
+	for (const char* name : {"forgotten-houses.xml", "h.xml"}) {
+		fs::remove(fixture.files.root / name);
+	}
+	fs::create_directories(fixture.files.root / "sub");
+	write(fixture.files.root / "sub" / "h.xml", houseFile(kCastle));
+	const auto map = fixture.load();
+	const auto houses = std::ranges::find(map->companions, "houses", &CompanionFile::label);
+	REQUIRE(houses != map->companions.end());
+	CHECK(houses->state == CompanionState::Unreadable);
+}
+
+TEST_CASE("house_file_round_trip", "[houses]") {
+	const HouseFixture fixture;
+	const std::string text = std::string(R"(<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made by hand -->
+<houses version="2">
+	<house name="Never used" houseid="1" townid="9" />
+)") + std::string(kEmptyHouse)
+		+ R"(	<!-- No town -->
+	<house paint="red" name="Tom &amp; &quot;Jo&quot;" houseid="1" entryx="100" entryy="101" entryz="7" rent="5" size="687" note="sold" />
+	<house houseid="2" entryx="7" entryy="0" entryz="99" rent="many" guildhall="0" townid="3" size="0">
+		<door id="1" />
+	</house>
+	<house name="Merchants Guild" houseid="4" />
+	<house name="Halfway" houseid="6" guildhall=" True " />
+	<house name="Guild Ruins" houseid="7" guildhall=" 0 " />
+	<house name="Lost" />
+	<shed houseid="5" />
+</houses>
+)";
+	write(fixture.files.root / "forgotten-houses.xml", text);
+	const auto map = fixture.load();
+	const House* tom = map->houses.getHouse(1);
+	REQUIRE(tom);
+	CHECK(tom->name == "Tom & \"Jo\"");
+	CHECK(tom->townid == 0);
+	REQUIRE(map->houses.getHouse(3));
+	CHECK(map->houses.getHouse(3)->name == "Nowhere");
+	CHECK(map->houses.getHouse(4)->guildhall);
+	CHECK_FALSE(map->houses.getHouse(2)->guildhall);
+	CHECK(map->houses.getHouse(6)->guildhall);
+	CHECK_FALSE(map->houses.getHouse(7)->guildhall);
+
+	const std::string saved = fixture.save(*map);
+	CHECK(saved == text);
+	const auto differences = rme::map_diff::CompareHouseXml(text, saved);
+	REQUIRE(differences);
+	CHECK(differences->empty());
+}
+
+TEST_CASE("houses_without_a_row_get_none", "[houses]") {
+	const HouseFixture fixture;
+	const auto map = fixture.load(kCastle);
+	REQUIRE(map->houses.getHouse(2));
+	CHECK(fixture.save(*map) == houseFile(kCastle));
+	map->houses.getHouse(2)->setExit(Position(100, 101, 7));
+	CHECK(fixture.save(*map).contains("houseid=\"2\" entryx=\"100\""));
+}
+
+TEST_CASE("furniture_does_not_change_house_size", "[houses]") {
+	const HouseFixture fixture;
+	const auto map = fixture.load(kCastle);
+	House* castle = map->houses.getHouse(1);
+	REQUIRE(castle);
+	Tile* tile = map->getTile(102, 100, 7);
+	REQUIRE(tile);
+	const size_t walkable = castle->size();
+	tile->addItem(Item::Create(kChest));
+	TileOperations::update(tile);
+	REQUIRE(castle->size() == walkable - 1);
+	CHECK(fixture.save(*map) == houseFile(kCastle));
+
+	castle->removeTile(tile);
+	CHECK(fixture.save(*map).contains("size=\"686\""));
+	castle->addTile(tile);
+	CHECK(fixture.save(*map) == houseFile(kCastle));
+}
+
+TEST_CASE("changed_house_changes_only_its_values", "[houses]") {
+	const HouseFixture fixture;
+	const std::string before = "\t<house note=\"x\" name=\"Guild One\" houseid=\"1\" rent=\"07\" size=\"687\" />\n";
+	const auto map = fixture.load(before + std::string(kCottage) + std::string(kEmptyHouse));
+	House* guild = map->houses.getHouse(1);
+	REQUIRE(guild);
+	const std::string rest = std::string(kCottage) + std::string(kEmptyHouse);
+
+	SECTION("a new name") {
+		// The server takes a house for a guildhall by its name.
+		guild->setDetails("Tower", 7, true, 0);
+		CHECK(
+			fixture.save(*map)
+			== houseFile("\t<house note=\"x\" name=\"Tower\" houseid=\"1\" rent=\"07\" size=\"687\" guildhall=\"true\" />\n" + rest)
+		);
+	}
+	SECTION("no guildhall") {
+		guild->setDetails("Guild One", 8, false, 0);
+		CHECK(
+			fixture.save(*map)
+			== houseFile("\t<house note=\"x\" name=\"Guild One\" houseid=\"1\" rent=\"8\" size=\"687\" guildhall=\"false\" />\n" + rest)
+		);
+	}
+	SECTION("a new number") {
+		map->convertHouseTiles(1, 9);
+		map->houses.changeId(guild, 9);
+		CHECK(fixture.save(*map) == houseFile("\t<house note=\"x\" name=\"Guild One\" houseid=\"9\" rent=\"07\" size=\"687\" />\n" + rest));
+	}
+	SECTION("removed") {
+		map->houses.removeHouse(guild);
+		CHECK(fixture.save(*map) == houseFile(rest));
+	}
+	SECTION("replaced by a new house") {
+		map->houses.removeHouse(guild);
+		auto added = std::make_unique<House>(*map);
+		added->setID(1);
+		added->name = "New";
+		REQUIRE(map->houses.addHouse(std::move(added)));
+		map->houses.getHouse(1)->addTile(map->getTile(100, 100, 7));
+		CHECK(
+			fixture.save(*map)
+			== houseFile(
+				rest + "\t<house name=\"New\" houseid=\"1\" entryx=\"0\" entryy=\"0\" entryz=\"0\" rent=\"0\" townid=\"0\" size=\"1\" />\n"
+			)
+		);
+	}
+}
+
+TEST_CASE("imported_houses_keep_size_and_exit", "[houses]") {
+	const HouseFixture fixture;
+	ImportedHouses open(fixture, std::string(kCastle));
+	const auto tileCount = [&](uint32_t id) {
+		const House* house = open.editor.map.houses.getHouse(id);
+		return house ? house->getTiles().size() : 0;
+	};
+
+	SECTION("as houses of their own") {
+		const std::string saved = open.run(50, IMPORT_INSERT);
+		CHECK(saved.starts_with("<?xml version=\"1.0\"?>\n<houses>\n" + std::string(kCastle)));
+		CHECK(saved.contains(
+			"<house name=\"Castle\" houseid=\"3\" entryx=\"150\" entryy=\"101\" entryz=\"7\" rent=\"19210\" townid=\"0\" size=\"687\" />"
+		));
+		// House 2 has neither a row nor an exit.
+		CHECK_FALSE(saved.contains("houseid=\"4\""));
+		CHECK(open.editor.map.houses.getHouse(4)->getExit() == Position());
+		CHECK(tileCount(4) == 2);
+	}
+	SECTION("over the tiles of the same houses") {
+		const std::string saved = open.run(1, IMPORT_INSERT);
+		// Four of the five tiles now belong to the copy.
+		CHECK(saved.contains("houseid=\"1\" entryx=\"100\" entryy=\"101\" entryz=\"7\" rent=\"19210\" townid=\"3\" size=\"683\""));
+		CHECK(saved.contains("houseid=\"3\" entryx=\"101\" entryy=\"101\" entryz=\"7\" rent=\"19210\" townid=\"0\" size=\"687\""));
+		CHECK(tileCount(1) == 1);
+		CHECK(tileCount(2) == 0);
+		CHECK(tileCount(3) == 5);
+		CHECK(tileCount(4) == 2);
+	}
+	SECTION("merged beside the old tiles") {
+		const std::string saved = open.run(50, IMPORT_MERGE);
+		CHECK(saved.contains("houseid=\"1\" entryx=\"150\" entryy=\"101\" entryz=\"7\" rent=\"19210\" townid=\"3\" size=\"692\""));
+		CHECK_FALSE(saved.contains("houseid=\"2\""));
+		CHECK(tileCount(1) == 10);
+	}
+	SECTION("merged over the old tiles") {
+		const std::string saved = open.run(1, IMPORT_MERGE);
+		CHECK(saved.contains("size=\"688\""));
+		CHECK(tileCount(1) == 6);
+		CHECK(tileCount(2) == 2);
+	}
+	SECTION("merged into a house with an exit") {
+		House* cottage = open.editor.map.houses.getHouse(2);
+		REQUIRE(cottage);
+		cottage->setExit(Position(100, 101, 7));
+		const auto type = GENERATE(IMPORT_MERGE, IMPORT_SMART_MERGE);
+		(void)open.run(50, type);
+		CHECK(cottage->getExit() == Position(100, 101, 7));
+		CHECK(tileCount(2) == 4);
+	}
+	SECTION("smart merge without such a house") {
+		open.editor.map.houses.removeHouse(open.editor.map.houses.getHouse(2));
+		(void)open.run(50, IMPORT_SMART_MERGE);
+		REQUIRE(tileCount(2) == 2);
+		CHECK(open.editor.map.houses.getHouse(2)->getTiles().front().x >= 150);
+	}
+}
+
+TEST_CASE("clear_invalid_houses", "[houses]") {
+	const auto dialect = GENERATE(MapDialect::TfsRust, MapDialect::Standard);
+	const HouseFixture fixture(dialect);
+	CopyBuffer copybuffer;
+	Editor editor(copybuffer, fixture.version);
+	Map& map = editor.map;
+	const auto addHouse = [&](uint32_t id, uint32_t town) {
+		auto house = std::make_unique<House>(map);
+		house->setID(id);
+		house->townid = town;
+		Tile* tile = map.getOrCreateTile(Position(100 + static_cast<int>(id), 100, 7));
+		tile->ground = Item::Create(kGrass);
+		house->addTile(tile);
+		REQUIRE(map.houses.addHouse(std::move(house)));
+	};
+	auto town = std::make_unique<Town>(3);
+	REQUIRE(map.towns.addTown(std::move(town)));
+	addHouse(1, 3);
+	addHouse(2, 0);
+	addHouse(3, 9);
+	Tile* lost = map.getOrCreateTile(Position(110, 100, 7));
+	lost->setHouseID(8);
+
+	editor.clearInvalidHouseTiles(false);
+
+	CHECK(lost->getHouseID() == 0);
+	CHECK(map.getTile(101, 100, 7)->getHouseID() == 1);
+	// A house without a town is a valid house of the server.
+	const bool kept = dialect == MapDialect::TfsRust;
+	CHECK(map.houses.count() == (kept ? 3 : 1));
+	CHECK(map.getTile(102, 100, 7)->getHouseID() == (kept ? 2 : 0));
+	CHECK(map.getTile(103, 100, 7)->getHouseID() == (kept ? 3 : 0));
+}
+
+TEST_CASE("size_set_by_hand_follows_the_tiles", "[houses]") {
+	const HouseFixture fixture;
+	const auto map = fixture.load(kCastle);
+	House* castle = map->houses.getHouse(1);
+	REQUIRE(castle);
+	map->clearChanges();
+	castle->setFileSize(687);
+	CHECK_FALSE(map->hasChanged());
+	castle->removeTile(map->getTile(102, 100, 7));
+	castle->setFileSize(40);
+	CHECK(map->hasChanged());
+	CHECK(fixture.save(*map).contains("size=\"40\""));
+	castle->addTile(map->getTile(102, 100, 7));
+	CHECK(fixture.save(*map).contains("size=\"41\""));
+}
+
+TEST_CASE("new_name_of_a_map_names_its_files", "[houses]") {
+	Map map;
+	map.setSpawnFilename("spawns.xml");
+	map.setHouseFilename("old-houses.xml");
+	SECTION("TFS-RUST") {
+		map.convert(versionOf(MapDialect::TfsRust));
+		EditorPersistence::nameCompanions(map, "my.town");
+		CHECK(map.getSpawnFilename() == "my.town-spawn.xml");
+		CHECK(map.getHouseFilename() == "my.town-houses.xml");
+		CHECK(map.getWaypointFilename().empty());
+	}
+	SECTION("standard") {
+		map.setWaypointFilename("old-waypoint.xml");
+		EditorPersistence::nameCompanions(map, "my.town");
+		CHECK(map.getSpawnFilename() == "my.town-spawn.xml");
+		CHECK(map.getHouseFilename() == "my.town-house.xml");
+		CHECK(map.getWaypointFilename() == "my.town-waypoint.xml");
+	}
+}
+
+TEST_CASE("standard_map_houses_unchanged", "[houses]") {
+	const HouseFixture fixture(MapDialect::Standard);
+	write(
+		fixture.files.root / "forgotten-house.xml",
+		houseFile(
+			std::string(kCastle) + "\t<!-- gone -->\n\t<house name=\"No town\" houseid=\"2\" rent=\"5\" />\n" + std::string(kEmptyHouse)
+		)
+	);
+	const auto map = fixture.load();
+	CHECK(map->houses.count() == 1);
+	CHECK(
+		fixture.save(*map)
+		== houseFile(
+			"\t<house name=\"Castle\" houseid=\"1\" entryx=\"100\" entryy=\"101\" entryz=\"7\" rent=\"19210\" townid=\"3\" "
+			"size=\"5\" />\n"
+		)
+	);
+	CHECK(map->getHouseFilename() == "forgotten-house.xml");
+}
+
 TEST_CASE("real_spawn_files_come_back", "[real]") {
 	const char* data = std::getenv("RME_TFS_DATA");
 	if (!data) {
@@ -450,4 +852,19 @@ TEST_CASE("real_spawn_files_come_back", "[real]") {
 		text += '\n';
 	}
 	CHECK((saved == text));
+}
+
+TEST_CASE("real_house_files_come_back", "[real]") {
+	const char* data = std::getenv("RME_TFS_DATA");
+	if (!data) {
+		SKIP("RME_TFS_DATA is not set");
+	}
+	const std::string name = GENERATE("forgotten-houses.xml", "map750-houses.xml");
+	INFO(name);
+	const HouseFixture fixture;
+	const std::string text = read(fs::path(data) / "world" / name);
+	REQUIRE_FALSE(text.empty());
+	write(fixture.files.root / "forgotten-houses.xml", text);
+	const auto map = fixture.load();
+	CHECK((fixture.save(*map) == text));
 }

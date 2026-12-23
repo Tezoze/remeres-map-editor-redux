@@ -19,7 +19,9 @@
 #define RME_HOUSE_H_
 
 #include "map/position.h"
+#include <cstdint>
 #include <memory>
+#include <optional>
 
 class Map;
 class Tile;
@@ -42,6 +44,8 @@ public:
 	void clean();
 	void addTile(Tile* tile);
 	void removeTile(Tile* tile);
+	// Empties the list of tiles, for a house that moves to another map. The tiles keep its number.
+	void forgetTiles();
 	size_t size() const;
 	std::string getDescription();
 
@@ -53,6 +57,17 @@ public:
 	// Extended house XML fields (OTBM 5), preserved across load/save
 	uint32_t clientid = 0;
 	int32_t beds = -1; // -1 when the house file has no beds attribute
+
+	// Only on TFS-RUST maps. The size in the house file and the number of tiles it was given for
+	std::optional<int32_t> file_size;
+	int32_t tiles_at_load = 0;
+	// The number of the house in the file it was read from; 0 when it is not from the file of this map
+	uint32_t file_id = 0;
+
+	// The size to write, which follows the number of tiles.
+	[[nodiscard]] int32_t getFileSize() const;
+	// Marks the map as changed when the size differs.
+	void setFileSize(int32_t size);
 
 	// Sets what the house window edits; marks the map as changed when something differs.
 	void setDetails(const std::string& new_name, int new_rent, bool is_guildhall, uint32_t new_townid);

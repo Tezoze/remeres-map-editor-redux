@@ -256,8 +256,34 @@ bool IOMapOTBM::loadMapFromDisk(Map& map, const FileName& filename) {
 		}
 	};
 
+	using Reader = bool (*)(Map&, const FileName&);
+	const auto readCompanion = [&](Reader func, const std::string& label, const std::string& file) {
+		// Name the companion file being read; the loader otherwise only
+		// reports the OTBM stages and the XML sidecars stay invisible.
+		g_gui.SetLoadText(wxstr(std::format("Loading {} ({})...", label, file)));
+		map.file_stamps.push_back(StampFile(MapXMLIO::companionPath(filename, file)));
+		recordCompanion(label, file, func(map, filename));
+	};
+
+	// The spawns and houses of a TFS-RUST map come from the file the server reads.
+	const auto loadServerFile = [&](Reader func, rme::tfs_rust::Companion kind, const std::string& label, std::string& target) {
+		const auto exists = [&](const std::string& name) {
+			std::error_code ec;
+			return std::filesystem::is_regular_file(path.parent_path() / wxstr(name).ToStdWstring(), ec);
+		};
+		target = rme::tfs_rust::CompanionName(kind, nstr(filename.GetName()), target, exists);
+		if (!exists(target)) {
+			map.companions.push_back({label, target, CompanionState::Absent});
+		} else if (std::filesystem::path(target).has_parent_path()) {
+			warnings.push_back(std::format("The {} file must lie in the folder of the map.", label));
+			recordCompanion(label, target, false);
+		} else {
+			readCompanion(func, label, target);
+		}
+	};
+
 	// Read auxiliary files
-	auto loadAux = [&](bool (*func)(Map&, const FileName&), const std::string& suffix, const std::string& label, std::string& target) {
+	auto loadAux = [&](Reader func, const std::string& suffix, const std::string& label, std::string& target) {
 		std::string defaultFile = nstr(filename.GetName()) + "-" + suffix + ".xml";
 		bool expected = !target.empty();
 
@@ -279,11 +305,7 @@ bool IOMapOTBM::loadMapFromDisk(Map& map, const FileName& filename) {
 		}
 
 		if (expected) {
-			// Name the companion file being read; the loader otherwise only
-			// reports the OTBM stages and the XML sidecars stay invisible.
-			g_gui.SetLoadText(wxstr(std::format("Loading {} ({})...", label, target)));
-			map.file_stamps.push_back(StampFile(MapXMLIO::companionPath(filename, target)));
-			recordCompanion(label, target, func(map, filename));
+			readCompanion(func, label, target);
 		} else {
 			// No file specified in OTBM and no default file found.
 			// Set the default filename for future saves so we don't end up with empty strings.
@@ -295,10 +317,16 @@ bool IOMapOTBM::loadMapFromDisk(Map& map, const FileName& filename) {
 	if (version.otbm == MAP_OTBM_5) {
 		loadAux(MapXMLIO::loadMonsterSpawns, "monster", "monster spawns", map.monsterfile);
 		loadAux(MapXMLIO::loadNpcSpawns, "npc", "npc spawns", map.npcfile);
+	} else if (map.isTfsRust()) {
+		loadServerFile(MapXMLIO::loadSpawns, rme::tfs_rust::Companion::Spawns, "spawns", map.spawnfile);
 	} else {
 		loadAux(MapXMLIO::loadSpawns, "spawn", "spawns", map.spawnfile);
 	}
-	loadAux(MapXMLIO::loadHouses, "house", "houses", map.housefile);
+	if (map.isTfsRust()) {
+		loadServerFile(MapXMLIO::loadHouses, rme::tfs_rust::Companion::Houses, "houses", map.housefile);
+	} else {
+		loadAux(MapXMLIO::loadHouses, "house", "houses", map.housefile);
+	}
 	loadAux(MapXMLIO::loadZones, "zones", "zones", map.zonefile);
 
 	// If the map has zone assignments on tiles but no corresponding zone metadata was loaded

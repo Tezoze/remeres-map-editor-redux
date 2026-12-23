@@ -22,6 +22,7 @@
 #include "map/map.h"
 #include "map/map_converter.h"
 #include "map/map_spawn_manager.h"
+#include "ext/pugixml.hpp"
 
 #include <sstream>
 #include <algorithm>

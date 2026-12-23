@@ -21,6 +21,7 @@
 
 #include "game/complexitem.h" // Door
 #include "game/house.h"
+#include "io/house_size.h"
 #include "map/tile.h"
 #include "map/map.h"
 
@@ -162,6 +163,11 @@ void House::removeTile(Tile* tile) {
 	}
 }
 
+void House::forgetTiles() {
+	tiles.clear();
+	invalidateSummary();
+}
+
 const House::FloorSummary& House::getFloorSummary(int z) const {
 	if (summary_valid_ && summary_z == z) {
 		return summary_;
@@ -269,6 +275,19 @@ void House::setDetails(const std::string& new_name, int new_rent, bool is_guildh
 	rent = new_rent;
 	guildhall = is_guildhall;
 	townid = new_townid;
+	map->doChange();
+}
+
+int32_t House::getFileSize() const {
+	return HouseSizeToWrite(file_size, tiles_at_load, static_cast<int32_t>(tiles.size()));
+}
+
+void House::setFileSize(int32_t size) {
+	if (size == getFileSize()) {
+		return;
+	}
+	file_size = size;
+	tiles_at_load = static_cast<int32_t>(tiles.size());
 	map->doChange();
 }
 

@@ -4,6 +4,7 @@
 
 #include "app/main.h"
 #include "map_xml_io.h"
+#include "io/server_house_xml.h"
 #include "io/spawn_home_xml.h"
 #include "map/map.h"
 #include "map/tile.h"
@@ -68,12 +69,13 @@ namespace {
 		pugi::xml_document& doc,
 		const std::string& path_utf8,
 		const std::string& path_local,
-		unsigned int options = pugi::parse_default
+		unsigned int options = pugi::parse_default,
+		pugi::xml_encoding encoding = pugi::encoding_auto
 	) {
 #if defined(_WIN32)
-		return doc.load_file(wxstr(path_utf8).wc_str(), options);
+		return doc.load_file(wxstr(path_utf8).wc_str(), options, encoding);
 #else
-		return doc.load_file(path_utf8.c_str(), options);
+		return doc.load_file(path_utf8.c_str(), options, encoding);
 #endif
 	}
 
@@ -716,7 +718,10 @@ bool MapXMLIO::loadHouses(Map& map, const wxFileName& dir) {
 	}
 
 	pugi::xml_document doc;
-	if (!loadXMLFile(doc, paths.first, paths.second)) {
+	// The server reads UTF-8, whatever the first line of the file says.
+	const bool loaded = map.isTfsRust() ? loadXMLFile(doc, paths.first, paths.second, kHouseParseFlags, pugi::encoding_utf8)
+										: loadXMLFile(doc, paths.first, paths.second);
+	if (!loaded) {
 #if defined(OTSERV_DEBUG_XML)
 		spdlog::warn("MapXMLIO::loadHouses: load_file failed for {}", paths.second);
 		return true;
@@ -728,6 +733,10 @@ bool MapXMLIO::loadHouses(Map& map, const wxFileName& dir) {
 }
 
 bool MapXMLIO::loadHouses(Map& map, pugi::xml_document& doc) {
+	if (map.isTfsRust()) {
+		return LoadServerHouses(map, doc);
+	}
+
 	pugi::xml_node node = doc.child("houses");
 	if (!node) {
 		return false;
@@ -790,6 +799,11 @@ bool MapXMLIO::saveHouses(const Map& map, const wxFileName& dir, const CancelChe
 }
 
 bool MapXMLIO::saveHouses(const Map& map, pugi::xml_document& doc, const CancelCheck& shouldCancel) {
+	if (map.isTfsRust()) {
+		WriteServerHouses(map, doc);
+		return !(shouldCancel && shouldCancel());
+	}
+
 	pugi::xml_node decl = doc.prepend_child(pugi::node_declaration);
 	if (!decl) {
 		return false;

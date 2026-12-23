@@ -6,6 +6,9 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <set>
+#include <string>
+#include <string_view>
 #include <system_error>
 #include <vector>
 
@@ -132,4 +135,35 @@ TEST_CASE("warns_about_client_ids_in_standard_mode", "[tfs_rust_data]") {
 	CHECK_FALSE(LooksLikeClientIds(7777051, 0));
 	CHECK_FALSE(LooksLikeClientIds(7525695, 60205));
 	CHECK(LooksLikeClientIds(7777051, 2154243));
+}
+
+namespace {
+
+	std::string companion(Companion kind, std::string_view stem, std::string_view header_name, const std::set<std::string>& files) {
+		return CompanionName(kind, stem, header_name, [&](const std::string& name) { return files.contains(name); });
+	}
+
+} // namespace
+
+TEST_CASE("houses_prefer_plural_name", "[tfs_rust]") {
+	const auto houses = [](std::string_view header, const std::set<std::string>& files) {
+		return companion(Companion::Houses, "forgotten", header, files);
+	};
+	CHECK(houses("forgotten-house.xml", {"forgotten-houses.xml"}) == "forgotten-houses.xml");
+	CHECK(houses("other.xml", {"other.xml", "forgotten-house.xml", "forgotten-houses.xml"}) == "forgotten-houses.xml");
+	CHECK(houses("other.xml", {"other.xml", "forgotten-house.xml"}) == "forgotten-house.xml");
+	CHECK(houses("other.xml", {"other.xml"}) == "other.xml");
+	CHECK(houses("", {}) == "forgotten-houses.xml");
+	CHECK(houses("other.xml", {}) == "forgotten-houses.xml");
+}
+
+TEST_CASE("spawns_prefer_the_name_of_the_map", "[tfs_rust]") {
+	const auto spawns = [](std::string_view header, const std::set<std::string>& files) {
+		return companion(Companion::Spawns, "mine", header, files);
+	};
+	CHECK(spawns("spawns.xml", {"spawns.xml"}) == "spawns.xml");
+	// A copied map still names the file of the map it was made from.
+	CHECK(spawns("spawns.xml", {"spawns.xml", "mine-spawn.xml"}) == "mine-spawn.xml");
+	CHECK(spawns("", {}) == "mine-spawn.xml");
+	CHECK(spawns("spawns.xml", {"mine-houses.xml"}) == "mine-spawn.xml");
 }

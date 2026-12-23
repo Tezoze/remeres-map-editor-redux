@@ -20,6 +20,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <vector>
 #include "editor/persistence/save_guard.h"
 #include "map/map_storage_format.h"
@@ -32,6 +33,10 @@
 #include "game/waypoints.h"
 #include "map/zone_index.h"
 #include "io/templates.h"
+
+namespace pugi {
+	class xml_document;
+}
 
 class MapConverter;
 class MapSpawnManager;
@@ -233,6 +238,8 @@ public:
 	Spawns spawns;
 	// Parts of the spawn file of a TFS-RUST map that belong to no spawn on the map.
 	std::vector<SpawnRawBlock> spawn_raw_blocks;
+	// The house file of a TFS-RUST map as it was read, for what the editor does not know.
+	std::unique_ptr<pugi::xml_document> house_document;
 
 	// What the save guard needs to know about the files of this map
 	std::vector<FileStamp> file_stamps;

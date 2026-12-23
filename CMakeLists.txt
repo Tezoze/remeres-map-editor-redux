@@ -372,6 +372,9 @@ target_compile_definitions(test_saved_clients_store PRIVATE RME_SOURCE_DIR="${CM
 # --- Unit tests for finding the TFS-RUST server folder of a map and its item changes ---
 rme_add_catch2_test(test_tfs_rust_data tests/test_tfs_rust_data.cpp source/io/tfs_rust_data.cpp)
 
+# --- Unit tests for the size of a house in the file of a TFS-RUST map ---
+rme_add_catch2_test(test_house_size tests/test_house_size.cpp)
+
 # --- Unit tests for Preferences model and overlay defaults ---
 rme_add_catch2_test(test_preferences_model tests/test_preferences_model.cpp source/app/preferences/preferences_model.cpp)
 
@@ -497,8 +500,8 @@ add_test(NAME test_tfs_rust_items COMMAND test_tfs_rust_items)
 rme_add_catch2_test(test_spawn_home_xml tests/test_spawn_home_xml.cpp source/io/spawn_home_xml.cpp source/ext/pugixml.cpp)
 target_include_directories(test_spawn_home_xml PRIVATE tests)
 
-# --- Full-editor tests that the spawns of a TFS-RUST map keep their creatures ---
-rme_add_full_editor_test(test_spawn_homes tests/test_spawn_homes.cpp)
-target_include_directories(test_spawn_homes PRIVATE tests)
+# --- Full-editor tests that the spawns of a TFS-RUST map keep their creatures and its houses their data ---
+rme_add_full_editor_test(test_spawn_homes tests/test_spawn_homes.cpp ${RME_MAP_DIFF_SOURCES})
+target_include_directories(test_spawn_homes PRIVATE tests tools)
 target_link_libraries(test_spawn_homes PRIVATE Catch2::Catch2WithMain)
 add_test(NAME test_spawn_homes COMMAND test_spawn_homes)

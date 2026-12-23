@@ -289,14 +289,15 @@ namespace {
 		return version;
 	}
 
-	OtbmBuilder emptyMap() {
+	/// With the file names the editor gives a map without such files.
+	OtbmBuilder emptyMap(MapDialect dialect = MapDialect::TfsRust) {
 		OtbmBuilder map;
-		map.description("").spawnFile("a-spawn.xml").houseFile("a-house.xml");
+		map.description("").spawnFile("a-spawn.xml").houseFile(dialect == MapDialect::TfsRust ? "a-houses.xml" : "a-house.xml");
 		return map;
 	}
 
-	Bytes mapWith(const Fixture& fixture, MapPosition place = kPlace) {
-		OtbmBuilder map = emptyMap();
+	Bytes mapWith(const Fixture& fixture, MapPosition place = kPlace, MapDialect dialect = MapDialect::TfsRust) {
+		OtbmBuilder map = emptyMap(dialect);
 		map.tile(place);
 		fixture.build(map);
 		return map.bytes();
@@ -552,8 +553,8 @@ TEST_CASE("items_that_carry_values", "[tfs_rust_items]") {
 
 TEST_CASE("standard_map_is_unchanged", "[tfs_rust_items]") {
 	ItemsFixture files;
-	OtbmBuilder before = emptyMap();
-	OtbmBuilder expected = emptyMap();
+	OtbmBuilder before = emptyMap(MapDialect::Standard);
+	OtbmBuilder expected = emptyMap(MapDialect::Standard);
 	uint16_t x = 100;
 	const auto tile = [&](const auto& build, const auto& build_expected) {
 		build(before.tile({x, 100, 7}));
@@ -599,9 +600,11 @@ TEST_CASE("standard_map_is_unchanged", "[tfs_rust_items]") {
 
 TEST_CASE("damaged_container_leaves_the_next_items_alone", "[tfs_rust_items]") {
 	ItemsFixture files;
-	const Bytes before = mapWith({"", [](OtbmBuilder& map) {
-									  map.inlineItem(kGrass).item(kBag, {}, {{kCoin, U8Attribute(kCount, 4)}, {0}}).item(kSign);
-								  }});
+	const Bytes before = mapWith(
+		{"", [](OtbmBuilder& map) { map.inlineItem(kGrass).item(kBag, {}, {{kCoin, U8Attribute(kCount, 4)}, {0}}).item(kSign); }},
+		kPlace,
+		MapDialect::Standard
+	);
 	Map map;
 	map.convert(versionOf(MapDialect::Standard));
 	files.load(map, before);

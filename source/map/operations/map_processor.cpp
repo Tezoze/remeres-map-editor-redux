@@ -110,7 +110,8 @@ void MapProcessor::clearInvalidHouseTiles(Editor& editor, bool showdialog) {
 	HouseMap::iterator iter = houses.begin();
 	while (iter != houses.end()) {
 		House* h = iter->second.get();
-		if (editor.map.towns.getTown(h->townid) == nullptr) {
+		// The TFS-RUST server accepts a house without a town.
+		if (!editor.map.isTfsRust() && editor.map.towns.getTown(h->townid) == nullptr) {
 			iter = houses.erase(iter);
 			changed = true;
 		} else {

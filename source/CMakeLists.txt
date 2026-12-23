@@ -149,6 +149,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/io/iomap.h
     ${CMAKE_CURRENT_LIST_DIR}/io/iomap_otbm.h
     ${CMAKE_CURRENT_LIST_DIR}/io/map_xml_io.h
+    ${CMAKE_CURRENT_LIST_DIR}/io/server_house_xml.h
     ${CMAKE_CURRENT_LIST_DIR}/io/spawn_home_xml.h
     ${CMAKE_CURRENT_LIST_DIR}/io/tfs_rust_data.h
     ${CMAKE_CURRENT_LIST_DIR}/io/xml_file_loader.h
@@ -689,6 +690,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/io/iomap.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/iomap_otbm.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/map_xml_io.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/io/server_house_xml.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/spawn_home_xml.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/tfs_rust_data.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/xml_file_loader.cpp

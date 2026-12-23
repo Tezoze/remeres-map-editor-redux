@@ -340,6 +340,20 @@ void EditorPersistence::alignForceLoadedMapVersion(
 	}
 }
 
+void EditorPersistence::nameCompanions(Map& map, const std::string& stem) {
+	using rme::tfs_rust::Companion;
+	map.setSpawnFilename(rme::tfs_rust::CompanionNameFor(Companion::Spawns, stem));
+	map.setMonsterFilename(stem + "-monster.xml");
+	map.setNpcFilename(stem + "-npc.xml");
+	map.setHouseFilename(map.isTfsRust() ? rme::tfs_rust::CompanionNameFor(Companion::Houses, stem) : stem + "-house.xml");
+	map.setZoneFilename(stem + "-zones.xml");
+	// Without a name there is no waypoints file.
+	if (!map.getWaypointFilename().empty()) {
+		map.setWaypointFilename(stem + "-waypoint.xml");
+	}
+	map.unnamed = false;
+}
+
 bool EditorPersistence::saveMap(Editor& editor, FileName filename, bool showdialog) {
 	std::string savefile = filename.GetFullPath().mb_str(wxConvUTF8).data();
 	bool save_as = false;
@@ -383,25 +397,9 @@ bool EditorPersistence::saveMap(Editor& editor, FileName filename, bool showdial
 		editor.map.has_changed = prev_changed;
 	};
 
-	// If not named yet, propagate the file name to the auxilliary files
-	if (editor.map.unnamed) {
-		FileName _name(filename);
-		_name.SetExt("xml");
-
-		_name.SetName(filename.GetName() + "-spawn");
-		editor.map.setSpawnFilename(nstr(_name.GetFullName()));
-		_name.SetName(filename.GetName() + "-monster");
-		editor.map.setMonsterFilename(nstr(_name.GetFullName()));
-		_name.SetName(filename.GetName() + "-npc");
-		editor.map.setNpcFilename(nstr(_name.GetFullName()));
-		_name.SetName(filename.GetName() + "-house");
-		editor.map.setHouseFilename(nstr(_name.GetFullName()));
-		_name.SetName(filename.GetName() + "-zones");
-		editor.map.setZoneFilename(nstr(_name.GetFullName()));
-		_name.SetName(filename.GetName() + "-waypoint");
-		editor.map.setWaypointFilename(nstr(_name.GetFullName()));
-
-		editor.map.unnamed = false;
+	// The server looks first for spawns and houses that are named after the map.
+	if (editor.map.unnamed || (save_as && editor.map.isTfsRust())) {
+		nameCompanions(editor.map, nstr(map_file.GetName()));
 	}
 
 	const std::vector<std::filesystem::path> save_files = filesOfSave(editor.map, map_file);
@@ -610,7 +608,9 @@ void EditorPersistence::importHouses(Editor& editor, Map& imported_map, const Po
 			imported_house->townid = 0;
 		}
 
-		Position oldexit = imported_house->getExit();
+		const Position oldexit = imported_house->getExit();
+		// A house without an exit gets none.
+		const Position newexit = oldexit == Position() ? Position() : oldexit + offset;
 		imported_house->setExit(nullptr, Position()); // Reset it
 
 		bool skip = false;
@@ -619,7 +619,6 @@ void EditorPersistence::importHouses(Editor& editor, Map& imported_map, const Po
 				house_id_map[imported_house->getID()] = imported_house->getID();
 				if (current_house) {
 					skip = true;
-					Position newexit = oldexit + offset;
 					if (newexit.isValid()) {
 						current_house->setExit(&editor.map, newexit);
 					}
@@ -633,7 +632,6 @@ void EditorPersistence::importHouses(Editor& editor, Map& imported_map, const Po
 						// Just add to map
 						house_id_map[imported_house->getID()] = current_house->getID();
 						skip = true;
-						Position newexit = oldexit + offset;
 						if (newexit.isValid()) {
 							current_house->setExit(&editor.map, newexit);
 						}
@@ -644,6 +642,7 @@ void EditorPersistence::importHouses(Editor& editor, Map& imported_map, const Po
 						imported_house->setID(new_id);
 					}
 				} else {
+					house_id_map[imported_house->getID()] = imported_house->getID();
 				}
 				break;
 			}
@@ -663,11 +662,14 @@ void EditorPersistence::importHouses(Editor& editor, Map& imported_map, const Po
 			continue;
 		}
 
-		Position newexit = oldexit + offset;
 		if (newexit.isValid()) {
 			imported_house->setExit(&editor.map, newexit);
 		}
 		uint32_t house_id = imported_house->getID();
+		// Its row in the other file means nothing here.
+		imported_house->file_id = 0;
+		// They come back at their new places when the tiles are imported.
+		imported_house->forgetTiles();
 		if (!editor.map.houses.addHouse(std::move(hit->second))) {
 			spdlog::warn("Failed to add house {} during import (duplicate ID)", house_id);
 		}
@@ -842,8 +844,6 @@ bool EditorPersistence::importMap(
 
 		House* house = editor.map.houses.getHouse(new_houseid);
 		if (import_tile->isHouseTile() && house_import_type != IMPORT_DONT && house) {
-			// We need to notify houses of the tile moving
-			house->removeTile(import_tile);
 			import_tile->setLocation(location);
 			house->addTile(import_tile);
 		} else {
@@ -859,6 +859,11 @@ bool EditorPersistence::importMap(
 		}
 
 		Tile* old_tile = editor.map.getTile(new_pos);
+		if (old_tile && old_tile->getHouseID() != import_tile->getHouseID()) {
+			if (House* old_house = editor.map.houses.getHouse(old_tile->getHouseID())) {
+				old_house->removeTile(old_tile);
+			}
+		}
 		import_tile->spawn.reset();
 		if (old_tile && editor.map.isTfsRust()) {
 			// The imported spawns join it below.

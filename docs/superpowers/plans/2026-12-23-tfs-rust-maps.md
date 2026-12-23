@@ -51,7 +51,7 @@ RME_TFS_CLIENT_755=/home/jessec/Desktop/tibiantis/Tibia755
 | `source/item_definitions/formats/ron/ron_item_rows.{h,cpp}` | Catalog row to editor row |
 | `source/io/tfs_rust_data.{h,cpp}` | Server folder, overlays, companion file names, client-id check |
 | `source/game/spawn_entry.h`, `source/io/spawn_home_xml.{h,cpp}` | Creatures of a spawn and their file |
-| `source/io/house_size.h` | House size rule |
+| `source/io/house_size.h`, `source/io/server_house_xml.{h,cpp}` | House size rule, house file |
 | `source/game/map_text.{h,cpp}`, `source/game/liquids.{h,cpp}` | Server text encoding and liquid numbers |
 | `source/rendering/drawers/overlays/zone_overlay_rules.h` | Flags to overlay bits and borders |
 | `source/rendering/drawers/overlays/spawn_home_drawer.{h,cpp}` | Draw spawns with several creatures |
@@ -475,7 +475,7 @@ Rules for `TfsRust` only:
 ### Task 12: Houses keep their size and their file
 
 **Files:**
-- Create: `source/io/house_size.h`, `tests/test_house_size.cpp`
+- Create: `source/io/house_size.h`, `source/io/server_house_xml.{h,cpp}`, `docs/map/tfs-rust-houses.md`, `tests/test_house_size.cpp`
 - Modify: `source/io/tfs_rust_data.{h,cpp}`, `tests/test_tfs_rust_data.cpp`, `source/game/house.h`, `source/io/map_xml_io.cpp:617` and `:679`, `source/io/iomap_otbm.cpp:237-280`, `source/editor/persistence/editor_persistence.cpp:115-134`, `source/palette/house/edit_house_dialog.cpp`
 
 **Interfaces:**
@@ -483,17 +483,18 @@ Rules for `TfsRust` only:
 - Produces, in `tfs_rust_data.h`:
 ```cpp
 enum class Companion : uint8_t { Spawns, Houses };
-[[nodiscard]] std::string CompanionName(Companion kind, bool own, std::string_view stem, std::string_view header_name, const std::function<bool(const std::string&)>& exists);
+[[nodiscard]] std::string CompanionNameFor(Companion kind, std::string_view stem);
+[[nodiscard]] std::string CompanionName(Companion kind, std::string_view stem, std::string_view header_name, const std::function<bool(const std::string&)>& exists);
 ```
-  The server's order. Spawns: header name, then `<stem>-spawn.xml`; reversed when `own`. Houses: `<stem>-houses.xml`, `<stem>-house.xml`, header name. If none exists: spawns use the header name, or `<stem>-spawn.xml` when it is empty or `own`; houses use `<stem>-houses.xml`.
+  The server's order. Spawns: `<stem>-spawn.xml`, then the header name. Houses: `<stem>-houses.xml`, `<stem>-house.xml`, header name. If none exists: `CompanionNameFor`, the first of these. (Changed while implementing: the server gave up the operator's own folders and now prefers the name of the map everywhere, so the parameter `own` is gone.)
 - Produces: `[[nodiscard]] constexpr int32_t HouseSizeToWrite(std::optional<int32_t> file_size, int32_t tiles_at_load, int32_t tiles_now) noexcept;` returns the file size unchanged (also 0) when the tile counts are equal, else `max(1, file_size + tiles_now - tiles_at_load)`, or `tiles_now` without a file size. Both counts are all tiles of the house (`getTiles().size()`), not `House::size()`: that skips blocked tiles, so a new wall or chest would change the rent. `House` gains `std::optional<int32_t> file_size; int32_t tiles_at_load = 0;`.
 - On TFS-RUST maps a row without tiles on the map is kept and written back, a missing `townid` means 0 and removes nothing, and unknown attributes are kept in file order.
 
-- [ ] **Step 1: Write the failing tests:** `(687, 565, 565) == 687`, `(687, 565, 560) == 682`, `(3, 10, 1) == 1`, `(0, 4, 4) == 0`, `(nullopt, 0, 12) == 12`; in `test_tfs_rust_data` `houses_prefer_plural_name` (header `forgotten-house.xml`, only `forgotten-houses.xml` exists), `spawns_prefer_header_name`, `own_map_prefers_its_own_name`. In `tests/test_spawn_homes.cpp`: `houses_load_from_plural_file` (header names a missing file; after a save the header names the real one and no second house file exists) `house_file_round_trip` (`CompareHouseXml` returns nothing, with a row without tiles, one without `townid` and one unknown attribute) and `furniture_does_not_change_house_size`.
-- [ ] **Step 2: Run and see them fail.**
-- [ ] **Step 3: Implement.** `loadAux` asks `CompanionName` for TFS-RUST maps and stores the result as the map's companion name. "Save as" under another stem, and the first save of a new map, write `<stem>-spawn.xml` and `<stem>-houses.xml` and leave other files alone.
-- [ ] **Step 4: House dialog:** show and edit the size with the hint "The server computes the rent from this". A changed name shows "house-prices.ron finds houses by name".
-- [ ] **Step 5: Run and see them pass.**
+- [x] **Step 1: Write the failing tests:** `(687, 565, 565) == 687`, `(687, 565, 560) == 682`, `(3, 10, 1) == 1`, `(0, 4, 4) == 0`, `(nullopt, 0, 12) == 12`; in `test_tfs_rust_data` `houses_prefer_plural_name` (header `forgotten-house.xml`, only `forgotten-houses.xml` exists), `spawns_prefer_the_name_of_the_map`. In `tests/test_spawn_homes.cpp`: `houses_load_from_plural_file` (header names a missing file; after a save the header names the real one and no second house file exists) `house_file_round_trip` (`CompareHouseXml` returns nothing, with a row without tiles, one without `townid` and one unknown attribute) and `furniture_does_not_change_house_size`.
+- [x] **Step 2: Run and see them fail.**
+- [x] **Step 3: Implement.** `loadAux` asks `CompanionName` for TFS-RUST maps and stores the result as the map's companion name. "Save as", and the first save of a new map, write `<stem>-spawn.xml` and `<stem>-houses.xml` and leave other files alone.
+- [x] **Step 4: House dialog:** show and edit the size with the hint "The server computes the rent from this". A changed name shows "house-prices.ron finds houses by name".
+- [x] **Step 5: Run and see them pass.**
 
 ### Task 13: The gate
 

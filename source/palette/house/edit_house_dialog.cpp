@@ -13,7 +13,7 @@
 #include "game/house.h"
 #include "game/town.h"
 
-#include <sstream>
+#include <limits>
 
 EditHouseDialog::EditHouseDialog(wxWindow* parent, Map* map, House* house) :
 	wxDialog(parent, wxID_ANY, "House Properties", wxDefaultPosition, parent ? parent->FromDIP(wxSize(250, 160)) : wxSize(250, 160)),
@@ -37,6 +37,17 @@ EditHouseDialog::EditHouseDialog(wxWindow* parent, Map* map, House* house) :
 	subsizer->Add(new wxStaticText(static_cast<wxStaticBoxSizer*>(boxsizer)->GetStaticBox(), wxID_ANY, "Name:"), wxSizerFlags(0).Border(wxLEFT, 5));
 	name_field = new wxTextCtrl(static_cast<wxStaticBoxSizer*>(boxsizer)->GetStaticBox(), wxID_ANY, house_name, wxDefaultPosition, FromDIP(wxSize(160, 20)), 0, wxTextValidator(wxFILTER_ASCII));
 	subsizer->Add(name_field, wxSizerFlags(1).Expand());
+	if (map->isTfsRust()) {
+		subsizer->AddSpacer(0);
+		auto* name_hint
+			= new wxStaticText(static_cast<wxStaticBoxSizer*>(boxsizer)->GetStaticBox(), wxID_ANY, "house-prices.ron finds houses by name");
+		subsizer->Add(name_hint, wxSizerFlags(0).ReserveSpaceEvenIfHidden());
+		name_hint->Hide();
+		name_field->Bind(wxEVT_TEXT, [this, name_hint](wxCommandEvent& event) {
+			name_hint->Show(name_field->GetValue() != wxstr(what_house->name));
+			event.Skip();
+		});
+	}
 
 	subsizer->Add(new wxStaticText(static_cast<wxStaticBoxSizer*>(boxsizer)->GetStaticBox(), wxID_ANY, "Town:"), wxSizerFlags(0).Border(wxLEFT, 5));
 
@@ -58,13 +69,14 @@ EditHouseDialog::EditHouseDialog(wxWindow* parent, Map* map, House* house) :
 			}
 		}
 
-		if (!found) {
-			if (houseTownId != 0) {
-				town_id_field->Append("Undefined Town (id:" + std::to_string(houseTownId) + ")");
-				town_ids_.push_back(houseTownId);
-				++to_select_index;
-			}
+		if (!found && houseTownId != 0) {
+			town_id_field->Append("Undefined Town (id:" + std::to_string(houseTownId) + ")");
+			town_ids_.push_back(houseTownId);
 		}
+	}
+	if (houseTownId == 0 && map->isTfsRust()) {
+		to_select_index = town_id_field->Append("No town");
+		town_ids_.push_back(0);
 	}
 	town_id_field->SetSelection(to_select_index);
 	subsizer->Add(town_id_field, wxSizerFlags(1).Expand());
@@ -72,6 +84,23 @@ EditHouseDialog::EditHouseDialog(wxWindow* parent, Map* map, House* house) :
 	subsizer->Add(new wxStaticText(static_cast<wxStaticBoxSizer*>(boxsizer)->GetStaticBox(), wxID_ANY, "Rent:"), wxSizerFlags(0).Border(wxLEFT, 5));
 	rent_field = new wxTextCtrl(static_cast<wxStaticBoxSizer*>(boxsizer)->GetStaticBox(), wxID_ANY, house_rent, wxDefaultPosition, FromDIP(wxSize(160, 20)), 0, wxTextValidator(wxFILTER_DIGITS));
 	subsizer->Add(rent_field, wxSizerFlags(1).Expand());
+
+	if (map->isTfsRust()) {
+		wxWindow* box = static_cast<wxStaticBoxSizer*>(boxsizer)->GetStaticBox();
+		subsizer->Add(new wxStaticText(box, wxID_ANY, "Size:"), wxSizerFlags(0).Border(wxLEFT, 5));
+		size_field = new wxTextCtrl(
+			box,
+			wxID_ANY,
+			std::to_string(house->getFileSize()),
+			wxDefaultPosition,
+			FromDIP(wxSize(160, 20)),
+			0,
+			wxTextValidator(wxFILTER_DIGITS)
+		);
+		subsizer->Add(size_field, wxSizerFlags(1).Expand());
+		subsizer->AddSpacer(0);
+		subsizer->Add(new wxStaticText(box, wxID_ANY, "The server computes the rent from this"));
+	}
 
 	wxFlexGridSizer* subsizerRight = new wxFlexGridSizer(1, 10, 10);
 	wxFlexGridSizer* houseSizer = new wxFlexGridSizer(2, 10, 10);
@@ -128,6 +157,12 @@ void EditHouseDialog::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
 			return;
 		}
 
+		long new_size = 0;
+		if (size_field && (!size_field->GetValue().ToLong(&new_size) || new_size > std::numeric_limits<int32_t>::max())) {
+			DialogUtil::PopupDialog(this, "Error", "The size of a house must be a number up to 2147483647.", wxOK);
+			return;
+		}
+
 		uint32_t new_house_id = id_field->GetValue();
 		if (new_house_id < 1) {
 			DialogUtil::PopupDialog(this, "Error", "House id cannot be less than 1.", wxOK);
@@ -178,6 +213,9 @@ void EditHouseDialog::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
 		int new_town_id = town_ids_[selection];
 
 		what_house->setDetails(nstr(house_name), new_house_rent, guildhall_field->GetValue(), new_town_id);
+		if (size_field) {
+			what_house->setFileSize(static_cast<int32_t>(new_size));
+		}
 
 		EndModal(1);
 	}
