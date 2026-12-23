@@ -172,6 +172,7 @@ void SearchCardDrawer::DrawAttributeTokens(
 	const wxColour white_wx = Theme::Get(Theme::Role::TextOnAccent);
 	const wxColour uid_wx = selected ? white_wx : Theme::Get(Theme::Role::TooltipUniqueId);
 	const wxColour aid_wx = selected ? white_wx : Theme::Get(Theme::Role::TooltipActionId);
+	const wxColour door_wx = selected ? white_wx : Theme::Get(Theme::Role::TooltipDoorId);
 	const wxColour tele_wx = selected ? white_wx : Theme::Get(Theme::Role::TooltipTeleport);
 	const wxColour text_wx = selected ? white_wx : Theme::Get(Theme::Role::TooltipTextValue);
 	const wxColour accent_wx = selected ? white_wx : Theme::Get(Theme::Role::Accent);
@@ -214,6 +215,10 @@ void SearchCardDrawer::DrawAttributeTokens(
 		*res.out = '\0';
 		tokens[token_count] = { std::string_view(buf_storage[token_count].data(), res.out), aid_wx };
 		++token_count;
+	}
+
+	if (!child.server_numbers.empty()) {
+		tokens[token_count++] = {child.server_numbers, door_wx};
 	}
 
 	if (!child.text.empty()) {

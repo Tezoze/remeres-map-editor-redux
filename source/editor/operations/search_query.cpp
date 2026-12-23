@@ -5,6 +5,7 @@
 #include "game/item.h"
 #include "game/items.h"
 #include "game/map_text.h"
+#include "game/server_numbers.h"
 #include "map/map.h"
 #include "map/map_region.h"
 #include "map/missing_ground.h"
@@ -53,6 +54,10 @@ void ExtractItem(
 	const uint16_t uid = item->getUniqueID();
 	const uint16_t aid = item->getActionID();
 	const std::string_view text_view = item->getText();
+	std::string server_numbers;
+	if (dialect == MapDialect::TfsRust) {
+		server_numbers = DescribeServerNumbers(ServerNumbersOf(*item));
+	}
 	Position teleport_dest;
 	std::vector<SearchContainedItem> container_items;
 	std::string subtitle;
@@ -76,9 +81,9 @@ void ExtractItem(
 			}
 		}
 
-		// In general searches, skip empty containers with no UID/AID.
+		// In general searches, skip empty containers with no number.
 		// If the user explicitly searched for this container item ID, always include it.
-		if (!is_specific && container_items.empty() && uid == 0 && aid == 0) {
+		if (!is_specific && container_items.empty() && uid == 0 && aid == 0 && server_numbers.empty()) {
 			return;
 		}
 	}
@@ -135,13 +140,19 @@ void ExtractItem(
 			kind = SearchResultKind::ActionID;
 		}
 
-		// 5. Writeable
+		// 5. Door, key and quest numbers
+		if (!is_match && HasCategory(query.categories, SearchCategory::ServerNumber) && !server_numbers.empty()) {
+			is_match = true;
+			kind = SearchResultKind::ServerNumber;
+		}
+
+		// 6. Writeable
 		if (!is_match && HasCategory(query.categories, SearchCategory::Writeable) && !text_view.empty()) {
 			is_match = true;
 			kind = SearchResultKind::Writeable;
 		}
 
-		// 6. Pickupable
+		// 7. Pickupable
 		if (!is_match && HasCategory(query.categories, SearchCategory::Pickupable) && item->isPickupable()) {
 			is_match = true;
 			kind = SearchResultKind::Pickupable;
@@ -178,6 +189,7 @@ void ExtractItem(
 	child.subtype = subtype;
 	child.unique_id = uid;
 	child.action_id = aid;
+	child.server_numbers = std::move(server_numbers);
 	child.text = MapTextToUtf8(text_view, dialect);
 	child.teleport_destination = teleport_dest;
 	child.container_items = std::move(container_items);

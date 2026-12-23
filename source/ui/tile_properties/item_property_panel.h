@@ -5,11 +5,14 @@
 #ifndef RME_UI_ITEM_PROPERTY_PANEL_H_
 #define RME_UI_ITEM_PROPERTY_PANEL_H_
 
+#include "ui/properties/server_number_fields.h"
 #include "ui/tile_properties/custom_property_panel.h"
 #include <wx/spinctrl.h>
 #include <wx/textctrl.h>
 #include <wx/choice.h>
 #include <wx/sizer.h>
+
+#include <optional>
 
 class ItemPropertyPanel : public CustomPropertyPanel {
 public:
@@ -23,6 +26,7 @@ public:
 	void OnCountChange(wxSpinEvent& event);
 	void OnSplashTypeChange(wxCommandEvent& event);
 	void OnTextChange(wxEvent& event);
+	void OnServerNumberChange(ServerNumber number, int value);
 
 protected:
 	Item* current_item;
@@ -31,6 +35,9 @@ protected:
 
 	wxSpinCtrl* action_id_spin;
 	wxSpinCtrl* unique_id_spin;
+
+	wxStaticBoxSizer* server_number_sizer;
+	std::optional<ServerNumberFields> server_numbers;
 
 	wxStaticBoxSizer* count_sizer;
 	wxSpinCtrl* count_spin;

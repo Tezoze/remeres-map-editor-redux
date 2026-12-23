@@ -66,6 +66,7 @@ ItemPropertiesWindow::ItemPropertiesWindow(wxWindow* win_parent, const Map* map,
 	createGenericFields(subsizer, static_box);
 	createClassificationFields(subsizer, static_box);
 	createDoorFields(subsizer, static_box);
+	addServerNumberFields(static_box, *subsizer);
 	createTeleportFields(subsizer, static_box);
 
 	boxsizer->Add(subsizer, wxSizerFlags(1).Expand());
@@ -109,8 +110,11 @@ void ItemPropertiesWindow::createGenericFields(wxFlexGridSizer* subsizer, wxWind
 		max_count = 65500;
 	}
 	count_field = new wxSpinCtrl(parent, wxID_ANY, std::to_string(edit_item->getCount()), wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 1, max_count, edit_item->getCount());
-	if (!edit_item->isStackable() && !edit_item->isCharged()) {
+	if (!edit_item->isStackable() && (!edit_item->isCharged() || edit_map->isTfsRust())) {
 		count_field->Enable(false);
+	}
+	if (!edit_item->isStackable() && edit_item->isCharged() && edit_map->isTfsRust()) {
+		count_field->SetToolTip(kChargesNotSaved);
 	}
 	subsizer->Add(count_field, wxSizerFlags(1).Expand());
 
@@ -197,7 +201,7 @@ void ItemPropertiesWindow::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
 
 		int new_uid = unique_id_field->GetValue();
 		int new_aid = action_id_field->GetValue();
-		int new_count = count_field ? count_field->GetValue() : 1;
+		int new_count = count_field->IsEnabled() ? count_field->GetValue() : edit_item->getSubtype();
 		int new_tier = tier_field ? tier_field->GetValue() : 0;
 
 		Position new_dest;
@@ -226,6 +230,7 @@ void ItemPropertiesWindow::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
 
 		// Done validating, set the values.
 		PropertyApplier::applyItemProperties(edit_item, new_count, new_uid, new_aid, new_tier);
+		applyServerNumbers();
 		if (door) {
 			PropertyApplier::applyDoorProperties(door, new_door_id);
 		}

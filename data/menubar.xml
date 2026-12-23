@@ -98,6 +98,7 @@
 		<separator/>
 		<item name="Find Unique" action="SEARCH_ON_MAP_UNIQUE" help="Find all items with an unique ID on map."/>
 		<item name="Find Action" action="SEARCH_ON_MAP_ACTION" help="Find all items with an action ID on map."/>
+		<item name="Find Door, Key and Quest Numbers" action="SEARCH_ON_MAP_SERVER_NUMBER" help="Find all doors, keys and chests with a number of the TFS-RUST server on map."/>
 		<item name="Find Container" action="SEARCH_ON_MAP_CONTAINER" help="Find all containers on map."/>
 		<item name="Find Writeable" action="SEARCH_ON_MAP_WRITEABLE" help="Find all writeable items on map."/>
 		<item name="Find Teleports" action="SEARCH_ON_MAP_TELEPORT" help="Find all teleporters on map."/>
@@ -127,6 +128,7 @@
 			<separator/>
 			<item name="Find Unique" action="SEARCH_ON_SELECTION_UNIQUE" help="Find all items with an unique ID on selected area."/>
 			<item name="Find Action" action="SEARCH_ON_SELECTION_ACTION" help="Find all items with an action ID on selected area."/>
+			<item name="Find Door, Key and Quest Numbers" action="SEARCH_ON_SELECTION_SERVER_NUMBER" help="Find all doors, keys and chests with a number of the TFS-RUST server on selected area."/>
 			<item name="Find Container" action="SEARCH_ON_SELECTION_CONTAINER" help="Find all containers on selected area."/>
 			<item name="Find Writeable" action="SEARCH_ON_SELECTION_WRITEABLE" help="Find all writeable items on selected area."/>
 			<item name="Find Teleports" action="SEARCH_ON_SELECTION_TELEPORT" help="Find all teleporters on selected area."/>

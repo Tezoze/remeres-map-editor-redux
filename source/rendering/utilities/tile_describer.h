@@ -5,13 +5,15 @@
 #ifndef RME_RENDERING_TILE_DESCRIBER_H_
 #define RME_RENDERING_TILE_DESCRIBER_H_
 
+#include "map/map_version_id.h"
+
 #include <string>
 
 class Tile;
 
 class TileDescriber {
 public:
-	static std::string GetDescription(Tile* tile, bool showSpawns, bool showCreatures);
+	static std::string GetDescription(Tile* tile, bool showSpawns, bool showCreatures, MapDialect dialect);
 };
 
 #endif

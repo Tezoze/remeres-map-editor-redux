@@ -30,6 +30,7 @@ public:
 	void OnSearchForStuffOnMap(wxCommandEvent& event);
 	void OnSearchForUniqueOnMap(wxCommandEvent& event);
 	void OnSearchForActionOnMap(wxCommandEvent& event);
+	void OnSearchForServerNumberOnMap(wxCommandEvent& event);
 	void OnSearchForContainerOnMap(wxCommandEvent& event);
 	void OnSearchForWriteableOnMap(wxCommandEvent& event);
 	void OnSearchForTeleportOnMap(wxCommandEvent& event);
@@ -41,6 +42,7 @@ public:
 	void OnSearchForStuffOnSelection(wxCommandEvent& event);
 	void OnSearchForUniqueOnSelection(wxCommandEvent& event);
 	void OnSearchForActionOnSelection(wxCommandEvent& event);
+	void OnSearchForServerNumberOnSelection(wxCommandEvent& event);
 	void OnSearchForContainerOnSelection(wxCommandEvent& event);
 	void OnSearchForWriteableOnSelection(wxCommandEvent& event);
 	void OnSearchForTeleportOnSelection(wxCommandEvent& event);

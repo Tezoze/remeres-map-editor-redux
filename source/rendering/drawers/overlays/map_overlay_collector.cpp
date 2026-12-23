@@ -50,6 +50,7 @@ namespace {
 		Position destination;
 		bool hasContent = false;
 		uint16_t count = 0;
+		ServerNumbers serverNumbers;
 
 		const bool is_complex = item->isComplex();
 		const bool is_house_tile = houseId > 0;
@@ -67,6 +68,9 @@ namespace {
 			action = item->getActionID();
 			text = item->getText();
 			description = item->getDescription();
+			if (dialect == MapDialect::TfsRust) {
+				serverNumbers = ServerNumbersOf(*item);
+			}
 		}
 
 		if (door) {
@@ -90,7 +94,7 @@ namespace {
 		}
 
 		if (unique == 0 && action == 0 && doorId == 0 && depotId == 0 && text.empty() &&
-		    description.empty() && destination.x == 0 && !hasContent && count <= 1) {
+		    description.empty() && destination.x == 0 && !hasContent && count <= 1 && serverNumbers.empty()) {
 			return false;
 		}
 
@@ -110,6 +114,7 @@ namespace {
 		data.uniqueId = unique;
 		data.doorId = doorId;
 		data.depotId = depotId;
+		data.serverNumbers = serverNumbers;
 		MapTextToUtf8(text, dialect, data.text);
 		MapTextToUtf8(description, dialect, data.description);
 		data.destination = destination;

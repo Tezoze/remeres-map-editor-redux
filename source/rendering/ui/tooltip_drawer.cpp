@@ -266,6 +266,17 @@ void TooltipDrawer::prepareFields(const TooltipData& tooltip) {
 		field.wrappedLines.clear();
 	};
 
+	const auto addServerNumbers = [&] {
+		ForEachServerNumber(tooltip.serverNumbers, [&](std::string_view name, uint16_t number, std::optional<uint16_t> value) {
+			const size_t start = storage.size();
+			std::format_to(std::back_inserter(storage), "{}", number);
+			if (value) {
+				std::format_to(std::back_inserter(storage), ", value {}", *value);
+			}
+			addStorageField(name, start, Theme::Role::TooltipDoorId);
+		});
+	};
+
 	if (tooltip.category == TooltipCategory::HOUSE) {
 		size_t start = storage.size();
 		std::format_to(std::back_inserter(storage), "{}", tooltip.houseId);
@@ -288,6 +299,7 @@ void TooltipDrawer::prepareFields(const TooltipData& tooltip) {
 			std::format_to(std::back_inserter(storage), "{}", tooltip.uniqueId);
 			addStorageField("Unique ID", start, Theme::Role::TooltipUniqueId);
 		}
+		addServerNumbers();
 
 		start = storage.size();
 		std::format_to(std::back_inserter(storage), "{} sqm", tooltip.houseSize);
@@ -347,6 +359,7 @@ void TooltipDrawer::prepareFields(const TooltipData& tooltip) {
 			std::format_to(std::back_inserter(storage), "{}", tooltip.uniqueId);
 			addStorageField("Unique ID", start, Theme::Role::TooltipUniqueId);
 		}
+		addServerNumbers();
 		if (tooltip.doorId > 0) {
 			size_t start = storage.size();
 			std::format_to(std::back_inserter(storage), "{}", tooltip.doorId);

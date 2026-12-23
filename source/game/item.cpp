@@ -26,6 +26,7 @@
 #include "io/otbm/kept_values.h"
 #include "game/item.h"
 #include "game/liquids.h"
+#include "game/server_numbers.h"
 #include "brushes/managers/brush_manager.h"
 #include "item_definitions/core/item_definition_store.h"
 #include <algorithm>
@@ -305,6 +306,9 @@ bool Item::hasProperty(enum ITEMPROPERTY prop) const {
 
 bool Item::isLocked() const {
 	if (getActionID() != 0 || getUniqueID() != 0) {
+		return true;
+	}
+	if (ServerNumbersOf(*this).closesDoor()) {
 		return true;
 	}
 	if (const Door* door = asDoor()) {

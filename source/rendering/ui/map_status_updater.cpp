@@ -41,7 +41,14 @@ void MapStatusUpdater::Update(Editor& editor, int map_x, int map_y, int map_z) {
 	}
 
 	if (tile) {
-		ss = wxstr(TileDescriber::GetDescription(tile, g_settings.getInteger(Config::SHOW_SPAWNS), g_settings.getInteger(Config::SHOW_CREATURES)));
+		ss = wxstr(
+			TileDescriber::GetDescription(
+				tile,
+				g_settings.getInteger(Config::SHOW_SPAWNS),
+				g_settings.getInteger(Config::SHOW_CREATURES),
+				editor.map.getVersion().dialect
+			)
+		);
 		g_gui.root->SetStatusText(ss, 1);
 	} else {
 		g_gui.root->SetStatusText("Nothing", 1);

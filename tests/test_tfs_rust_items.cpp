@@ -6,6 +6,7 @@
 #include "editor/operations/search_query.h"
 #include "editor/operations/selection_operations.h"
 #include "game/complexitem.h"
+#include "game/server_numbers.h"
 #include "io/iomap_otbm.h"
 #include "item_definitions/core/item_definition_store.h"
 #include "lua/lua_api_item.h"
@@ -13,8 +14,10 @@
 #include "map/tile.h"
 #include "map/tile_operations.h"
 #include "rendering/utilities/pattern_calculator.h"
+#include "rendering/utilities/tile_describer.h"
 #include "ui/dialog_helper.h"
 #include "ui/properties/property_applier.h"
+#include "ui/tile_properties/panel_editor.h"
 #include "util/nvg_utils.h"
 #include "support/dialog_answers.h"
 #include "support/server_items.h"
@@ -28,6 +31,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <vector>
 
 Application& wxGetApp() {
 	static Application* application = nullptr;
@@ -313,6 +317,118 @@ TEST_CASE("values_have_names", "[tfs_rust_items]") {
 	}
 }
 
+TEST_CASE("zero_erases_value", "[tfs_rust_items]") {
+	ItemsFixture files;
+	const Bytes quest = Attributes({U16Attribute(kKeyhole, 0), U16Attribute(kDoorQuest, 311)});
+	OpenMap open(files, mapWith(oneItem("", kClosedDoor, quest)));
+	Item* door = open.editor.map.getTile(position(kPlace))->items.at(0).get();
+	const auto is_saved = [&](const Bytes& attributes) { CHECK(open.changesFrom(mapWith(oneItem("", kClosedDoor, attributes))) == ""); };
+
+	// OK in the window sets every number it shows, also those the user did not touch.
+	PropertyApplier::applyValue(door, Item::ATTR_KEYHOLE_NUMBER, 0);
+	PropertyApplier::applyValue(door, Item::ATTR_DOOR_LEVEL, 0);
+	PropertyApplier::applyValue(door, Item::ATTR_DOOR_QUEST_NUMBER, 311);
+	is_saved(quest);
+
+	PropertyApplier::applyValue(door, Item::ATTR_DOOR_LEVEL, 0xFFFF);
+	is_saved(Attributes({quest, U16Attribute(kDoorLevel, 0xFFFF)}));
+	PropertyApplier::applyValue(door, Item::ATTR_DOOR_LEVEL, 0);
+	PropertyApplier::applyValue(door, Item::ATTR_DOOR_QUEST_NUMBER, 0);
+	is_saved(U16Attribute(kKeyhole, 0));
+	CHECK_FALSE(door->hasIntegerAttribute(Item::ATTR_DOOR_LEVEL));
+}
+
+TEST_CASE("value_change_is_undoable", "[tfs_rust_items]") {
+	ItemsFixture files;
+	const Bytes before = mapWith(oneItem("", kClosedDoor, U16Attribute(kDoorLevel, 25)));
+	const Bytes after = mapWith(oneItem("", kClosedDoor, U16Attribute(kDoorLevel, 30)));
+	OpenMap open(files, before);
+	Editor& editor = open.editor;
+	Tile* tile = editor.map.getTile(position(kPlace));
+
+	ChangeItemOfTile(editor, *tile, *tile->items.at(0), [](Item& door) {
+		PropertyApplier::applyValue(&door, Item::ATTR_DOOR_LEVEL, 30);
+	});
+	CHECK(open.changesFrom(after) == "");
+	editor.actionQueue->undo();
+	CHECK(open.changesFrom(before) == "");
+	editor.actionQueue->redo();
+	CHECK(open.changesFrom(after) == "");
+}
+
+TEST_CASE("door_with_keyhole_is_locked", "[tfs_rust_items]") {
+	const ItemsFixture files;
+	const auto locked = [](const std::string& key, int value) {
+		const auto door = Item::Create(kClosedDoor);
+		door->setAttribute(key, value);
+		return door->isLocked();
+	};
+	CHECK_FALSE(Item::Create(kClosedDoor)->isLocked());
+	CHECK(locked(Item::ATTR_KEYHOLE_NUMBER, 4501));
+	CHECK(locked(Item::ATTR_DOOR_LEVEL, 25));
+	CHECK(locked(Item::ATTR_DOOR_QUEST_NUMBER, 311));
+	CHECK_FALSE(locked(Item::ATTR_KEYHOLE_NUMBER, 0));
+	CHECK_FALSE(locked(Item::ATTR_CHEST_QUEST_NUMBER, 94));
+}
+
+TEST_CASE("windows_offer_the_numbers_an_item_can_use", "[tfs_rust_items]") {
+	using enum ServerNumber;
+	using Numbers = std::vector<ServerNumber>;
+	ItemsFixture files;
+	const auto offered = [&](uint16_t id, const Bytes& attributes = {}, const std::vector<ContainedItem>& contents = {}) {
+		OpenMap open(files, mapWith(oneItem("", id, attributes, contents)));
+		return OfferedServerNumbers(*open.editor.map.getTile(position(kPlace))->items.at(0));
+	};
+	const Numbers door{KeyholeNumber, DoorLevel, QuestNumber, QuestValue};
+	CHECK(offered(kClosedDoor) == door);
+	CHECK(offered(kKey) == Numbers{KeyNumber});
+	CHECK(offered(kBag) == Numbers{ChestQuestNumber});
+	CHECK(offered(kChest, {}, fifteenCoins()) == Numbers{ChestQuestNumber});
+	CHECK(offered(kClosedDoor, {}, fifteenCoins()) == Numbers{KeyholeNumber, DoorLevel, QuestNumber, QuestValue, ChestQuestNumber});
+	CHECK(offered(kChest) == Numbers{});
+	CHECK(offered(kSign) == Numbers{});
+	CHECK(offered(kSign, U16Attribute(kKeyNumber, 0)) == Numbers{KeyNumber});
+	for (size_t number = 0; number < kServerNumberCount; ++number) {
+		const ServerNumberInfo& info = InfoOf(static_cast<ServerNumber>(number));
+		REQUIRE(info.key);
+		CHECK(offered(kSign).empty());
+		const auto sign = Item::Create(kSign);
+		sign->setAttribute(*info.key, 7);
+		CHECK(OfferedServerNumbers(*sign) == Numbers{static_cast<ServerNumber>(number)});
+	}
+}
+
+TEST_CASE("numbers_are_shown_by_name", "[tfs_rust_items]") {
+	ItemsFixture files;
+	const auto shown = [&](const Bytes& attributes, MapDialect dialect = MapDialect::TfsRust) {
+		OpenMap open(files, mapWith(oneItem("", kClosedDoor, attributes)));
+		const std::string text = TileDescriber::GetDescription(open.editor.map.getTile(position(kPlace)), true, true, dialect);
+		const std::string item = std::format("Item \"item {}\" id:{} cid:{}", kClosedDoor, kClosedDoor, kClosedDoor);
+		REQUIRE(text.starts_with(item));
+		return text.substr(item.size());
+	};
+	CHECK(shown({}) == "");
+	CHECK(shown(U16Attribute(kKeyhole, 4501)) == " Keyhole 4501");
+	CHECK(shown(U16Attribute(kDoorLevel, 25)) == " Level 25");
+	CHECK(shown(Attributes({U16Attribute(kDoorQuest, 311), U16Attribute(kDoorQuestValue, 1)})) == " Quest 311, value 1");
+	CHECK(shown(U16Attribute(kDoorQuest, 205)) == " Quest 205");
+	CHECK(shown(U16Attribute(kDoorQuestValue, 2)) == " Quest 0, value 2");
+	CHECK(shown(Attributes({U16Attribute(kKeyNumber, 30), U16Attribute(kKeyhole, 0), U16Attribute(kChestQuest, 94)}))
+		  == " Key 30, Keyhole 0, Chest quest 94");
+	CHECK(shown(U16Attribute(kDoorLevel, 25), MapDialect::Standard) == "");
+}
+
+TEST_CASE("slots_for_contents_beyond_the_volume", "[tfs_rust_items]") {
+	ItemsFixture files;
+	const auto slots = [&](uint16_t id, const std::vector<ContainedItem>& contents) {
+		OpenMap open(files, mapWith(oneItem("", id, {}, contents)));
+		return open.editor.map.getTile(position(kPlace))->items.at(0)->asContainer()->getSlotCount();
+	};
+	CHECK(slots(kBag, {}) == 8);
+	CHECK(slots(kBag, fifteenCoins()) == 15);
+	CHECK(slots(kChest, fifteenCoins()) == 15);
+}
+
 TEST_CASE("items_that_carry_values", "[tfs_rust_items]") {
 	ItemsFixture files;
 	const auto create = [](uint16_t id) { return Item::Create(id); };
@@ -480,6 +596,36 @@ TEST_CASE("search_shows_readable_texts", "[tfs_rust_items]") {
 	};
 	CHECK(found_text(MapDialect::TfsRust, "caf\xE9") == "caf\xC3\xA9");
 	CHECK(found_text(MapDialect::Standard, "caf\xC3\xA9") == "caf\xC3\xA9");
+}
+
+TEST_CASE("search_finds_keyhole_number", "[tfs_rust_items]") {
+	const ItemsFixture files;
+	const auto found = [&](const Fixture& fixture, SearchCategory category, MapDialect dialect = MapDialect::TfsRust) {
+		Map map;
+		map.convert(versionOf(dialect));
+		files.load(map, mapWith(fixture, kPlace, dialect));
+		SearchQuery query;
+		query.categories = category;
+		query.progress_callback = [](float, std::string_view) {};
+		std::vector<std::string> numbers;
+		for (const auto& group : SearchEngine::Execute(map, query)) {
+			for (const auto& child : group.children) {
+				numbers.push_back(child.server_numbers);
+			}
+		}
+		return numbers;
+	};
+	using Texts = std::vector<std::string>;
+	const Fixture door = oneItem("", kClosedDoor, U16Attribute(kKeyhole, 4501));
+	CHECK(found(door, SearchCategory::ServerNumber) == Texts{"Keyhole 4501"});
+	CHECK(found(door, SearchCategory::Everything) == Texts{"Keyhole 4501"});
+	CHECK(found(door, SearchCategory::ActionID) == Texts{});
+	CHECK(found(door, SearchCategory::Everything, MapDialect::Standard) == Texts{});
+	CHECK(found(oneItem("", kBag, U16Attribute(kChestQuest, 94)), SearchCategory::ServerNumber) == Texts{"Chest quest 94"});
+	CHECK(found(oneItem("", kBag), SearchCategory::ServerNumber) == Texts{});
+
+	const Fixture key_in_bag = oneItem("", kBag, {}, {{kKey, U16Attribute(kKeyNumber, 4501)}});
+	CHECK(found(key_in_bag, SearchCategory::ServerNumber) == Texts{"Key 4501"});
 }
 
 TEST_CASE("scripts_read_and_write_texts_as_utf8", "[tfs_rust_items]") {

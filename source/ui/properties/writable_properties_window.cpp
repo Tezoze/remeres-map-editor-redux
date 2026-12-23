@@ -49,6 +49,8 @@ WritablePropertiesWindow::WritablePropertiesWindow(wxWindow* parent, const Map* 
 	unique_id_field = new wxSpinCtrl(boxsizer->GetStaticBox(), wxID_ANY, std::to_string(edit_item->getUniqueID()), wxDefaultPosition, FromDIP(wxSize(-1, 20)), wxSP_ARROW_KEYS, 0, 0xFFFF, edit_item->getUniqueID());
 	subsizer->Add(unique_id_field, wxSizerFlags(1).Expand());
 
+	addServerNumberFields(boxsizer->GetStaticBox(), *subsizer);
+
 	boxsizer->Add(subsizer, wxSizerFlags(1).Expand());
 
 	wxSizer* textsizer = new wxBoxSizer(wxVERTICAL);
@@ -108,6 +110,7 @@ void WritablePropertiesWindow::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
 
 		edit_item->setUniqueID(new_uid);
 		edit_item->setActionID(new_aid);
+		applyServerNumbers();
 		if (text->has_value()) {
 			edit_item->setText(**text);
 		}

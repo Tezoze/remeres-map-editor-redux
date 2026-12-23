@@ -6,6 +6,9 @@
 #define RME_ObjectPropertiesWindowBase_H
 
 #include "app/main.h"
+#include "ui/properties/server_number_fields.h"
+
+#include <optional>
 
 class Map;
 class Tile;
@@ -47,11 +50,18 @@ protected:
 	// Item classification/tier exists from items version 3.60 onward
 	[[nodiscard]] static bool supportsClassificationTiers();
 
+	/// Adds the door, key and quest numbers the item can have. Has no rows on a map of another server.
+	void addServerNumberFields(wxWindow* parent, wxFlexGridSizer& grid);
+	void applyServerNumbers();
+
 	const Map* edit_map;
 	const Tile* edit_tile;
 	Item* edit_item;
 	Creature* edit_creature;
 	Spawn* edit_spawn;
+
+private:
+	std::optional<ServerNumberFields> server_numbers;
 };
 
 #endif

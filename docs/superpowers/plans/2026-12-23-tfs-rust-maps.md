@@ -640,10 +640,10 @@ Borders compare per kind: the four old flags with each other, refresh only with 
 | Container, or any item with contents | Chest quest number |
 | Any item that already has one of the six | that field |
 
-- [ ] **Step 1: Write the failing tests:** `zero_erases_value`, `value_change_is_undoable`, `door_with_keyhole_is_locked`, `search_finds_keyhole_number`.
-- [ ] **Step 2: Run and see them fail.**
-- [ ] **Step 3: Implement.** Fields appear on TFS-RUST maps only. Range 0 to 65535. Tooltip and status bar name the value ("Keyhole 4501", "Level 25", "Quest 311, value 1"). Items with contents beyond their size show all of them: slot count is `max(volume, contents)`. The Charges field is disabled on these maps: with items 2.7 charges are never written.
-- [ ] **Step 4: Run and see them pass. By eye:** the door at 32804,31583,2 shows level 25; the chest at 32477,31900,1 on the 7.55 map shows its contents.
+- [x] **Step 1: Write the failing tests:** `zero_erases_value`, `value_change_is_undoable`, `door_with_keyhole_is_locked`, `search_finds_keyhole_number`.
+- [x] **Step 2: Run and see them fail.**
+- [x] **Step 3: Implement.** Fields appear on TFS-RUST maps only. Range 0 to 65535. Tooltip and status bar name the value ("Keyhole 4501", "Level 25", "Quest 311, value 1"). Items with contents beyond their size show all of them: slot count is `max(volume, contents)`. The Charges field is disabled on these maps: with items 2.7 charges are never written.
+- [x] **Step 4: Run and see them pass. By eye:** the door at 32804,31583,2 shows level 25; the chest at 32477,31900,1 on the 7.55 map shows its contents.
 
 ---
 

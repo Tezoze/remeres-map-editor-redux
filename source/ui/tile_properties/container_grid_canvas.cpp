@@ -65,7 +65,7 @@ void ContainerGridCanvas::RecalculateLayout() {
 		m_rows = 1;
 	} else {
 		Container* container = m_container->asContainer();
-		int capacity = static_cast<int>(container->getVolume());
+		int capacity = static_cast<int>(container->getSlotCount());
 
 		m_cols = m_large ? 6 : 12;
 
@@ -90,7 +90,7 @@ int ContainerGridCanvas::HitTest(int x, int y) const {
 		return -1;
 	}
 
-	int capacity = static_cast<int>(m_container->asContainer()->getVolume());
+	int capacity = static_cast<int>(m_container->asContainer()->getSlotCount());
 	if (capacity == 0) {
 		return -1;
 	}
@@ -258,7 +258,7 @@ void ContainerGridCanvas::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 	}
 
 	Container* container = m_container->asContainer();
-	int capacity = static_cast<int>(container->getVolume());
+	int capacity = static_cast<int>(container->getSlotCount());
 
 	// Fill background
 	nvgBeginPath(vg);

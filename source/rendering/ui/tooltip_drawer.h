@@ -19,6 +19,7 @@
 #define RME_TOOLTIP_DRAWER_H_
 
 #include "app/definitions.h"
+#include "game/server_numbers.h"
 #include "map/position.h"
 #include "rendering/core/render_view.h"
 #include "rendering/indicators/technical_item_registry.h"
@@ -71,6 +72,7 @@ struct TooltipData {
 	uint16_t uniqueId = 0;
 	uint8_t doorId = 0;
 	uint8_t depotId = 0;
+	ServerNumbers serverNumbers;
 	std::string townName;
 	std::string text;
 	std::string description;
@@ -119,7 +121,7 @@ struct TooltipData {
 			category = TooltipCategory::WAYPOINT;
 		} else if (destination.x > 0) {
 			category = TooltipCategory::TELEPORT;
-		} else if (doorId > 0) {
+		} else if (doorId > 0 || serverNumbers.closesDoor()) {
 			category = TooltipCategory::DOOR;
 		} else if (!text.empty()) {
 			category = TooltipCategory::TEXT;
@@ -132,7 +134,7 @@ struct TooltipData {
 	bool hasVisibleFields() const {
 		return houseId > 0 || zoneId > 0 || !waypointName.empty() || actionId > 0 ||
 		       uniqueId > 0 || doorId > 0 || depotId > 0 || !text.empty() ||
-		       !description.empty() || destination.x > 0 || !containerItems.empty() || count > 1;
+		       !description.empty() || destination.x > 0 || !containerItems.empty() || count > 1 || !serverNumbers.empty();
 	}
 
 	void clear() {
@@ -150,6 +152,7 @@ struct TooltipData {
 		uniqueId = 0;
 		doorId = 0;
 		depotId = 0;
+		serverNumbers = {};
 		townName.clear();
 		text.clear();
 		description.clear();

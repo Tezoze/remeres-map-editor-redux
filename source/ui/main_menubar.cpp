@@ -331,6 +331,10 @@ void MainMenuBar::OnSearchForActionOnMap(wxCommandEvent& event) {
 	searchHandler->OnSearchForActionOnMap(event);
 }
 
+void MainMenuBar::OnSearchForServerNumberOnMap(wxCommandEvent& event) {
+	searchHandler->OnSearchForServerNumberOnMap(event);
+}
+
 void MainMenuBar::OnSearchForContainerOnMap(wxCommandEvent& event) {
 	searchHandler->OnSearchForContainerOnMap(event);
 }
@@ -365,6 +369,10 @@ void MainMenuBar::OnSearchForUniqueOnSelection(wxCommandEvent& event) {
 
 void MainMenuBar::OnSearchForActionOnSelection(wxCommandEvent& event) {
 	searchHandler->OnSearchForActionOnSelection(event);
+}
+
+void MainMenuBar::OnSearchForServerNumberOnSelection(wxCommandEvent& event) {
+	searchHandler->OnSearchForServerNumberOnSelection(event);
 }
 
 void MainMenuBar::OnSearchForContainerOnSelection(wxCommandEvent& event) {

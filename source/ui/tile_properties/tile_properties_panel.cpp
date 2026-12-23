@@ -6,6 +6,7 @@
 #include "map/tile_operations.h"
 #include "app/main.h"
 #include "ui/tile_properties/tile_properties_panel.h"
+#include "ui/controls/choice_wheel_guard.h"
 #include "ui/dialog_helper.h"
 #include "editor/editor.h"
 #include "map/map.h"
@@ -24,6 +25,21 @@
 #include "map/tile.h"
 #include "game/spawn.h"
 #include "game/creature.h"
+
+namespace {
+
+	/// The wheel scrolls the panel. Without this it would change the number below the pointer.
+	void KeepValuesWhileScrolling(const wxWindow& window) {
+		for (wxWindow* child : window.GetChildren()) {
+			if (dynamic_cast<wxSpinCtrl*>(child) || dynamic_cast<wxChoice*>(child)) {
+				rme::ui::controls::DisableMouseWheelOnDropdown(child);
+			} else {
+				KeepValuesWhileScrolling(*child);
+			}
+		}
+	}
+
+} // namespace
 
 TilePropertiesPanel::TilePropertiesPanel(wxWindow* parent) :
 	wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize),
@@ -59,7 +75,8 @@ TilePropertiesPanel::TilePropertiesPanel(wxWindow* parent) :
 
 	left_panel->SetSizer(left_sizer);
 
-	right_panel = new wxPanel(splitter);
+	right_panel = new wxScrolledWindow(splitter, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL);
+	right_panel->SetScrollRate(0, FromDIP(10));
 	right_sizer = new wxBoxSizer(wxVERTICAL);
 
 	map_flags_header = new wxCollapsibleHeaderCtrl(right_panel, wxID_ANY, "Map Flags");
@@ -70,7 +87,7 @@ TilePropertiesPanel::TilePropertiesPanel(wxWindow* parent) :
 
 	map_flags_header->Bind(wxEVT_COLLAPSIBLEHEADER_CHANGED, [this](wxCommandEvent&) {
 		map_flags_panel->Show(!map_flags_header->IsCollapsed());
-		right_panel->Layout();
+		LayoutRightPanel();
 	});
 
 	item_property_panel = new ItemPropertyPanel(right_panel);
@@ -100,6 +117,7 @@ TilePropertiesPanel::TilePropertiesPanel(wxWindow* parent) :
 	saved_as_read_text = new wxStaticText(right_panel, wxID_ANY, kSavedAsReadNote);
 	right_sizer->Add(saved_as_read_text, wxSizerFlags(1).Center().Border(wxALL, 10));
 	right_panel->SetSizer(right_sizer);
+	KeepValuesWhileScrolling(*right_panel);
 
 	splitter->SplitVertically(left_panel, right_panel, FromDIP(250));
 	splitter->SetMinimumPaneSize(FromDIP(150));
@@ -113,6 +131,11 @@ TilePropertiesPanel::TilePropertiesPanel(wxWindow* parent) :
 }
 
 TilePropertiesPanel::~TilePropertiesPanel() {
+}
+
+void TilePropertiesPanel::LayoutRightPanel() {
+	right_panel->FitInside();
+	right_panel->Layout();
 }
 
 void TilePropertiesPanel::SetTile(Tile* tile, Map* map) {
@@ -129,7 +152,7 @@ void TilePropertiesPanel::SetTile(Tile* tile, Map* map) {
 		placeholder_text->SetLabelText("No tile selected");
 		HideAllPropertyPanels();
 	}
-	right_panel->Layout();
+	LayoutRightPanel();
 }
 
 void TilePropertiesPanel::ForgetMap(const Map* map) {
@@ -170,7 +193,7 @@ void TilePropertiesPanel::OnItemSelected(Item* item) {
 	} else {
 		placeholder_text->Show();
 	}
-	right_panel->Layout();
+	LayoutRightPanel();
 }
 
 void TilePropertiesPanel::OnSpawnSelected() {
@@ -182,7 +205,7 @@ void TilePropertiesPanel::OnSpawnSelected() {
 	} else {
 		placeholder_text->Show();
 	}
-	right_panel->Layout();
+	LayoutRightPanel();
 }
 
 void TilePropertiesPanel::OnCreatureSelected() {
@@ -194,7 +217,7 @@ void TilePropertiesPanel::OnCreatureSelected() {
 	} else {
 		placeholder_text->Show();
 	}
-	right_panel->Layout();
+	LayoutRightPanel();
 }
 
 void TilePropertiesPanel::HideAllPropertyPanels() {

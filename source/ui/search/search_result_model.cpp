@@ -227,6 +227,9 @@ bool SearchResultModel::MatchesChild(const SearchResultChildEntry& c) const {
 	if (c.action_id > 0 && std::to_string(c.action_id).find(m_filter_query) != std::string::npos) {
 		return true;
 	}
+	if (!c.server_numbers.empty() && ToLower(c.server_numbers).find(m_filter_query) != std::string::npos) {
+		return true;
+	}
 	if (!c.text.empty() && ToLower(c.text).find(m_filter_query) != std::string::npos) {
 		return true;
 	}

@@ -102,6 +102,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/game/item_attributes.h
     ${CMAKE_CURRENT_LIST_DIR}/game/liquids.h
     ${CMAKE_CURRENT_LIST_DIR}/game/map_text.h
+    ${CMAKE_CURRENT_LIST_DIR}/game/server_numbers.h
     ${CMAKE_CURRENT_LIST_DIR}/game/subtype_pattern.h
     ${CMAKE_CURRENT_LIST_DIR}/game/materials.h
     ${CMAKE_CURRENT_LIST_DIR}/game/material_database.h
@@ -388,6 +389,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/liquid_choice.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/property_validator.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/property_applier.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/properties/server_number_fields.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/attribute_service.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/creature_properties_window.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/spawn_properties_window.h
@@ -661,6 +663,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/game/item_attributes.cpp
     ${CMAKE_CURRENT_LIST_DIR}/game/liquids.cpp
     ${CMAKE_CURRENT_LIST_DIR}/game/map_text.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/game/server_numbers.cpp
     ${CMAKE_CURRENT_LIST_DIR}/game/materials.cpp
     ${CMAKE_CURRENT_LIST_DIR}/game/material_database.cpp
     ${CMAKE_CURRENT_LIST_DIR}/game/material_include_resolver.cpp
@@ -869,6 +872,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/liquid_choice.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/property_validator.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/property_applier.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/properties/server_number_fields.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/attribute_service.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/creature_properties_window.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/spawn_properties_window.cpp

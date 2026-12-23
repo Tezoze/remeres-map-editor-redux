@@ -247,7 +247,8 @@ private:
 		}
 
 		// Tooltips for specific child types
-		const std::string child_prefix = std::format("#{}: ", vrow.child_index + 1);
+		const std::string child_prefix
+			= std::format("#{}: {}{}", vrow.child_index + 1, child.server_numbers, child.server_numbers.empty() ? "" : " | ");
 		if (child.kind == SearchResultKind::Teleport) {
 			SetToolTip(wxstr(std::format("{}Teleport to [{}, {}, {}] | Pos: [{}, {}, {}]",
 				child_prefix,

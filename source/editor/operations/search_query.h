@@ -26,7 +26,8 @@ enum class SearchCategory : uint32_t {
     Creature = 1 << 5, // Monsters & NPCs
     Pickupable = 1 << 6,
     MissingGround = 1 << 7,
-    Everything = UniqueID | ActionID | Container | Writeable | Teleport
+    ServerNumber = 1 << 8, // Door, key and quest numbers of a TFS-RUST map
+    Everything = UniqueID | ActionID | Container | Writeable | Teleport | ServerNumber
 };
 
 inline SearchCategory operator|(SearchCategory a, SearchCategory b) {
@@ -50,7 +51,8 @@ enum class SearchResultKind : uint8_t {
     Teleport,
     Creature,
     Pickupable,
-    MissingGround
+    MissingGround,
+    ServerNumber
 };
 
 struct SearchContainedItem {
@@ -67,6 +69,7 @@ struct SearchResultChildEntry {
 	uint16_t subtype = 0;
 	uint16_t unique_id = 0;
 	uint16_t action_id = 0;
+	std::string server_numbers; // see DescribeServerNumbers
 	std::string text;
 	Position teleport_destination;
 	std::vector<SearchContainedItem> container_items;

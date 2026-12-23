@@ -63,6 +63,8 @@ ContainerPropertiesWindow::ContainerPropertiesWindow(wxWindow* win_parent, const
 	unique_id_field->SetToolTip("Unique ID (0-65535). Must be unique on the map.");
 	subsizer->Add(unique_id_field, wxSizerFlags(1).Expand());
 
+	addServerNumberFields(boxsizer->GetStaticBox(), *subsizer);
+
 	boxsizer->Add(subsizer, wxSizerFlags(0).Expand());
 
 	// Now we add the subitems!
@@ -113,6 +115,7 @@ void ContainerPropertiesWindow::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
 
 	edit_item->setUniqueID(new_uid);
 	edit_item->setActionID(new_aid);
+	applyServerNumbers();
 	m_committed = true;
 	backup_contents.clear();
 	EndModal(1);
@@ -163,7 +166,7 @@ void ContainerPropertiesWindow::OnContainerItemRightClick(wxContextMenuEvent& ev
 	}
 
 	Container* container = dynamic_cast<Container*>(edit_item);
-	if (!container || static_cast<size_t>(sub_item_index) >= container->getVolume()) {
+	if (!container || static_cast<size_t>(sub_item_index) >= container->getSlotCount()) {
 		return;
 	}
 

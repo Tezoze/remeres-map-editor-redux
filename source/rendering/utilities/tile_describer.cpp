@@ -4,8 +4,9 @@
 #include "game/spawn.h"
 #include "game/creature.h"
 #include "game/item.h"
+#include "game/server_numbers.h"
 
-std::string TileDescriber::GetDescription(Tile* tile, bool showSpawns, bool showCreatures) {
+std::string TileDescriber::GetDescription(Tile* tile, bool showSpawns, bool showCreatures, MapDialect dialect) {
 	if (!tile) {
 		return "Nothing";
 	}
@@ -32,6 +33,11 @@ std::string TileDescriber::GetDescription(Tile* tile, bool showSpawns, bool show
 		}
 		if (item->getActionID()) {
 			ss += std::format(" aid:{}", item->getActionID());
+		}
+		if (dialect == MapDialect::TfsRust) {
+			if (const std::string numbers = DescribeServerNumbers(ServerNumbersOf(*item)); !numbers.empty()) {
+				ss += " " + numbers;
+			}
 		}
 		if (item->hasWeight()) {
 			ss += std::format(" weight: {:.2f}", item->getWeight());

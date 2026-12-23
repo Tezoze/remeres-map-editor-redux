@@ -9,6 +9,7 @@
 #include "ui/dialog_util.h"
 #include "ui/gui.h"
 #include "ui/properties/liquid_choice.h"
+#include "ui/properties/property_applier.h"
 #include "game/item.h"
 #include "game/map_text.h"
 #include "map/tile.h"
@@ -44,6 +45,15 @@ ItemPropertyPanel::ItemPropertyPanel(wxWindow* parent) :
 	action_sizer->Add(action_grid, wxSizerFlags(1).Expand().Border(wxALL, 5));
 	main_sizer->Add(action_sizer, wxSizerFlags().Expand().Border(wxALL, 5));
 
+	server_number_sizer = new wxStaticBoxSizer(wxVERTICAL, this, "Door, Key and Quest");
+	// One column: beside its name a field would be too narrow for five digits.
+	auto* server_number_grid = new wxFlexGridSizer(1, FromDIP(5), FromDIP(5));
+	server_number_grid->AddGrowableCol(0);
+	server_numbers.emplace(server_number_sizer->GetStaticBox(), *server_number_grid);
+	server_numbers->onChange([this](ServerNumber number, int value) { OnServerNumberChange(number, value); });
+	server_number_sizer->Add(server_number_grid, wxSizerFlags(1).Expand().Border(wxALL, 5));
+	main_sizer->Add(server_number_sizer, wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, 5));
+
 	count_sizer = new wxStaticBoxSizer(wxVERTICAL, this, "Quantity");
 	count_spin = new wxSpinCtrl(count_sizer->GetStaticBox(), wxID_ANY);
 	count_sizer->Add(count_spin, wxSizerFlags().Expand().Border(wxALL, 5));
@@ -71,6 +81,7 @@ void ItemPropertyPanel::SetItem(Item* item, Tile* tile, Map* map) {
 	current_item = item;
 	current_tile = tile;
 	current_map = map;
+	server_number_sizer->GetStaticBox()->Show(server_numbers->show(item, map ? map->getVersion().dialect : MapDialect::Standard));
 
 	if (item) {
 		if (item->getClientID() != 0 && item->getClientID() != item->getID()) {
@@ -100,7 +111,10 @@ void ItemPropertyPanel::SetItem(Item* item, Tile* tile, Map* map) {
 				}
 				count_spin->Show(true);
 				splash_type_choice->Show(false);
-				count_spin->Enable(true);
+				const bool charges_only = item->isCharged() && !item->isStackable();
+				const bool not_saved = charges_only && map->isTfsRust();
+				count_spin->Enable(!not_saved);
+				count_spin->SetToolTip(not_saved ? kChargesNotSaved : "");
 				int max_val = item->isStackable() ? 100 : 7;
 				if (item->isCharged()) {
 					max_val = item->isClientCharged() ? 250 : max_val;
@@ -182,6 +196,16 @@ void ItemPropertyPanel::OnUniqueIdChange(wxSpinEvent& event) {
 			editor->addAction(std::move(action));
 		}
 	}
+}
+
+void ItemPropertyPanel::OnServerNumberChange(ServerNumber number, int value) {
+	Editor* editor = EditorOfPanel(g_gui.GetCurrentEditor(), current_map);
+	if (!editor || !current_item || !current_tile || ServerNumbersOf(*current_item)[number].value_or(0) == value) {
+		return;
+	}
+	ChangeItemOfTile(*editor, *current_tile, *current_item, [&](Item& item) {
+		PropertyApplier::applyValue(&item, *InfoOf(number).key, value);
+	});
 }
 
 void ItemPropertyPanel::OnCountChange(wxSpinEvent& event) {

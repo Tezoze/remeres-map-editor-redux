@@ -4,6 +4,7 @@
 
 #include "app/main.h"
 #include "ui/properties/object_properties_base.h"
+#include "map/map.h"
 #include "ui/theme.h"
 #include "item_definitions/core/item_definition_store.h"
 
@@ -59,4 +60,13 @@ Spawn* ObjectPropertiesWindowBase::getSpawnBeingEdited() {
 
 bool ObjectPropertiesWindowBase::supportsClassificationTiers() {
 	return g_item_definitions.MajorVersion > 3 || (g_item_definitions.MajorVersion == 3 && g_item_definitions.MinorVersion >= 60);
+}
+
+void ObjectPropertiesWindowBase::addServerNumberFields(wxWindow* parent, wxFlexGridSizer& grid) {
+	server_numbers.emplace(parent, grid);
+	server_numbers->show(edit_item, edit_map->getVersion().dialect);
+}
+
+void ObjectPropertiesWindowBase::applyServerNumbers() {
+	server_numbers->apply(*edit_item);
 }

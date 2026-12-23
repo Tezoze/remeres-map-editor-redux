@@ -127,6 +127,10 @@ void SearchHandler::OnSearchForActionOnMap(wxCommandEvent& WXUNUSED(event)) {
 	DispatchSearch(SearchCategory::ActionID, false, "Find Action ID (Map)");
 }
 
+void SearchHandler::OnSearchForServerNumberOnMap(wxCommandEvent& WXUNUSED(event)) {
+	DispatchSearch(SearchCategory::ServerNumber, false, "Find Door, Key and Quest Numbers (Map)");
+}
+
 void SearchHandler::OnSearchForContainerOnMap(wxCommandEvent& WXUNUSED(event)) {
 	DispatchSearch(SearchCategory::Container, false, "Find Containers (Map)");
 }
@@ -163,6 +167,10 @@ void SearchHandler::OnSearchForUniqueOnSelection(wxCommandEvent& WXUNUSED(event)
 
 void SearchHandler::OnSearchForActionOnSelection(wxCommandEvent& WXUNUSED(event)) {
 	DispatchSearch(SearchCategory::ActionID, true, "Find Action ID (Selection)");
+}
+
+void SearchHandler::OnSearchForServerNumberOnSelection(wxCommandEvent& WXUNUSED(event)) {
+	DispatchSearch(SearchCategory::ServerNumber, true, "Find Door, Key and Quest Numbers (Selection)");
 }
 
 void SearchHandler::OnSearchForContainerOnSelection(wxCommandEvent& WXUNUSED(event)) {

@@ -26,3 +26,15 @@ void PropertyApplier::applyTeleportProperties(Teleport* teleport, const Position
 		teleport->setDestination(dest);
 	}
 }
+
+void PropertyApplier::applyValue(Item* item, const std::string& key, int value) {
+	const int32_t* current = item->getIntegerAttribute(key);
+	if (value == (current ? *current : 0)) {
+		return;
+	}
+	if (value > 0) {
+		item->setAttribute(key, static_cast<int32_t>(value));
+	} else {
+		item->eraseAttribute(key);
+	}
+}

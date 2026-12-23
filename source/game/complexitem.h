@@ -22,6 +22,7 @@
 #include "game/item.h"
 #include "game/outfit.h"
 
+#include <algorithm>
 #include <optional>
 
 #pragma pack(1)
@@ -54,6 +55,10 @@ public:
 	}
 	size_t getVolume() const {
 		return static_cast<size_t>(getDefinition().attribute(ItemAttributeKey::Volume));
+	}
+	/// How many slots a window shows. An item can hold more than its volume, a chest without a size for example.
+	size_t getSlotCount() const {
+		return std::max(getVolume(), contents.size());
 	}
 
 	std::vector<std::unique_ptr<Item>>& getVector() {

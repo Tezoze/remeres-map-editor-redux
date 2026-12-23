@@ -46,6 +46,7 @@ void MenuBarActionManager::RegisterActions(MainMenuBar* mb, std::unordered_map<s
 	MAKE_ACTION_ICON(SEARCH_ON_MAP_EVERYTHING, wxITEM_NORMAL, ICON_SEARCH, OnSearchForStuffOnMap);
 	MAKE_ACTION_ICON(SEARCH_ON_MAP_UNIQUE, wxITEM_NORMAL, ICON_SEARCH, OnSearchForUniqueOnMap);
 	MAKE_ACTION_ICON(SEARCH_ON_MAP_ACTION, wxITEM_NORMAL, ICON_SEARCH, OnSearchForActionOnMap);
+	MAKE_ACTION_ICON(SEARCH_ON_MAP_SERVER_NUMBER, wxITEM_NORMAL, ICON_SEARCH, OnSearchForServerNumberOnMap);
 	MAKE_ACTION_ICON(SEARCH_ON_MAP_CONTAINER, wxITEM_NORMAL, ICON_SEARCH, OnSearchForContainerOnMap);
 	MAKE_ACTION_ICON(SEARCH_ON_MAP_WRITEABLE, wxITEM_NORMAL, ICON_SEARCH, OnSearchForWriteableOnMap);
 	MAKE_ACTION_ICON(SEARCH_ON_MAP_TELEPORT, wxITEM_NORMAL, ICON_SEARCH, OnSearchForTeleportOnMap);
@@ -55,6 +56,7 @@ void MenuBarActionManager::RegisterActions(MainMenuBar* mb, std::unordered_map<s
 	MAKE_ACTION_ICON(SEARCH_ON_SELECTION_EVERYTHING, wxITEM_NORMAL, ICON_SEARCH, OnSearchForStuffOnSelection);
 	MAKE_ACTION_ICON(SEARCH_ON_SELECTION_UNIQUE, wxITEM_NORMAL, ICON_SEARCH, OnSearchForUniqueOnSelection);
 	MAKE_ACTION_ICON(SEARCH_ON_SELECTION_ACTION, wxITEM_NORMAL, ICON_SEARCH, OnSearchForActionOnSelection);
+	MAKE_ACTION_ICON(SEARCH_ON_SELECTION_SERVER_NUMBER, wxITEM_NORMAL, ICON_SEARCH, OnSearchForServerNumberOnSelection);
 	MAKE_ACTION_ICON(SEARCH_ON_SELECTION_CONTAINER, wxITEM_NORMAL, ICON_SEARCH, OnSearchForContainerOnSelection);
 	MAKE_ACTION_ICON(SEARCH_ON_SELECTION_WRITEABLE, wxITEM_NORMAL, ICON_SEARCH, OnSearchForWriteableOnSelection);
 	MAKE_ACTION_ICON(SEARCH_ON_SELECTION_TELEPORT, wxITEM_NORMAL, ICON_SEARCH, OnSearchForTeleportOnSelection);
@@ -248,6 +250,7 @@ void MenuBarActionManager::UpdateState(MainMenuBar* mb) {
 	mb->EnableItem(SEARCH_ON_MAP_EVERYTHING, is_host);
 	mb->EnableItem(SEARCH_ON_MAP_UNIQUE, is_host);
 	mb->EnableItem(SEARCH_ON_MAP_ACTION, is_host);
+	mb->EnableItem(SEARCH_ON_MAP_SERVER_NUMBER, is_host && editor->map.isTfsRust());
 	mb->EnableItem(SEARCH_ON_MAP_CONTAINER, is_host);
 	mb->EnableItem(SEARCH_ON_MAP_WRITEABLE, is_host);
 	mb->EnableItem(SEARCH_ON_MAP_TELEPORT, is_host);
@@ -257,6 +260,7 @@ void MenuBarActionManager::UpdateState(MainMenuBar* mb) {
 	mb->EnableItem(SEARCH_ON_SELECTION_EVERYTHING, has_selection && is_host);
 	mb->EnableItem(SEARCH_ON_SELECTION_UNIQUE, has_selection && is_host);
 	mb->EnableItem(SEARCH_ON_SELECTION_ACTION, has_selection && is_host);
+	mb->EnableItem(SEARCH_ON_SELECTION_SERVER_NUMBER, has_selection && is_host && editor->map.isTfsRust());
 	mb->EnableItem(SEARCH_ON_SELECTION_CONTAINER, has_selection && is_host);
 	mb->EnableItem(SEARCH_ON_SELECTION_WRITEABLE, has_selection && is_host);
 	mb->EnableItem(SEARCH_ON_SELECTION_TELEPORT, has_selection && is_host);

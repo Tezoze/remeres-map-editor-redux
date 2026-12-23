@@ -7,6 +7,7 @@
 
 #include <wx/wx.h>
 #include <wx/panel.h>
+#include <wx/scrolwin.h>
 #include <wx/splitter.h>
 
 class Tile;
@@ -39,10 +40,12 @@ public:
 	void HideAllPropertyPanels();
 
 protected:
+	void LayoutRightPanel();
+
 	wxSplitterWindow* splitter;
 	wxPanel* left_panel;
 	wxBoxSizer* left_sizer;
-	wxPanel* right_panel;
+	wxScrolledWindow* right_panel;
 	wxBoxSizer* right_sizer;
 
 	BrowseFieldList* browse_field_list;
