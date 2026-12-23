@@ -530,11 +530,12 @@ namespace rme::ui::dialogs {
             brushSec, "Auto-assign unique IDs to house doors",
             "Automatically assigns the next unused Door ID when placing a door inside a house."
         );
-        m_eraserLeaveUniqueChk = AddCheckBoxRow(
-            brushSec, "Eraser preserves containers and unique items",
-            "Protects non-empty containers and items with an Action ID or Unique ID from the Eraser brush."
-        );
-        m_doodadEraseLikeChk = AddCheckBoxRow(
+		m_eraserLeaveUniqueChk = AddCheckBoxRow(
+			brushSec,
+			"Erasing preserves items that carry values",
+			"Items with contents, a number, a text or a destination stay when you erase with a brush. Delete them with the selection tool."
+		);
+		m_doodadEraseLikeChk = AddCheckBoxRow(
             brushSec, "Doodad brush only erases matching doodads",
             "Limits erasing with a Doodad brush (Ctrl+Click) to items defined by that specific doodad brush."
         );

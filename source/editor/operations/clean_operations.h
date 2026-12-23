@@ -14,12 +14,20 @@ namespace EditorOperations {
 			itemId(itemId) { }
 
 		uint16_t itemId;
+		int64_t kept = 0; // items with the id that carry values
 
 		bool operator()(Map& map, Item* item, int64_t removed, int64_t done) {
 			if (done % PROGRESS_UPDATE_INTERVAL == 0) {
 				g_gui.SetLoadDone(static_cast<uint32_t>(100 * done / map.getTileCount()));
 			}
-			return item->getID() == itemId && !item->isComplex();
+			if (item->getID() != itemId) {
+				return false;
+			}
+			if (item->carriesValues()) {
+				++kept;
+				return false;
+			}
+			return true;
 		}
 	};
 

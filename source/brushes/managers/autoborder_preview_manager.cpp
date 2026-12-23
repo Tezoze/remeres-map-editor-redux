@@ -24,10 +24,7 @@
 
 AutoborderPreviewManager g_autoborder_preview;
 
-AutoborderPreviewManager::AutoborderPreviewManager() :
-	preview_buffer_map(std::make_unique<BaseMap>()),
-	last_pos(Position(-1, -1, -1)) {
-}
+AutoborderPreviewManager::AutoborderPreviewManager() : preview_buffer_map(std::make_unique<PreviewMap>()), last_pos(Position(-1, -1, -1)) {}
 
 AutoborderPreviewManager::~AutoborderPreviewManager() = default;
 
@@ -87,6 +84,7 @@ bool AutoborderPreviewManager::CheckPreconditions(const Position& pos) {
 
 void AutoborderPreviewManager::CopyMapArea(Editor& editor, const Position& pos) {
 	preview_buffer_map->clear();
+	preview_buffer_map->of_tfs_rust_map = editor.map.isTfsRust();
 
 	const BrushFootprint footprint = g_gui.GetBrushFootprint();
 	const int range_x = footprint.maxReachX() + 3;
@@ -140,7 +138,7 @@ void AutoborderPreviewManager::SimulateBrush(Editor& editor, const Position& pos
 		if (rme::ui::ShouldCleanWallsInAutoborderPreview(is_wall, is_door)) {
 			TileOperations::cleanWalls(tile);
 		} else if (is_ground) {
-			TileOperations::cleanBorders(tile);
+			TileOperations::cleanBordersToRedraw(tile, *preview_buffer_map);
 		}
 
 		// Draw the brush

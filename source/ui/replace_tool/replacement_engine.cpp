@@ -174,14 +174,19 @@ namespace {
 
 } // namespace
 
-void ReplacementEngine::ExecuteReplacement(Editor* editor, const std::vector<ReplacementRule>& rules, ReplaceScope scope, const std::vector<Position>* posVec) {
+size_t ReplacementEngine::ExecuteReplacement(
+	Editor* editor,
+	const std::vector<ReplacementRule>& rules,
+	ReplaceScope scope,
+	const std::vector<Position>* posVec
+) {
 	if (rules.empty()) {
-		return;
+		return 0;
 	}
 
 	const auto ruleMap = buildRuleMap(rules);
 	if (ruleMap.empty()) {
-		return;
+		return 0;
 	}
 	// Selection scope only touches entities that are actually selected.
 	const ReplaceScopePolicy policy { scope == ReplaceScope::Selection };
@@ -191,6 +196,7 @@ void ReplacementEngine::ExecuteReplacement(Editor* editor, const std::vector<Rep
 	// the tile-swap the Action machinery performs on commit and undo.
 	std::unique_ptr<Action> action = editor->actionQueue->createAction(ACTION_REPLACE_ITEMS);
 
+	size_t left_alone = 0;
 	auto tileProcessor = [&](Tile* tile) {
 		std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(tile, editor->map);
 
@@ -208,6 +214,10 @@ void ReplacementEngine::ExecuteReplacement(Editor* editor, const std::vector<Rep
 
 			const ReplacementRule& rule = *it->second;
 			if (rule.remove) {
+				if (item->carriesValues()) {
+					++left_alone;
+					return false;
+				}
 				toRemove.push_back(item);
 				++replaced;
 				return true;
@@ -226,16 +236,21 @@ void ReplacementEngine::ExecuteReplacement(Editor* editor, const std::vector<Rep
 				} else {
 					return false;
 				}
-			} else {
-				item->setID(target->id);
+			} else if (!item->changeType(target->id)) {
+				++left_alone;
+				return false;
 			}
 			++replaced;
 			return true;
 		}, policy);
 
 		for (const uint16_t id : toAdd) {
-			if (id != 0) {
-				new_tile->addItem(Item::Create(id));
+			std::unique_ptr<Item> added = Item::Create(id);
+			if (!added || !added->isGroundTile()) {
+				new_tile->addItem(std::move(added));
+			} else if (!TileOperations::placeGround(new_tile.get(), std::move(added))) {
+				++left_alone;
+				--replaced;
 			}
 		}
 		if (!toRemove.empty()) {
@@ -256,6 +271,7 @@ void ReplacementEngine::ExecuteReplacement(Editor* editor, const std::vector<Rep
 		editor->actionQueue->addAction(std::move(action));
 	}
 	g_gui.RefreshView();
+	return left_alone;
 }
 
 std::vector<uint32_t> ReplacementEngine::CountMatchesByRule(Editor* editor, const std::vector<ReplacementRule>& rules, ReplaceScope scope, const std::vector<Position>* posVec) const {

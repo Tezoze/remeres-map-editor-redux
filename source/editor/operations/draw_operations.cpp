@@ -12,6 +12,7 @@
 #include "ui/gui.h"
 #include "brushes/managers/doodad_preview_manager.h"
 #include "brushes/brush.h"
+#include "brushes/brush_utility.h"
 #include "brushes/doodad/doodad_brush.h"
 #include "brushes/ground/ground_brush.h"
 #include "brushes/border/optional_border_brush.h"
@@ -39,6 +40,16 @@ namespace {
 
 		Position delta_pos = offset - Position(0x8000, 0x8000, 0x8);
 		PositionList tilestoborder;
+
+		const auto placeDoodad = [&](Tile& buffer_tile, Tile* new_tile) {
+			SelectionOperations::removeDuplicateWalls(&buffer_tile, new_tile);
+			SelectionOperations::doSurroundingBorders(brush, tilestoborder, &buffer_tile, new_tile);
+			auto buffer_tile_copy = TileOperations::deepCopy(&buffer_tile, *buffer_map);
+			if (buffer_tile_copy->ground) {
+				TileOperations::placeGround(new_tile, std::move(buffer_tile_copy->ground));
+			}
+			TileOperations::merge(new_tile, buffer_tile_copy.get(), &editor.map);
+		};
 
 		for (auto& tile_ptr : *buffer_map) {
 			auto* buffer_tile = tile_ptr.get();
@@ -73,18 +84,12 @@ namespace {
 					}
 					if (place) {
 						std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(tile, editor.map);
-						SelectionOperations::removeDuplicateWalls(buffer_tile, new_tile.get());
-						SelectionOperations::doSurroundingBorders(brush, tilestoborder, buffer_tile, new_tile.get());
-						auto buffer_tile_copy = TileOperations::deepCopy(buffer_tile, *buffer_map);
-						TileOperations::merge(new_tile.get(), buffer_tile_copy.get(), &editor.map);
+						placeDoodad(*buffer_tile, new_tile.get());
 						action->addChange(std::make_unique<Change>(std::move(new_tile)));
 					}
 				} else {
 					std::unique_ptr<Tile> new_tile(editor.map.allocator(location));
-					SelectionOperations::removeDuplicateWalls(buffer_tile, new_tile.get());
-					SelectionOperations::doSurroundingBorders(brush, tilestoborder, buffer_tile, new_tile.get());
-					auto buffer_tile_copy = TileOperations::deepCopy(buffer_tile, *buffer_map);
-					TileOperations::merge(new_tile.get(), buffer_tile_copy.get(), &editor.map);
+					placeDoodad(*buffer_tile, new_tile.get());
 					action->addChange(std::make_unique<Change>(std::move(new_tile)));
 				}
 			} else {
@@ -100,10 +105,7 @@ namespace {
 					}
 					if (place) {
 						std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(tile, editor.map);
-						SelectionOperations::removeDuplicateWalls(buffer_tile, new_tile.get());
-						SelectionOperations::doSurroundingBorders(brush, tilestoborder, buffer_tile, new_tile.get());
-						auto buffer_tile_copy = TileOperations::deepCopy(buffer_tile, *buffer_map);
-						TileOperations::merge(new_tile.get(), buffer_tile_copy.get(), &editor.map);
+						placeDoodad(*buffer_tile, new_tile.get());
 						action->addChange(std::make_unique<Change>(std::move(new_tile)));
 					}
 				}
@@ -154,7 +156,7 @@ namespace {
 			if (tile) {
 				std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(tile, editor.map);
 				if (g_settings.getInteger(Config::USE_AUTOMAGIC)) {
-					TileOperations::cleanBorders(new_tile.get());
+					TileOperations::cleanBordersToRedraw(new_tile.get(), editor.map);
 				}
 
 				if (dodraw) {
@@ -674,7 +676,7 @@ void DrawOperations::punchGroundToFloorBelow(Editor& editor, const PositionVecto
 		if (tile) {
 			std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(tile, editor.map);
 			if (g_settings.getInteger(Config::USE_AUTOMAGIC)) {
-				TileOperations::cleanBorders(new_tile.get());
+				TileOperations::cleanBordersToRedraw(new_tile.get(), editor.map);
 			}
 			ground_brush->draw(&editor.map, new_tile.get(), nullptr);
 			action->addChange(std::make_unique<Change>(std::move(new_tile)));
@@ -692,11 +694,11 @@ void DrawOperations::punchGroundToFloorBelow(Editor& editor, const PositionVecto
 			continue;
 		}
 		Tile* tile = editor.map.getTile(pos);
-		if (!tile || !tile->hasGround()) {
+		if (!tile || !tile->hasGround() || BrushUtility::IsProtectedFromErasing(*tile->ground)) {
 			continue;
 		}
 		std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(tile, editor.map);
-		TileOperations::cleanBorders(new_tile.get());
+		TileOperations::cleanBordersToRedraw(new_tile.get(), editor.map);
 		new_tile->ground = nullptr;
 		action->addChange(std::make_unique<Change>(std::move(new_tile)));
 		erased_on_current_floor.push_back(pos);

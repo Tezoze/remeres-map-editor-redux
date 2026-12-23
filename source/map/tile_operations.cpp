@@ -14,6 +14,7 @@
 #include "editor/editor.h"
 #include "ui/gui.h"
 #include "brushes/ground/ground_brush.h"
+#include "brushes/ground/ground_border_calculator.h"
 #include "brushes/ground/ground_border_placement.h"
 #include "brushes/wall/wall_brush.h"
 #include "brushes/table/table_brush.h"
@@ -106,8 +107,14 @@ namespace TileOperations {
 				tile->ground->setID(*base_id);
 			}
 		}
-		cleanItems(tile, [](const auto& item) { return item->isBorder(); });
+		cleanItems(tile, [](const auto& item) { return item->isBorder() && !item->carriesValues(); });
 		TileOperations::update(tile);
+	}
+
+	void cleanBordersToRedraw(Tile* tile, const BaseMap& map) {
+		if (!GroundBorderCalculator::keepsBorders(map, *tile)) {
+			cleanBorders(tile);
+		}
 	}
 
 	void wallize(Tile* tile, BaseMap* map) {
@@ -115,22 +122,17 @@ namespace TileOperations {
 	}
 
 	void cleanWalls(Tile* tile) {
-		cleanItems(tile, [](const auto& item) { return item->isWall(); });
+		cleanItems(tile, [](const auto& item) { return item->isWall() && !item->carriesValues(); });
 		TileOperations::update(tile);
 	}
 
 	void cleanWalls(Tile* tile, WallBrush* wb) {
-		cleanItems(tile, [wb](const auto& item) { return item->isWall() && wb->hasWall(item.get()); });
+		cleanItems(tile, [wb](const auto& item) { return item->isWall() && !item->carriesValues() && wb->hasWall(item.get()); });
 		TileOperations::update(tile);
 	}
 
 	void tableize(Tile* tile, BaseMap* map) {
 		TableBrush::doTables(map, tile);
-	}
-
-	void cleanTables(Tile* tile) {
-		cleanItems(tile, [](const auto& item) { return item->isTable(); });
-		TileOperations::update(tile);
 	}
 
 	void carpetize(Tile* tile, BaseMap* map) {
@@ -174,14 +176,17 @@ namespace TileOperations {
 
 	void merge(Tile* dest, Tile* src, const BaseMap* target_map) {
 		const bool server_map = target_map && target_map->isTfsRust();
-		if (src->isPZ()) {
-			dest->setPZ(true);
-		}
+		dest->setMapFlags(dest->getMapFlags() | src->getMapFlags());
 		if (src->house_id) {
 			dest->house_id = src->house_id;
 		}
 
-		if (src->ground) {
+		if (src->ground && dest->ground && dest->ground->carriesValues() && !src->ground->carriesValues()) {
+			const bool selected = src->ground->isSelected();
+			if (placeGround(dest, std::move(src->ground)) && selected) {
+				dest->ground->select();
+			}
+		} else if (src->ground) {
 			dest->ground = std::move(src->ground);
 		}
 
@@ -208,8 +213,6 @@ namespace TileOperations {
 			dest_invalid_zones.hasStructuralMismatch = dest_invalid_zones.hasStructuralMismatch || src_invalid_zones.hasStructuralMismatch;
 			dest_invalid_zones.rawMapFlags |= src_invalid_zones.rawMapFlags;
 			dest_invalid_zones.unknownMapFlagBits |= src_invalid_zones.unknownMapFlagBits;
-
-			dest->setMapFlags(dest->getMapFlags() | src_invalid_zones.unknownMapFlagBits);
 
 			dest_invalid_zones.opaqueTileAttributes.reserve(dest_invalid_zones.opaqueTileAttributes.size() + src_invalid_zones.opaqueTileAttributes.size());
 			for (auto& attribute : src_invalid_zones.opaqueTileAttributes) {
@@ -244,10 +247,12 @@ namespace TileOperations {
 			return nullptr;
 		}
 
-		const uint16_t old_id = old_item->getID();
-		old_item->setID(new_id);
+		std::unique_ptr<Item> changed = old_item->deepCopy();
+		if (!changed || !changed->changeType(new_id)) {
+			return nullptr;
+		}
 		// Through the magic of deepCopy, this will now be a pointer to an item of the correct type.
-		std::unique_ptr<Item> new_item_ptr = old_item->deepCopy();
+		std::unique_ptr<Item> new_item_ptr = changed->deepCopy();
 		Item* new_item = new_item_ptr.get();
 
 		if (parent) {
@@ -290,9 +295,6 @@ namespace TileOperations {
 			}
 		}
 
-		// If we reached here, the item was not found in the parent or parent was null.
-		// Restore the old ID to keep the object consistent.
-		old_item->setID(old_id);
 		return nullptr;
 	}
 
@@ -464,6 +466,24 @@ namespace TileOperations {
 			return tile->ground.get();
 		}
 		return nullptr;
+	}
+
+	bool placeGround(Tile* tile, std::unique_ptr<Item> ground) {
+		if (tile->ground && tile->ground->carriesValues()) {
+			const bool placed = tile->ground->changeType(ground->getID());
+			TileOperations::update(tile);
+			return placed;
+		}
+		tile->setGround(std::move(ground));
+		return true;
+	}
+
+	bool movesTileFlags(const Tile& tile, const BaseMap& map) {
+		if (tile.ground) {
+			return tile.ground->isSelected();
+		}
+		return map.isTfsRust() && !tile.items.empty()
+			&& std::ranges::all_of(tile.items, [](const auto& item) { return item->isSelected(); });
 	}
 
 	void addBorderItem(Tile* tile, std::unique_ptr<Item> item) {

@@ -29,6 +29,8 @@ public:
 	virtual ~TilePropertiesPanel();
 
 	void SetTile(Tile* tile, Map* map);
+	/// Before a map is closed: its tiles must not stay on the panel.
+	void ForgetMap(const Map* map);
 	void SelectItem(Item* item);
 	void OnItemSelected(Item* item);
 	void OnSpawnSelected();

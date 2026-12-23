@@ -96,14 +96,15 @@ namespace {
 			}
 
 			bool inc = true;
+			const bool keep = item->carriesValues();
 			for (uint16_t matchId : specificCaseBlock.items_to_match) {
 				if (item->getID() == matchId) {
 					if (!replaced && item->getID() == specificCaseBlock.to_replace_id) {
 						// replace the matching border, delete everything else
-						item->setID(specificCaseBlock.with_id);
+						item->changeType(specificCaseBlock.with_id);
 						replaced = true;
 					} else {
-						if (specificCaseBlock.delete_all || !specificCaseBlock.keepBorder) {
+						if (!keep && (specificCaseBlock.delete_all || !specificCaseBlock.keepBorder)) {
 							it = tileItems.erase(it);
 							inc = false;
 							break;
@@ -128,7 +129,22 @@ namespace {
 		TileOperations::update(tile);
 	}
 
+	constexpr std::array<std::pair<int32_t, int32_t>, 8> kNeighbourOffsets
+		= {{{-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}}};
+
 } // namespace
+
+bool GroundBorderCalculator::keepsBorders(const BaseMap& map, const Tile& tile) {
+	if (!map.isTfsRust()) {
+		return false;
+	}
+	const auto has_unknown_ground
+		= [](const Tile* candidate) { return candidate && candidate->ground && !candidate->ground->getGroundBrush(); };
+	const Position position = tile.getPosition();
+	return has_unknown_ground(&tile) || std::ranges::any_of(kNeighbourOffsets, [&](const auto& offset) {
+			   return has_unknown_ground(map.getTile(position.x + offset.first, position.y + offset.second, position.z));
+		   });
+}
 
 void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile) {
 	static const auto extractGroundBrushFromTile = [](BaseMap* map, int x, int y, int z) -> GroundBrush* {
@@ -140,6 +156,9 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile) {
 	};
 
 	ASSERT(tile);
+	if (keepsBorders(*map, *tile)) {
+		return;
+	}
 
 	GroundBrush* borderBrush;
 	if (tile->ground) {
@@ -158,10 +177,8 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile) {
 		{ false, nullptr }, { false, nullptr }, { false, nullptr }, { false, nullptr }, { false, nullptr }, { false, nullptr }, { false, nullptr }, { false, nullptr }
 	};
 
-	static constexpr std::array<std::pair<int32_t, int32_t>, 8> offsets = { { { -1, -1 }, { 0, -1 }, { 1, -1 }, { -1, 0 }, { 1, 0 }, { -1, 1 }, { 0, 1 }, { 1, 1 } } };
-
-	for (size_t i = 0; i < offsets.size(); ++i) {
-		const auto& [dx, dy] = offsets[i];
+	for (size_t i = 0; i < kNeighbourOffsets.size(); ++i) {
+		const auto& [dx, dy] = kNeighbourOffsets[i];
 
 		int nx = x + dx;
 		int ny = y + dy;
@@ -389,11 +406,6 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile) {
 		visited = true;
 	}
 
-	// Clean current borders
-	std::erase_if(tile->items, [](const std::unique_ptr<Item>& item) {
-		return item->isBorder();
-	});
-
 	// Sort borders based on z-order
 	std::ranges::sort(borderList, [](const GroundBrush::BorderCluster& a, const GroundBrush::BorderCluster& b) {
 		return a.z < b.z;
@@ -404,6 +416,19 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile) {
 	specificList.erase(first, last);
 
 	TileOperations::cleanBorders(tile);
+
+	// What is left carries values, and does not need a second one of its kind beside it.
+	std::vector<ServerItemId> kept;
+	for (const auto& item : tile->items) {
+		if (item->isBorder()) {
+			kept.push_back(item->getID());
+		}
+	}
+	const auto placeBorder = [&](uint16_t id) {
+		if (std::ranges::find(kept, id) == kept.end()) {
+			TileOperations::addBorderItem(tile, Item::Create(id));
+		}
+	};
 
 	while (!borderList.empty()) {
 		GroundBrush::BorderCluster& borderCluster = borderList.back();
@@ -428,7 +453,7 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile) {
 			}
 
 			if (borderCluster.border->tiles[direction] != 0) {
-				TileOperations::addBorderItem(tile, Item::Create(borderCluster.border->tiles[direction]));
+				placeBorder(borderCluster.border->tiles[direction]);
 			} else {
 				struct DiagonalComponent {
 					BorderType diagonal;
@@ -449,7 +474,7 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile) {
 					// ne/sw ends instead of nothing.
 					for (const BorderType side : { it->h1, it->h2 }) {
 						if (borderCluster.border->tiles[side] != 0) {
-							TileOperations::addBorderItem(tile, Item::Create(borderCluster.border->tiles[side]));
+							placeBorder(borderCluster.border->tiles[side]);
 						}
 					}
 				}

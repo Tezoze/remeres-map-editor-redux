@@ -67,24 +67,8 @@ void MapProcessor::randomizeMap(Editor& editor, bool showdialog) {
 
 		GroundBrush* groundBrush = tile->getGroundBrush();
 		if (groundBrush) {
-			Item* oldGround = tile->ground.get();
-
-			uint16_t actionId, uniqueId;
-			if (oldGround) {
-				actionId = oldGround->getActionID();
-				uniqueId = oldGround->getUniqueID();
-			} else {
-				actionId = 0;
-				uniqueId = 0;
-			}
 			groundBrush->draw(&editor.map, tile, nullptr);
 			changed = true;
-
-			Item* newGround = tile->ground.get();
-			if (newGround) {
-				newGround->setActionID(actionId);
-				newGround->setUniqueID(uniqueId);
-			}
 			TileOperations::update(tile);
 		}
 		++tiles_done;

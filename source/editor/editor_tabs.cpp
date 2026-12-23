@@ -25,6 +25,7 @@
 #include "rendering/ui/map_display.h"
 #include "ui/managers/status_manager.h"
 #include "ui/theme.h"
+#include "ui/tile_properties/tile_properties_panel.h"
 
 EditorTab::EditorTab() {
 	;
@@ -212,6 +213,10 @@ void MapTabbook::SetTabLabel(int idx, wxString label) {
 
 void MapTabbook::DeleteTab(int idx) {
     if (notebook && idx >= 0 && idx < GetTabCount()) {
+        const auto* map_tab = dynamic_cast<const MapTab*>(GetTab(idx));
+        if (map_tab && map_tab->IsUniqueReference() && g_gui.tile_properties_panel) {
+            g_gui.tile_properties_panel->ForgetMap(map_tab->GetMap());
+        }
         notebook->DeletePage(idx);
     }
 }

@@ -5,6 +5,7 @@
 #include "map/tile_operations.h"
 #include "app/main.h"
 #include "ui/tile_properties/map_flags_panel.h"
+#include "ui/tile_properties/panel_editor.h"
 #include "map/tile.h"
 #include "map/map.h"
 #include "editor/editor.h"
@@ -70,7 +71,7 @@ void MapFlagsPanel::OnToggleFlag(wxCommandEvent& event) {
 		return;
 	}
 
-	Editor* editor = g_gui.GetCurrentEditor();
+	Editor* editor = EditorOfPanel(g_gui.GetCurrentEditor(), current_map);
 	if (!editor) {
 		return;
 	}

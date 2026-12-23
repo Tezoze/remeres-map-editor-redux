@@ -6,6 +6,7 @@
 #include "app/main.h"
 #include "map/tile_stack_rows.h"
 #include "ui/tile_properties/browse_field_list.h"
+#include "ui/tile_properties/panel_editor.h"
 #include "ui/context_menu_item_facts.h"
 #include "ui/item_context_actions.h"
 #include "ui/item_context_menu_model.h"
@@ -232,15 +233,15 @@ void BrowseFieldList::ApplyListSelection() {
 
 	// Issue #3: Sync selection with the editor. A panel row is one item, so no
 	// BORDER_IS_GROUND expansion: the commands act on exactly this row.
-	Editor* editor = g_gui.GetCurrentEditor();
+	Editor* editor = EditorOfPanel(g_gui.GetCurrentEditor(), current_map);
 	if (editor && current_tile && selected_item) {
 		editor->selection.setSingleItem(current_tile, selected_item);
 	}
 }
 
 void BrowseFieldList::OnContextMenu(wxContextMenuEvent& event) {
-	Editor* editor = g_gui.GetCurrentEditor();
-	if (!editor || !current_tile || current_map != &editor->map) {
+	Editor* editor = EditorOfPanel(g_gui.GetCurrentEditor(), current_map);
+	if (!editor || !current_tile) {
 		return;
 	}
 
@@ -275,7 +276,7 @@ void BrowseFieldList::OnContextMenu(wxContextMenuEvent& event) {
 	ItemPopupMenu menu;
 	menu.Update(ItemContextMenu::Facts { .item = ContextMenu::CollectItemFacts(*item) });
 	const int menu_id = item_list->GetPopupMenuSelectionFromUser(menu, menu_point);
-	if (menu_id == wxID_NONE || g_gui.GetCurrentEditor() != editor) {
+	if (menu_id == wxID_NONE || EditorOfPanel(g_gui.GetCurrentEditor(), current_map) != editor) {
 		return;
 	}
 
@@ -294,7 +295,7 @@ void BrowseFieldList::OnClickUp(wxCommandEvent& event) {
 	}
 	const auto index_in_items = TileStackRows::Resolve(selection, has_ground, current_tile->items.size())->item_index;
 
-	Editor* editor = g_gui.GetCurrentEditor();
+	Editor* editor = EditorOfPanel(g_gui.GetCurrentEditor(), current_map);
 	if (editor) {
 		std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(current_tile, editor->map);
 		std::swap(new_tile->items[index_in_items], new_tile->items[index_in_items - 1]);
@@ -317,7 +318,7 @@ void BrowseFieldList::OnClickDown(wxCommandEvent& event) {
 	}
 	const auto index_in_items = TileStackRows::Resolve(selection, has_ground, current_tile->items.size())->item_index;
 
-	Editor* editor = g_gui.GetCurrentEditor();
+	Editor* editor = EditorOfPanel(g_gui.GetCurrentEditor(), current_map);
 	if (editor) {
 		std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(current_tile, editor->map);
 		std::swap(new_tile->items[index_in_items], new_tile->items[index_in_items + 1]);
@@ -334,7 +335,7 @@ void BrowseFieldList::OnClickDelete(wxCommandEvent& WXUNUSED(event)) {
 		return;
 	}
 
-	Editor* editor = g_gui.GetCurrentEditor();
+	Editor* editor = EditorOfPanel(g_gui.GetCurrentEditor(), current_map);
 	if (!editor) {
 		return;
 	}

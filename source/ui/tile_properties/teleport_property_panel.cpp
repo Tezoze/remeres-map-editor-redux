@@ -5,6 +5,7 @@
 #include "map/tile_operations.h"
 #include "app/main.h"
 #include "ui/tile_properties/teleport_property_panel.h"
+#include "ui/tile_properties/panel_editor.h"
 #include "game/complexitem.h"
 #include "map/tile.h"
 #include "map/map.h"
@@ -53,9 +54,8 @@ TeleportPropertyPanel::TeleportPropertyPanel(wxWindow* parent) :
     BindPositionPaste(
         x_field, y_field, z_field,
         [self] {
-            const Editor* editor = g_gui.GetCurrentEditor();
-            return (self && editor && self->current_map == &editor->map) ? PositionBounds {editor->map.getWidth(), editor->map.getHeight()}
-                                                                         : PositionBounds {};
+            const Editor* editor = self ? EditorOfPanel(g_gui.GetCurrentEditor(), self->current_map) : nullptr;
+            return editor ? PositionBounds {editor->map.getWidth(), editor->map.getHeight()} : PositionBounds {};
         },
         [self](const Position&) {
             if (self) {
@@ -123,8 +123,8 @@ void TeleportPropertyPanel::CommitDestination(bool force) {
 	// The panel keeps its last tile after the selection, the editor or the map changed, and a
 	// focus change can arrive after that tile was freed. Only touch it while it is still the
 	// live tile at its position on the current editor's map.
-	Editor* editor = g_gui.GetCurrentEditor();
-	if (!editor || !current_tile || !current_item || current_map != &editor->map || editor->map.getTile(tile_position) != current_tile) {
+	Editor* editor = EditorOfPanel(g_gui.GetCurrentEditor(), current_map);
+	if (!editor || !current_tile || !current_item || editor->map.getTile(tile_position) != current_tile) {
 		return;
 	}
 	if (current_tile->getIndexOf(current_item) == -1 || !current_item->asTeleport()) {

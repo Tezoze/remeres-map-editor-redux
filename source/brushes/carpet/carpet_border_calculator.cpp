@@ -73,7 +73,7 @@ void CarpetBorderCalculator::calculate(BaseMap* map, Tile* tile) {
 		// Accessing friend members of CarpetBrush
 		uint16_t id = carpetBrush->getRandomCarpet(static_cast<BorderType>(CarpetBrush::carpet_types[tileData]));
 		if (id != 0) {
-			item->setID(id);
+			item->changeType(id);
 		}
 	}
 }

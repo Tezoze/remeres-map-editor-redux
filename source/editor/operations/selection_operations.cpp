@@ -132,13 +132,6 @@ void SelectionOperations::randomizeSelection(Editor& editor) {
 		if (groundBrush && groundBrush->isReRandomizable()) {
 			groundBrush->draw(&editor.map, newTile.get(), nullptr);
 
-			Item* oldGround = tile->ground.get();
-			Item* newGround = newTile->ground.get();
-			if (oldGround && newGround) {
-				newGround->setActionID(oldGround->getActionID());
-				newGround->setUniqueID(oldGround->getUniqueID());
-			}
-
 			TileOperations::select(newTile.get());
 			action->addChange(std::make_unique<Change>(std::move(newTile)));
 		}
@@ -209,11 +202,13 @@ void SelectionOperations::moveSelection(Editor& editor, Position offset) {
 		if (tmp_storage_tile->ground) {
 			tmp_storage_tile->house_id = new_src_tile->house_id;
 			new_src_tile->house_id = 0;
-			tmp_storage_tile->setMapFlags(new_src_tile->getMapFlags());
-			new_src_tile->setMapFlags(TILESTATE_NONE);
 			tmp_storage_tile->setZoneIds(new_src_tile->getZoneIds());
 			new_src_tile->setZoneIds({});
 			doborders = true;
+		}
+		if (TileOperations::movesTileFlags(*tile, editor.map)) {
+			tmp_storage_tile->setMapFlags(new_src_tile->getMapFlags());
+			new_src_tile->setMapFlags(TILESTATE_NONE);
 		}
 
 		tmp_storage.push_back(tmp_storage_tile.release());

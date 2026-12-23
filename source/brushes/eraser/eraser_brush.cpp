@@ -18,6 +18,8 @@
 #include "app/main.h"
 
 #include "brushes/brush.h"
+#include "brushes/brush_utility.h"
+#include "brushes/ground/ground_border_calculator.h"
 #include "game/sprites.h"
 #include "map/basemap.h"
 #include "app/settings.h"
@@ -46,30 +48,18 @@ bool EraserBrush::canDraw(BaseMap* map, const Position& position) const {
 }
 
 void EraserBrush::undraw(BaseMap* map, Tile* tile) {
-	std::erase_if(tile->items, [](const auto& item) {
-		if (item->isComplex() && g_settings.getInteger(Config::ERASER_LEAVE_UNIQUE)) {
-			return false;
-		}
-		return true;
-	});
+	std::erase_if(tile->items, [](const auto& item) { return !BrushUtility::IsProtectedFromErasing(*item); });
 
-	if (tile->ground) {
-		if (g_settings.getInteger(Config::ERASER_LEAVE_UNIQUE)) {
-			if (!tile->ground->isComplex()) {
-				tile->ground = nullptr;
-			}
-		} else {
-			tile->ground = nullptr;
-		}
+	if (tile->ground && !BrushUtility::IsProtectedFromErasing(*tile->ground)) {
+		tile->ground = nullptr;
 	}
 }
 
 void EraserBrush::draw(BaseMap* map, Tile* tile, void* parameter) {
 	// Draw is undraw, undraw is super-undraw!
-	std::erase_if(tile->items, [](const auto& item) {
-		if ((item->isComplex() || item->isBorder()) && g_settings.getInteger(Config::ERASER_LEAVE_UNIQUE)) {
-			return false;
-		}
-		return true;
+	const bool keep_borders = g_settings.getInteger(Config::ERASER_LEAVE_UNIQUE)
+		|| (g_settings.getInteger(Config::USE_AUTOMAGIC) && GroundBorderCalculator::keepsBorders(*map, *tile));
+	std::erase_if(tile->items, [keep_borders](const auto& item) {
+		return !(item->isBorder() && keep_borders) && !BrushUtility::IsProtectedFromErasing(*item);
 	});
 }

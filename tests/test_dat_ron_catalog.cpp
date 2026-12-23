@@ -753,6 +753,41 @@ TEST_CASE("standard_map_with_client_ids_opens_after_a_question", "[dat_ron][mark
 	CHECK(dialogs.messages.empty());
 }
 
+TEST_CASE("paste_from_other_catalog_is_refused", "[dat_ron][mark]") {
+	RonFixture fixture;
+	fixture.loadClient();
+	CopyBuffer copybuffer;
+	{
+		const auto editor = EditorFactory::CreateEmpty(copybuffer, kClient);
+		Tile* tile = editor->map.getOrCreateTile(Position(100, 100, 7));
+		tile->addItem(Item::Create(kFirstItem));
+		editor->selection.start();
+		editor->selection.add(tile);
+		editor->selection.finish();
+		copybuffer.copy(*editor, 7);
+	}
+	REQUIRE(copybuffer.canPaste());
+
+	const auto pasted = [&] {
+		const auto editor = EditorFactory::CreateEmpty(copybuffer, kClient);
+		copybuffer.paste(*editor, Position(50, 50, 7));
+		const Tile* tile = editor->map.getTile(50, 50, 7);
+		return tile && tile->hasGround();
+	};
+	DialogAnswers dialogs(wxID_OK);
+	CHECK(pasted());
+	CHECK(dialogs.messages.empty());
+
+	const fs::path other = fixture.root / "other" / "items.ron";
+	write(other, catalog(kRows));
+	ClientVersion::get(std::string(kClient))->setItemsDbFile(other.string());
+	g_version.UnloadVersion();
+	fixture.loadClient();
+	CHECK_FALSE(pasted());
+	REQUIRE(dialogs.messages.size() == 1);
+	CHECK_THAT(dialogs.messages[0], ContainsSubstring("another item list"));
+}
+
 TEST_CASE("live_sessions_are_refused", "[dat_ron][mark]") {
 	RonFixture fixture;
 	fixture.loadClient();

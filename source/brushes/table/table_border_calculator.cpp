@@ -91,7 +91,7 @@ void TableBorderCalculator::doTables(BaseMap* map, Tile* tile) {
 		}
 
 		if (id != 0) {
-			item->setID(id);
+			item->changeType(id);
 		}
 	}
 }

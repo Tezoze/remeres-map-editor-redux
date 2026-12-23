@@ -5,6 +5,7 @@
 #include "map/tile_operations.h"
 #include "app/main.h"
 #include "ui/tile_properties/item_property_panel.h"
+#include "ui/tile_properties/panel_editor.h"
 #include "ui/gui.h"
 #include "game/item.h"
 #include "map/tile.h"
@@ -165,7 +166,7 @@ void ItemPropertyPanel::SetItem(Item* item, Tile* tile, Map* map) {
 
 void ItemPropertyPanel::OnActionIdChange(wxSpinEvent& event) {
 	if (current_item && current_tile && current_map) {
-		Editor* editor = g_gui.GetCurrentEditor();
+		Editor* editor = EditorOfPanel(g_gui.GetCurrentEditor(), current_map);
 		if (!editor) {
 			return;
 		}
@@ -185,7 +186,7 @@ void ItemPropertyPanel::OnActionIdChange(wxSpinEvent& event) {
 
 void ItemPropertyPanel::OnUniqueIdChange(wxSpinEvent& event) {
 	if (current_item && current_tile && current_map) {
-		Editor* editor = g_gui.GetCurrentEditor();
+		Editor* editor = EditorOfPanel(g_gui.GetCurrentEditor(), current_map);
 		if (!editor) {
 			return;
 		}
@@ -205,7 +206,7 @@ void ItemPropertyPanel::OnUniqueIdChange(wxSpinEvent& event) {
 
 void ItemPropertyPanel::OnCountChange(wxSpinEvent& event) {
 	if (current_item && current_tile && current_map) {
-		Editor* editor = g_gui.GetCurrentEditor();
+		Editor* editor = EditorOfPanel(g_gui.GetCurrentEditor(), current_map);
 		if (!editor) {
 			return;
 		}
@@ -225,7 +226,7 @@ void ItemPropertyPanel::OnCountChange(wxSpinEvent& event) {
 
 void ItemPropertyPanel::OnSplashTypeChange(wxCommandEvent& event) {
 	if (current_item && current_tile && current_map) {
-		Editor* editor = g_gui.GetCurrentEditor();
+		Editor* editor = EditorOfPanel(g_gui.GetCurrentEditor(), current_map);
 		if (!editor) {
 			return;
 		}
@@ -250,12 +251,8 @@ void ItemPropertyPanel::OnSplashTypeChange(wxCommandEvent& event) {
 
 void ItemPropertyPanel::OnTextChange(wxEvent& event) {
 	if (current_item && current_tile && current_map) {
-		if (text_ctrl->GetValue() == wxstr(current_item->getText())) {
-			return;
-		}
-
-		Editor* editor = g_gui.GetCurrentEditor();
-		if (!editor) {
+		Editor* editor = EditorOfPanel(g_gui.GetCurrentEditor(), current_map);
+		if (!editor || text_ctrl->GetValue() == wxstr(current_item->getText())) {
 			return;
 		}
 

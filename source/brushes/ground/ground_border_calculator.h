@@ -22,6 +22,14 @@ public:
 	 * @param tile The tile to calculate borders for.
 	 */
 	static void calculate(BaseMap* map, Tile* tile);
+
+	/**
+	 * @brief Must the borders of the tile stay as they are?
+	 *
+	 * True on a TFS-RUST map when the tile or a neighbour has a ground that belongs to no brush: nobody
+	 * knows which borders belong there. A missing tile or one without ground does not count.
+	 */
+	[[nodiscard]] static bool keepsBorders(const BaseMap& map, const Tile& tile);
 };
 
 #endif // RME_GROUND_BORDER_CALCULATOR_H

@@ -26,6 +26,7 @@
 #include "game/item.h"
 #include "brushes/managers/brush_manager.h"
 #include "item_definitions/core/item_definition_store.h"
+#include <algorithm>
 #include <unordered_map>
 
 #include "brushes/ground/ground_brush.h"
@@ -103,6 +104,71 @@ void Item::copyCommonTo(Item& copy) const {
 	if (attributes) {
 		copy.attributes = new ItemAttributeMap(*attributes);
 	}
+}
+
+bool Item::carriesValues() const {
+	// An action id of 0 or an empty text means the same as none.
+	const auto counts = [](const auto& attribute) {
+		const auto& [key, value] = attribute;
+		if (key == ATTR_AID || key == ATTR_UID || key == ATTR_TIER) {
+			const int32_t* number = value.getInteger();
+			return !number || *number != 0;
+		}
+		if (key == ATTR_TEXT || key == ATTR_DESC) {
+			const std::string* text = value.getString();
+			return !text || !text->empty();
+		}
+		return true;
+	};
+	return (attributes && std::ranges::any_of(*attributes, counts)) || !getRawTail().empty()
+		|| (invalidOtbmData && invalidOtbmData->hasPreservedValues());
+}
+
+bool Item::keepsValuesAs(ServerItemId new_id) const {
+	if (!carriesValues()) {
+		return true;
+	}
+	if (isSavedAsRead()) {
+		return false;
+	}
+	// A copy is of the kind that belongs to its id.
+	const std::unique_ptr<Item> retyped = deepCopy();
+	retyped->setID(new_id);
+	const std::unique_ptr<Item> changed = retyped->deepCopy();
+	if (!changed) {
+		return false;
+	}
+	if (const Container* container = asContainer(); container && container->getItemCount() > 0 && !changed->asContainer()) {
+		return false;
+	}
+	if (const Teleport* teleport = asTeleport(); teleport && teleport->isDestinationSet() && !changed->asTeleport()) {
+		return false;
+	}
+	if (const Depot* depot = asDepot(); depot && depot->getDepotID() != 0 && !changed->asDepot()) {
+		return false;
+	}
+	if (const Door* door = asDoor(); door && door->getDoorID() != 0) {
+		const Door* changed_door = changed->asDoor();
+		return changed_door && changed_door->getDoorID() != 0;
+	}
+	return true;
+}
+
+bool Item::changeType(ServerItemId new_id) {
+	if (!keepsValuesAs(new_id)) {
+		return false;
+	}
+	id = new_id;
+	if (isInvalidOTBMItem() || isSavedAsRead()) {
+		// These bytes and marks belong to the old id, and the bytes would be saved in place of the new one.
+		invalidOtbmData->kind = InvalidOTBMItemKind::None;
+		invalidOtbmData->rawInlineBytes.clear();
+		invalidOtbmData->rawNode.reset();
+		if (*invalidOtbmData == InvalidOTBMItemData{}) {
+			invalidOtbmData.reset();
+		}
+	}
+	return true;
 }
 
 uint32_t Item::memsize() const {

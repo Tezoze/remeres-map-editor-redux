@@ -18,9 +18,11 @@
 #include "app/main.h"
 
 #include "brushes/raw/raw_brush.h"
+#include "brushes/brush_utility.h"
 #include "app/settings.h"
 #include "item_definitions/core/item_definition_store.h"
 #include "map/basemap.h"
+#include "map/tile_operations.h"
 #include <format>
 
 //=============================================================================
@@ -66,11 +68,11 @@ std::string RAWBrush::getName() const {
 
 
 void RAWBrush::undraw(BaseMap* map, Tile* tile) {
-	if (tile->ground && tile->ground->getID() == item_id) {
+	if (tile->ground && tile->ground->getID() == item_id && !BrushUtility::IsProtectedFromErasing(*tile->ground)) {
 		tile->ground = nullptr;
 	}
 	std::erase_if(tile->items, [brush_item_id = item_id](const auto& item) {
-		return item->getID() == brush_item_id;
+		return item->getID() == brush_item_id && !BrushUtility::IsProtectedFromErasing(*item);
 	});
 }
 
@@ -82,11 +84,18 @@ void RAWBrush::draw(BaseMap* map, Tile* tile, void* parameter) {
 
 	bool b = parameter ? *reinterpret_cast<bool*>(parameter) : false;
 	if ((g_settings.getInteger(Config::RAW_LIKE_SIMONE) && !b) && definition.hasFlag(ItemFlag::AlwaysOnBottom) && definition.attribute(ItemAttributeKey::AlwaysOnTopOrder) == 2) {
-		std::erase_if(tile->items, [topOrder = static_cast<int>(definition.attribute(ItemAttributeKey::AlwaysOnTopOrder))](const auto& item) {
-			return item->getTopOrder() == topOrder;
-		});
+		std::erase_if(
+			tile->items,
+			[topOrder = static_cast<int>(definition.attribute(ItemAttributeKey::AlwaysOnTopOrder))](const auto& item) {
+				return item->getTopOrder() == topOrder && !item->carriesValues();
+			}
+		);
 	}
-	tile->addItem(Item::Create(item_id));
+	if (definition.isGroundTile()) {
+		TileOperations::placeGround(tile, Item::Create(item_id));
+	} else {
+		tile->addItem(Item::Create(item_id));
+	}
 }
 
 void RAWBrush::getRelatedItems(std::vector<uint16_t>& items) const {

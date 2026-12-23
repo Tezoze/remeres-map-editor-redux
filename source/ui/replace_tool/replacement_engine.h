@@ -43,7 +43,13 @@ public:
 
 	// Execute the replacement on the map as a single undoable action.
 	// If scope is Viewport, posVec must contain the tiles to process.
-	void ExecuteReplacement(class Editor* editor, const std::vector<ReplacementRule>& rules, ReplaceScope scope, const std::vector<Position>* posVec = nullptr);
+	// Returns how many matches were left alone: a value of theirs would be lost.
+	size_t ExecuteReplacement(
+		class Editor* editor,
+		const std::vector<ReplacementRule>& rules,
+		ReplaceScope scope,
+		const std::vector<Position>* posVec = nullptr
+	);
 
 	// Count the items each rule would replace, without modifying the map.
 	// The returned vector is parallel to `rules`.

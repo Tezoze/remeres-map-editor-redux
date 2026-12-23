@@ -77,6 +77,10 @@ void BrushUtility::GetTilesToDraw(int mouse_map_x, int mouse_map_y, int floor, s
 	}
 }
 
+bool BrushUtility::IsProtectedFromErasing(const Item& item) {
+	return g_settings.getInteger(Config::ERASER_LEAVE_UNIQUE) && item.carriesValues();
+}
+
 bool BrushUtility::FloodFill(Map* map, const Position& center, int x, int y, GroundBrush* brush, std::vector<Position>* positions) {
 	countMaxFills++;
 	if (countMaxFills > (BLOCK_SIZE * 4 * 4)) {

@@ -64,6 +64,12 @@ struct InvalidOTBMItemData {
 		return hasRawInlineBytes() || hasRawNode();
 	}
 
+	/// Is there more in the kept node than the type and the id of the item?
+	[[nodiscard]] bool hasPreservedValues() const {
+		constexpr size_t type_and_id = 3;
+		return rawNode && (rawNode->rawPayload.size() > type_and_id || !rawNode->children.empty());
+	}
+
 	[[nodiscard]] InvalidOTBMItemMarkerColor markerColor() const {
 		switch (kind) {
 			case InvalidOTBMItemKind::MissingGround:

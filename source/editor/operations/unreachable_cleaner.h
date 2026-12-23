@@ -40,6 +40,7 @@ struct UnreachableCleanerResult {
 	uint64_t total_tiles_checked = 0;
 	uint64_t unreachable_tiles_found = 0;
 	uint64_t tiles_removed = 0;
+	uint64_t tiles_with_spawn_kept = 0;
 	bool backup_created = false;
 	std::string backup_path;
 	std::string error_message;

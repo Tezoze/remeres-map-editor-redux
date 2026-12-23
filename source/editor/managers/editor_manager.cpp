@@ -860,7 +860,7 @@ void EditorManager::DoPaste() {
 
 void EditorManager::PreparePaste() {
 	Editor* editor = GetCurrentEditor();
-	if (editor) {
+	if (editor && editor->copybuffer.confirmSameItems()) {
 		g_gui.SetSelectionMode();
 		editor->selection.start();
 		editor->selection.clear();

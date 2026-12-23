@@ -171,6 +171,7 @@ namespace LuaAPI {
 			// Methods
 			"clone", [](const Item& item) { return item.deepCopy(); },
 			"rotate", [](Item& item) {
+				requireChangeableValues(item);
 				item.doRotate();
 				markMapChanged();
 			},

@@ -37,6 +37,9 @@ void MapActionsHandler::OnMapRemoveItems(wxCommandEvent& WXUNUSED(event)) {
 
 		wxString msg;
 		msg << count << " items deleted.";
+		if (condition.kept > 0) {
+			msg << " " << condition.kept << " kept: they carry values.";
+		}
 
 		g_gui.SetStatusText(msg);
 		g_gui.GetCurrentEditor()->notifyStateChange();

@@ -240,6 +240,9 @@ public:
 	void setID(ServerItemId new_id) {
 		id = new_id;
 	}
+	/// Gives an item of the map another id. Changes nothing and returns false when the item would lose a value:
+	/// contents, a target or a number the new kind has no place for, or bytes the editor could not read.
+	bool changeType(ServerItemId new_id);
 	// Type access via stable index — no cached pointer, safe across vector resizes
 	[[nodiscard]] ItemDefinitionView getDefinition() const {
 		return g_item_definitions.get(id);
@@ -267,9 +270,6 @@ public:
 	}
 	void setInvalidOTBMData(InvalidOTBMItemData data) {
 		invalidOtbmData = std::make_unique<InvalidOTBMItemData>(std::move(data));
-	}
-	void clearInvalidOTBMData() {
-		invalidOtbmData.reset();
 	}
 	// Bytes and a missing count that go back into the file; see InvalidOTBMItemData.
 	[[nodiscard]] std::span<const uint8_t> getRawTail() const {
@@ -419,7 +419,7 @@ public:
 	}
 	void doRotate() {
 		if (isRoteable()) {
-			id = static_cast<ServerItemId>(getDefinition().attribute(ItemAttributeKey::RotateTo));
+			changeType(static_cast<ServerItemId>(getDefinition().attribute(ItemAttributeKey::RotateTo)));
 		}
 	}
 	void doRotateBackwards() {
@@ -447,7 +447,7 @@ public:
 		}
 
 		if (current == target_id && previous != target_id) {
-			id = previous;
+			changeType(previous);
 		}
 	}
 	bool hasCharges() const {
@@ -549,9 +549,7 @@ public:
 	} // If this item requires full save (not compact)
 
 	// Does it have anything beyond its id and count that would be lost with it?
-	[[nodiscard]] virtual bool carriesValues() const {
-		return hasAttributes() || !getRawTail().empty();
-	}
+	[[nodiscard]] virtual bool carriesValues() const;
 
 	// Weight
 	bool hasWeight() {
@@ -588,6 +586,7 @@ public:
 protected:
 	// What deepCopy takes over for every kind of item.
 	void copyCommonTo(Item& copy) const;
+	[[nodiscard]] bool keepsValuesAs(ServerItemId new_id) const;
 
 	ServerItemId id; // the same id as in ItemDefinitionStore
 	// Subtype is either fluid type, count, subtype or charges

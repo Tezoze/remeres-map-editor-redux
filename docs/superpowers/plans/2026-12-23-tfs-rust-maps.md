@@ -521,7 +521,7 @@ enum class Companion : uint8_t { Spawns, Houses };
 - Modify: `source/brushes/wall/wall_border_calculator.cpp:101`, `source/brushes/ground/ground_border_calculator.cpp:133-150`, `source/map/tile_operations.cpp:176-178`, `source/ui/tile_properties/*_property_panel.cpp` and `map_flags_panel.cpp:73`, `source/editor/copybuffer.{h,cpp}`, `source/editor/operations/copy_operations.cpp:41-45`, `:98-105` and `:160`, `source/editor/operations/selection_operations.cpp`, `source/editor/operations/draw_operations.cpp:156`, `:676` and `:699`, `source/brushes/managers/autoborder_preview_manager.cpp:143`, `source/editor/operations/unreachable_cleaner.cpp:541`
 - Create: `tests/test_edit_keeps_values.cpp` (full editor)
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
 
 | Test | Assertion |
 |---|---|
@@ -536,9 +536,9 @@ enum class Companion : uint8_t { Spawns, Houses };
 | `panel_ignores_other_map` | a panel holding a tile of map A does not write while map B is active |
 | `cleaning_unreachable_tiles_keeps_spawns` | a tile with a spawn is skipped and counted in the result |
 
-- [ ] **Step 2: Run and see them fail.**
-- [ ] **Step 3: Implement.** Walls: an item with `carriesValues()` is treated like `WALL_UNTOUCHABLE` (all maps). Borders (TFS-RUST only): one function `bool KeepsBorders(const BaseMap& map, const Tile& tile, MapDialect dialect)`, true when a ground item without a brush is involved; a missing tile or one without ground does not count. The calculator asks it before it erases anything, and so does every `cleanBorders` call before drawing or erasing: those delete the borders first and rely on the calculator to put them back. The preview passes the dialect of the edited map. Merge: add all zone flags of the source (all maps). Copy, cut and move also take the flags of a tile without ground when all its items are selected (TFS-RUST only). Panels: return when `current_map != &editor->map`, as `teleport_property_panel.cpp:127` does. Copy buffer: store the `ItemCatalogSource` and client id it was filled under; paste compares them.
-- [ ] **Step 4: Run and see them pass.**
+- [x] **Step 2: Run and see them fail.**
+- [x] **Step 3: Implement.** Walls: an item with `carriesValues()` is treated like `WALL_UNTOUCHABLE` (all maps). Borders (TFS-RUST only): one function `bool KeepsBorders(const BaseMap& map, const Tile& tile, MapDialect dialect)`, true when a ground item without a brush is involved; a missing tile or one without ground does not count. The calculator asks it before it erases anything, and so does every `cleanBorders` call before drawing or erasing: those delete the borders first and rely on the calculator to put them back. The preview passes the dialect of the edited map. Merge: add all zone flags of the source (all maps). Copy, cut and move also take the flags of a tile without ground when all its items are selected (TFS-RUST only). Panels: return when `current_map != &editor->map`, as `teleport_property_panel.cpp:127` does. Copy buffer: store the `ItemCatalogSource` and client id it was filled under; paste compares them.
+- [x] **Step 4: Run and see them pass.**
 
 ### Task 15: Text and liquids speak the server's language
 

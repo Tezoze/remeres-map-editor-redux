@@ -5,6 +5,7 @@
 #include "map/tile_operations.h"
 #include "app/main.h"
 #include "ui/tile_properties/container_property_panel.h"
+#include "ui/tile_properties/panel_editor.h"
 #include "ui/properties/container_properties_window.h" // For ContainerItemButton
 #include "game/complexitem.h"
 #include "map/tile.h"
@@ -102,7 +103,7 @@ void ContainerPropertyPanel::OnAddItem(wxCommandEvent& WXUNUSED(event)) {
 		return;
 	}
 
-	Editor* editor = g_gui.GetCurrentEditor();
+	Editor* editor = EditorOfPanel(g_gui.GetCurrentEditor(), current_map);
 	if (!editor) {
 		return;
 	}
@@ -157,7 +158,7 @@ void ContainerPropertyPanel::OnEditItem(wxCommandEvent& WXUNUSED(event)) {
 		return;
 	}
 
-	Editor* editor = g_gui.GetCurrentEditor();
+	Editor* editor = EditorOfPanel(g_gui.GetCurrentEditor(), current_map);
 	if (!editor) {
 		return;
 	}
@@ -210,7 +211,7 @@ void ContainerPropertyPanel::OnRemoveItem(wxCommandEvent& WXUNUSED(event)) {
 		return;
 	}
 
-	Editor* editor = g_gui.GetCurrentEditor();
+	Editor* editor = EditorOfPanel(g_gui.GetCurrentEditor(), current_map);
 	if (!editor) {
 		return;
 	}

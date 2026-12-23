@@ -223,6 +223,9 @@ void SearchHandler::OnRemoveItemOnSelection(wxCommandEvent& WXUNUSED(event)) {
 
 		wxString msg;
 		msg << count << " items removed.";
+		if (condition.kept > 0) {
+			msg << "\n" << condition.kept << " kept: they carry values (contents, a number, a text or a destination).";
+		}
 		DialogUtil::PopupDialog("Remove Item", msg, wxOK);
 		g_gui.GetCurrentEditor()->notifyStateChange();
 		g_gui.RefreshView();

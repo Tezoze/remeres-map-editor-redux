@@ -729,7 +729,20 @@ void ReplaceToolWindow::OnExecute(wxCommandEvent&) {
 		return;
 	}
 
-	engine.ExecuteReplacement(editor, rules, scope, scope == ReplaceScope::Viewport ? &viewportPos : nullptr);
+	const size_t left_alone = engine.ExecuteReplacement(editor, rules, scope, scope == ReplaceScope::Viewport ? &viewportPos : nullptr);
+	if (left_alone > 0) {
+		DialogUtil::PopupDialog(
+			this,
+			"Replace",
+			wxstr(
+				std::format(
+					"{} item(s) were left as they are. They carry values (contents, a number, a text or a destination) that would be lost.",
+					left_alone
+				)
+			),
+			wxOK | wxICON_INFORMATION
+		);
+	}
 }
 
 void ReplaceToolWindow::OnAddItemsAsRules(const std::vector<uint16_t>& itemIds) {

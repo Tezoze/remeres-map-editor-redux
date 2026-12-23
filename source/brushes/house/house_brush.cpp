@@ -47,9 +47,10 @@ uint32_t HouseBrush::getHouseID() const {
 }
 
 void HouseBrush::undraw(BaseMap* map, Tile* tile) {
-	if (tile->isHouseTile()) {
-		tile->setPZ(false);
+	if (!tile->isHouseTile()) {
+		return;
 	}
+	tile->setPZ(false);
 	tile->setHouse(nullptr);
 	if (g_settings.getInteger(Config::AUTO_ASSIGN_DOORID)) {
 		// Is there a door? If so, remove any door id it has
@@ -68,15 +69,13 @@ void HouseBrush::draw(BaseMap* map, Tile* tile, void* parameter) {
 	tile->setPZ(true);
 	if (g_settings.getInteger(Config::HOUSE_BRUSH_REMOVE_ITEMS)) {
 		// Remove loose items
-		std::erase_if(tile->items, [](const auto& item) {
-			return item->isNotMoveable() == 0;
-		});
+		std::erase_if(tile->items, [](const auto& item) { return item->isMoveable() && !item->carriesValues(); });
 	}
 	if (g_settings.getInteger(Config::AUTO_ASSIGN_DOORID)) {
-		// Is there a door? If so, find an empty ID and assign it (if the door doesn't already have an id.
+		// Is there a door? If so, find an empty ID and assign it (if the door doesn't already have an id of this house).
 		for (const auto& item : tile->items) {
 			if (Door* door = dynamic_cast<Door*>(item.get())) {
-				if (door->getDoorID() == 0 || old_house_id != 0) {
+				if (door->getDoorID() == 0 || (old_house_id != 0 && old_house_id != draw_house->getID())) {
 					Map* real_map = dynamic_cast<Map*>(map);
 					if (real_map) {
 						door->setDoorID(draw_house->getEmptyDoorID());

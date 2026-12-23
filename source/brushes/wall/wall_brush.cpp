@@ -5,6 +5,7 @@
 #include "app/main.h"
 
 #include "brushes/wall/wall_brush.h"
+#include "brushes/brush_utility.h"
 #include "brushes/wall/wall_brush_loader.h"
 #include "brushes/wall/wall_border_calculator.h"
 #include "brushes/door/door_brush.h"
@@ -37,7 +38,14 @@ bool WallBrush::load(pugi::xml_node node, std::vector<std::string>& warnings) {
 }
 
 void WallBrush::undraw(BaseMap* map, Tile* tile) {
-	TileOperations::cleanWalls(tile, this);
+	std::erase_if(tile->items, [this](const auto& item) {
+		return item->isWall() && hasWall(item.get()) && !BrushUtility::IsProtectedFromErasing(*item);
+	});
+	TileOperations::update(tile);
+}
+
+bool WallBrush::isOnTile(const Tile& tile) {
+	return std::ranges::any_of(tile.items, [this](const auto& item) { return item->isWall() && hasWall(item.get()); });
 }
 
 void WallBrush::draw(BaseMap* map, Tile* tile, void* parameter) {
@@ -64,13 +72,17 @@ void WallBrush::draw(BaseMap* map, Tile* tile, void* parameter) {
 				wall_brush = this;
 			}
 			if (const auto next_id = wall_brush->findNextWallVariant(wall_item->getID())) {
-				wall_item->setID(*next_id);
+				wall_item->changeType(*next_id);
 			}
 			return;
 		}
 	}
 
 	TileOperations::cleanWalls(tile, this);
+	if (isOnTile(*tile)) {
+		// It carries values, so it stays and takes the place of the new one.
+		return;
+	}
 
 	// Just find a valid item and place it, the bordering algorithm will change it to the proper shape.
 	uint16_t id = 0;
@@ -206,11 +218,13 @@ WallDecorationBrush::~WallDecorationBrush() {
 void WallDecorationBrush::draw(BaseMap* map, Tile* tile, void* parameter) {
 	ASSERT(tile);
 
-	auto iter = tile->items.begin();
-
 	bool prefLocked = g_gui.HasDoorLocked();
 
 	TileOperations::cleanWalls(tile, this);
+	if (isOnTile(*tile)) {
+		return;
+	}
+	auto iter = tile->items.begin();
 	while (iter != tile->items.end()) {
 		Item* item = iter->get();
 		if (item->isBorder()) {

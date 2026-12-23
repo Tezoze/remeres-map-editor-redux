@@ -50,13 +50,23 @@ bool CarpetBrush::canDraw(BaseMap* map, const Position& position) const {
 }
 
 void CarpetBrush::draw(BaseMap* map, Tile* tile, void* parameter) {
-	undraw(map, tile); // Remove old
-	tile->addItem(Item::Create(getRandomCarpet(CARPET_CENTER)));
+	bool has_own = false;
+	std::erase_if(tile->items, [&](const auto& item) {
+		if (!item->isCarpet() || !item->getCarpetBrush()) {
+			return false;
+		}
+		has_own |= item->carriesValues() && item->getCarpetBrush() == this;
+		return !item->carriesValues();
+	});
+	// One that carries values stays and takes the place of the new one.
+	if (!has_own) {
+		tile->addItem(Item::Create(getRandomCarpet(CARPET_CENTER)));
+	}
 }
 
 void CarpetBrush::undraw(BaseMap* map, Tile* tile) {
 	std::erase_if(tile->items, [](const auto& item) {
-		return item->isCarpet() && item->getCarpetBrush() != nullptr;
+		return item->isCarpet() && item->getCarpetBrush() != nullptr && !BrushUtility::IsProtectedFromErasing(*item);
 	});
 }
 

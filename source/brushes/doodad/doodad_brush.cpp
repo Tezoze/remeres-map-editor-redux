@@ -4,6 +4,7 @@
 
 #include "app/main.h"
 
+#include "brushes/brush_utility.h"
 #include "brushes/doodad/doodad_brush.h"
 #include "brushes/doodad/doodad_brush_loader.h"
 #include "map/basemap.h"
@@ -55,7 +56,7 @@ void DoodadBrush::undraw(BaseMap* map, Tile* tile) {
 	// Remove all doodad-related
 	std::erase_if(tile->items, [this](const std::unique_ptr<Item>& item) {
 		if (item->getDoodadBrush() != nullptr) {
-			if (item->isComplex() && g_settings.getInteger(Config::ERASER_LEAVE_UNIQUE)) {
+			if (BrushUtility::IsProtectedFromErasing(*item)) {
 				return false;
 			}
 			if (g_settings.getInteger(Config::DOODAD_BRUSH_ERASE_LIKE)) {
@@ -66,7 +67,7 @@ void DoodadBrush::undraw(BaseMap* map, Tile* tile) {
 		return false;
 	});
 
-	if (tile->ground && tile->ground->getDoodadBrush() != nullptr) {
+	if (tile->ground && tile->ground->getDoodadBrush() != nullptr && !BrushUtility::IsProtectedFromErasing(*tile->ground)) {
 		if (g_settings.getInteger(Config::DOODAD_BRUSH_ERASE_LIKE)) {
 			// Only delete items of the same doodad brush
 			if (ownsItem(tile->ground.get())) {

@@ -98,7 +98,7 @@ void WallBorderCalculator::doWalls(BaseMap* map, Tile* tile) {
 			const uint32_t* border_tables[] = { WallBrush::full_border_types, WallBrush::half_border_types };
 			::BorderType bt = ::BorderType(border_tables[i][tiledata]);
 
-			if (wall->getWallAlignment() == WALL_UNTOUCHABLE) {
+			if (wall->getWallAlignment() == WALL_UNTOUCHABLE || wall->carriesValues()) {
 				items_to_add.push_back(std::move(*it));
 				it = tile->items.erase(it);
 				exit = true;
@@ -113,7 +113,7 @@ void WallBorderCalculator::doWalls(BaseMap* map, Tile* tile) {
 					ASSERT(wall_decoration);
 					WallBrush* brush = wall_decoration->getWallBrush();
 					if (brush && brush->is<WallDecorationBrush>()) {
-						if (wall_decoration->getWallAlignment() == bt) {
+						if (wall_decoration->getWallAlignment() == bt || wall_decoration->carriesValues()) {
 							// Same, no need to change...
 							items_to_add.push_back(std::move(*it));
 							it = tile->items.erase(it);
@@ -176,6 +176,11 @@ void WallBorderCalculator::doWalls(BaseMap* map, Tile* tile) {
 					Item* wall_decoration = it->get();
 					WallBrush* brush = wall_decoration->getWallBrush();
 					if (brush && brush->is<WallDecorationBrush>()) {
+						if (wall_decoration->carriesValues()) {
+							items_to_add.push_back(std::move(*it));
+							it = tile->items.erase(it);
+							continue;
+						}
 						uint16_t id = brush->items.getRandomWallId(bt);
 						if (id != 0) {
 							std::unique_ptr<Item> new_wall = Item::Create(id);

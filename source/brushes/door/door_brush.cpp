@@ -4,6 +4,7 @@
 
 #include "app/main.h"
 #include "brushes/door/door_brush.h"
+#include "brushes/brush_utility.h"
 
 #include "app/settings.h"
 #include "brushes/wall/wall_brush.h"
@@ -91,7 +92,7 @@ void DoorBrush::switchDoor(Item* item) {
 
 		if (it.hasFlag(ItemFlag::IsOpen) == new_open) {
 			if (!new_open || dt.locked == prefLocked) {
-				item->setID(dt.id);
+				item->changeType(dt.id);
 				return;
 			}
 			if (oppositeVariant == 0) {
@@ -101,7 +102,7 @@ void DoorBrush::switchDoor(Item* item) {
 	}
 
 	if (oppositeVariant != 0) {
-		item->setID(oppositeVariant);
+		item->changeType(oppositeVariant);
 	}
 }
 
@@ -155,9 +156,11 @@ bool DoorBrush::canDraw(BaseMap* map, const Position& position) const {
 }
 
 void DoorBrush::undraw(BaseMap* map, Tile* tile) {
-	for (const auto& item : tile->items) {
-		if (item->isBrushDoor()) {
-			item->getWallBrush()->draw(map, tile, nullptr);
+	for (auto it = tile->items.begin(); it != tile->items.end(); ++it) {
+		if ((*it)->isBrushDoor() && !BrushUtility::IsProtectedFromErasing(**it)) {
+			WallBrush* wall_brush = (*it)->getWallBrush();
+			tile->items.erase(it);
+			wall_brush->draw(map, tile, nullptr);
 			if (g_settings.getInteger(Config::USE_AUTOMAGIC)) {
 				TileOperations::wallize(tile, map);
 			}
@@ -226,7 +229,7 @@ void DoorBrush::draw(BaseMap* map, Tile* tile, void* parameter) {
 
 		if (g_settings.getInteger(Config::AUTO_ASSIGN_DOORID) && tile->isHouseTile()) {
 			if (auto* mmap = dynamic_cast<Map*>(map)) {
-				if (auto* door = dynamic_cast<Door*>(item)) {
+				if (auto* door = dynamic_cast<Door*>(item); door && door->getDoorID() == 0) {
 					if (House* house = mmap->houses.getHouse(tile->getHouseID())) {
 						door->setDoorID(house->getEmptyDoorID());
 					}

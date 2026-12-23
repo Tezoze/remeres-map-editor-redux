@@ -21,6 +21,8 @@
 #include <wx/dataobj.h>
 #include <memory>
 
+#include "app/client_version.h"
+#include "item_definitions/core/item_definition_types.h"
 #include "map/position.h"
 #include "map/basemap.h"
 
@@ -36,6 +38,8 @@ public:
 	void cut(Editor& editor, int floor);
 	void paste(Editor& editor, const Position& toPosition);
 	bool canPaste() const;
+	/// Do the ids in the buffer still mean the same items? If not, says so to the user and returns false.
+	[[nodiscard]] bool confirmSameItems() const;
 	// Returns the upper-left corner of the copybuffer
 	Position getPosition() const;
 
@@ -47,7 +51,12 @@ public:
 	BaseMap& getBufferMap();
 
 private:
+	/// Starts an empty buffer for tiles of the loaded client.
+	void startFilling();
+
 	Position copyPos;
+	ItemCatalogSource item_catalog; // empty for a client without items.ron
+	ClientVersionID client;
 	std::unique_ptr<BaseMap> tiles;
 
 	friend class CopyOperations;

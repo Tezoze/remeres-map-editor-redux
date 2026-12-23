@@ -6,6 +6,7 @@
 
 #include "game/item.h"
 #include "map/tile.h"
+#include "map/tile_operations.h"
 
 namespace TerrainPlacement {
 
@@ -15,7 +16,7 @@ void placeBrushItem(Tile& tile, std::unique_ptr<Item> item) {
 	}
 
 	if (item->isGroundTile()) {
-		tile.setGround(std::move(item));
+		TileOperations::placeGround(&tile, std::move(item));
 		return;
 	}
 

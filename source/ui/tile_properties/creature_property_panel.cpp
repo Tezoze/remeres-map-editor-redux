@@ -5,6 +5,7 @@
 #include "map/tile_operations.h"
 #include "app/main.h"
 #include "ui/tile_properties/creature_property_panel.h"
+#include "ui/tile_properties/panel_editor.h"
 #include "game/creature.h"
 #include "map/tile.h"
 #include "map/map.h"
@@ -75,7 +76,7 @@ void CreaturePropertyPanel::SetCreature(Creature* creature, Tile* tile, Map* map
 
 void CreaturePropertyPanel::OnSpawnTimeChange(wxSpinEvent& event) {
 	if (current_creature && current_tile && current_map) {
-		Editor* editor = g_gui.GetCurrentEditor();
+		Editor* editor = EditorOfPanel(g_gui.GetCurrentEditor(), current_map);
 		if (!editor) {
 			return;
 		}
@@ -93,7 +94,7 @@ void CreaturePropertyPanel::OnSpawnTimeChange(wxSpinEvent& event) {
 
 void CreaturePropertyPanel::OnDirectionChange(wxCommandEvent& event) {
 	if (current_creature && current_tile && current_map) {
-		Editor* editor = g_gui.GetCurrentEditor();
+		Editor* editor = EditorOfPanel(g_gui.GetCurrentEditor(), current_map);
 		if (!editor) {
 			return;
 		}

@@ -8,11 +8,21 @@
 #include "app/main.h"
 #include <memory>
 #include <vector>
+#include "map/basemap.h"
 #include "map/position.h"
 
-class BaseMap;
 class Editor;
 class Map;
+
+/// A copy of the area around the cursor. The same rules apply to it as to the map it was taken from.
+class PreviewMap : public BaseMap {
+public:
+	[[nodiscard]] bool isTfsRust() const noexcept override {
+		return of_tfs_rust_map;
+	}
+
+	bool of_tfs_rust_map = false;
+};
 
 class AutoborderPreviewManager {
 public:
@@ -27,7 +37,7 @@ public:
 	void Clear();
 
 private:
-	std::unique_ptr<BaseMap> preview_buffer_map;
+	std::unique_ptr<PreviewMap> preview_buffer_map;
 	Position last_pos;
 
 	bool CheckPreconditions(const Position& pos);

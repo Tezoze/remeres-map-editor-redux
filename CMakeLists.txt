@@ -496,6 +496,13 @@ target_include_directories(test_tfs_rust_items PRIVATE tests tools)
 target_link_libraries(test_tfs_rust_items PRIVATE Catch2::Catch2WithMain)
 add_test(NAME test_tfs_rust_items COMMAND test_tfs_rust_items)
 
+# --- Full-editor tests that no edit throws away the values of an item or tile ---
+rme_add_full_editor_test(test_edit_keeps_values tests/test_edit_keeps_values.cpp ${RME_MAP_DIFF_SOURCES})
+target_include_directories(test_edit_keeps_values PRIVATE tests tools)
+target_link_libraries(test_edit_keeps_values PRIVATE Catch2::Catch2WithMain)
+target_compile_definitions(test_edit_keeps_values PRIVATE RME_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME test_edit_keeps_values COMMAND test_edit_keeps_values)
+
 # --- Unit tests for reading and writing the spawn file of a TFS-RUST map ---
 rme_add_catch2_test(test_spawn_home_xml tests/test_spawn_home_xml.cpp source/io/spawn_home_xml.cpp source/ext/pugixml.cpp)
 target_include_directories(test_spawn_home_xml PRIVATE tests)

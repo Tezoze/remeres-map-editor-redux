@@ -16,20 +16,24 @@ class House;
 
 namespace TileOperations {
 	void borderize(Tile* tile, BaseMap* map);
+	// Items that carry values stay on the tile, whatever the clean functions are asked to remove.
 	void cleanBorders(Tile* tile);
+	/// For borders that borderize will draw again. They stay where it would not do so.
+	void cleanBordersToRedraw(Tile* tile, const BaseMap& map);
 
 	void wallize(Tile* tile, BaseMap* map);
 	void cleanWalls(Tile* tile);
 	void cleanWalls(Tile* tile, WallBrush* wb);
 
 	void tableize(Tile* tile, BaseMap* map);
-	void cleanTables(Tile* tile);
 
 	void carpetize(Tile* tile, BaseMap* map);
 
 	// Moved from Tile class
 	std::unique_ptr<Tile> deepCopy(const Tile* tile, BaseMap& map);
 	void merge(Tile* dest, Tile* src, const BaseMap* target_map = nullptr);
+	/// Gives an item on the tile another id and returns the item that takes its place.
+	/// Nothing, and no change, when it would lose a value.
 	Item* transformItem(Item* old_item, uint16_t new_id, Tile* parent = nullptr);
 
 	void select(Tile* tile);
@@ -49,6 +53,12 @@ namespace TileOperations {
 	std::unique_ptr<Item> removeItem(Tile* tile, const Item* item);
 	ItemVector getSelectedItems(Tile* tile, bool unzoomed = false);
 	Item* getTopSelectedItem(Tile* tile);
+
+	/// Puts a new ground on the tile. The values of the old one go over to it. When they cannot, the old one stays
+	/// and the answer is false.
+	bool placeGround(Tile* tile, std::unique_ptr<Item> ground);
+	/// Do the zone flags go along when the selected part of the tile is copied or moved?
+	[[nodiscard]] bool movesTileFlags(const Tile& tile, const BaseMap& map);
 
 	void addBorderItem(Tile* tile, std::unique_ptr<Item> item);
 	void addWallItem(Tile* tile, std::unique_ptr<Item> item);

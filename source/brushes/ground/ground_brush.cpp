@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include "brushes/ground/ground_brush.h"
+#include "brushes/brush_utility.h"
 #include "brushes/ground/auto_border.h"
 #include "brushes/ground/ground_brush_loader.h"
 #include "brushes/ground/ground_border_calculator.h"
@@ -49,7 +50,7 @@ bool GroundBrush::load(pugi::xml_node node, std::vector<std::string>& warnings) 
 
 void GroundBrush::undraw(BaseMap* map, Tile* tile) {
 	ASSERT(tile);
-	if (tile->hasGround() && tile->ground->getGroundBrush() == this) {
+	if (tile->hasGround() && tile->ground->getGroundBrush() == this && !BrushUtility::IsProtectedFromErasing(*tile->ground)) {
 		tile->ground = nullptr;
 	}
 }

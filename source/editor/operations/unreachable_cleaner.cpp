@@ -485,16 +485,32 @@ UnreachableCleanerResult UnreachableCleaner::Clean(Editor& editor, const Unreach
 	g_gui.DestroyLoadBar();
 
 	result.unreachable_tiles_found = to_remove.size();
+	result.tiles_with_spawn_kept = std::erase_if(to_remove, [&map](const Position& pos) {
+		const Tile* tile = map.getTile(pos);
+		return tile && tile->spawn;
+	});
+	wxString spawns_kept;
+	if (result.tiles_with_spawn_kept > 0) {
+		spawns_kept << result.tiles_with_spawn_kept << " tile(s) stay because they hold a spawn.\n\n";
+	}
 
 	if (to_remove.empty()) {
 		spdlog::info("UnreachableCleaner::Clean: No unreachable tiles found.");
-		DialogUtil::PopupDialog("Remove Unreachable Tiles", "No unreachable tiles were found on the map.", wxOK);
+		DialogUtil::PopupDialog("Remove Unreachable Tiles", spawns_kept + "No unreachable tiles to remove were found on the map.", wxOK);
 		return result;
 	}
 
 	// Confirm removal with user
 	wxString prompt;
-	prompt << "Found " << to_remove.size() << " unreachable tile(s) that are never visible from any player viewpoint.\n\n";
+	prompt << "Found " << to_remove.size() << " unreachable tile(s) that are never visible from any player viewpoint.\n\n" << spawns_kept;
+	const auto with_values = std::ranges::count_if(to_remove, [&map](const Position& pos) {
+		const auto carries = [](const std::unique_ptr<Item>& item) { return item && item->carriesValues(); };
+		const Tile* tile = map.getTile(pos);
+		return tile && (carries(tile->ground) || std::ranges::any_of(tile->items, carries));
+	});
+	if (with_values > 0) {
+		prompt << with_values << " of them hold items that carry values (contents, a number, a text or a destination).\n\n";
+	}
 	if (settings.create_backup) {
 		prompt << "A backup will be created before any tiles are removed.\n\n";
 	}

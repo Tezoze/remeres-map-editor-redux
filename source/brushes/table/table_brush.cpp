@@ -18,11 +18,14 @@
 #include "app/main.h"
 
 #include "brushes/table/table_brush.h"
+#include "brushes/brush_utility.h"
 #include "brushes/table/table_brush_items.h"
 #include "brushes/table/table_brush_loader.h"
 #include "brushes/table/table_border_calculator.h"
 
 #include "map/basemap.h"
+
+#include <algorithm>
 
 uint32_t TableBrush::table_types[256];
 
@@ -48,12 +51,17 @@ bool TableBrush::canDraw(BaseMap* map, const Position& position) const {
 
 void TableBrush::undraw(BaseMap* map, Tile* t) {
 	std::erase_if(t->items, [this](const auto& item) {
-		return item->isTable() && item->getTableBrush() == this;
+		return item->isTable() && item->getTableBrush() == this && !BrushUtility::IsProtectedFromErasing(*item);
 	});
 }
 
 void TableBrush::draw(BaseMap* map, Tile* tile, void* parameter) {
-	undraw(map, tile); // Remove old
+	const auto is_own = [this](const auto& item) { return item->isTable() && item->getTableBrush() == this; };
+	std::erase_if(tile->items, [&](const auto& item) { return is_own(item) && !item->carriesValues(); });
+	if (std::ranges::any_of(tile->items, is_own)) {
+		// It carries values, so it stays and takes the place of the new one.
+		return;
+	}
 
 	const TableNode& tn = items.getItems(0);
 	if (tn.total_chance <= 0) {

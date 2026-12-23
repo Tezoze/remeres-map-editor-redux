@@ -5,6 +5,7 @@
 #include "map/tile_operations.h"
 #include "app/main.h"
 #include "ui/tile_properties/spawn_property_panel.h"
+#include "ui/tile_properties/panel_editor.h"
 #include "game/spawn.h"
 #include "map/tile.h"
 #include "map/map.h"
@@ -57,7 +58,7 @@ void SpawnPropertyPanel::SetSpawn(Spawn* spawn, Tile* tile, Map* map) {
 
 void SpawnPropertyPanel::OnRadiusChange(wxSpinEvent& event) {
 	if (current_spawn && current_tile && current_map && !current_map->isTfsRust()) {
-		Editor* editor = g_gui.GetCurrentEditor();
+		Editor* editor = EditorOfPanel(g_gui.GetCurrentEditor(), current_map);
 		if (!editor) {
 			return;
 		}

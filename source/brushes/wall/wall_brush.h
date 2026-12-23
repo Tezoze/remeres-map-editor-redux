@@ -40,6 +40,7 @@ public:
 
 	// If the specified wall item is part of this wall
 	bool hasWall(Item* item);
+	[[nodiscard]] bool isOnTile(const Tile& tile);
 	::DoorType getDoorTypeFromID(uint16_t id);
 	std::optional<BorderType> findAlignmentForItem(ServerItemId item_id) const;
 	std::optional<ServerItemId> findNextWallVariant(ServerItemId item_id) const;

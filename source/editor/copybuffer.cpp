@@ -18,8 +18,10 @@
 #include "app/main.h"
 
 #include "editor/copybuffer.h"
+#include "app/managers/version_manager.h"
 #include "editor/editor.h"
 #include "editor/operations/copy_operations.h"
+#include "ui/dialog_util.h"
 #include "ui/gui.h"
 #include "game/creature.h"
 
@@ -60,6 +62,26 @@ void CopyBuffer::cut(Editor& editor, int floor) {
 
 void CopyBuffer::paste(Editor& editor, const Position& toPosition) {
 	CopyOperations::paste(editor, *this, toPosition);
+}
+
+void CopyBuffer::startFilling() {
+	tiles = std::make_unique<BaseMap>();
+	item_catalog = g_version.getLoadedItemCatalog();
+	client = g_version.GetCurrentVersionID();
+}
+
+bool CopyBuffer::confirmSameItems() const {
+	const bool uses_items_ron = !item_catalog.items_ron.empty() || g_version.getLoadedDialect() == MapDialect::TfsRust;
+	// Clients without items.ron share their server ids, so tiles may go from one to another.
+	if (!canPaste() || !uses_items_ron || (item_catalog == g_version.getLoadedItemCatalog() && client == g_version.GetCurrentVersionID())) {
+		return true;
+	}
+	DialogUtil::PopupDialog(
+		"Cannot Paste",
+		"The copied tiles come from a map with another item list. Their numbers would mean other items here.",
+		wxOK | wxICON_WARNING
+	);
+	return false;
 }
 
 bool CopyBuffer::canPaste() const {

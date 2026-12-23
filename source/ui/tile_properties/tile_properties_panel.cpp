@@ -132,6 +132,12 @@ void TilePropertiesPanel::SetTile(Tile* tile, Map* map) {
 	right_panel->Layout();
 }
 
+void TilePropertiesPanel::ForgetMap(const Map* map) {
+	if (current_map == map) {
+		SetTile(nullptr, nullptr);
+	}
+}
+
 void TilePropertiesPanel::SelectItem(Item* item) {
 	if (browse_field_list) {
 		browse_field_list->SelectItem(item);

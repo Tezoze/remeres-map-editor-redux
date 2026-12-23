@@ -25,8 +25,7 @@ void CopyOperations::copy(Editor& editor, CopyBuffer& buffer, int floor) {
 		return;
 	}
 
-	buffer.clear();
-	buffer.tiles = std::make_unique<BaseMap>();
+	buffer.startFilling();
 
 	int tile_count = 0;
 	int item_count = 0;
@@ -40,8 +39,10 @@ void CopyOperations::copy(Editor& editor, CopyBuffer& buffer, int floor) {
 
 		if (tile->ground && tile->ground->isSelected()) {
 			copied_tile->house_id = tile->house_id;
-			copied_tile->setMapFlags(tile->getMapFlags());
 			copied_tile->setZoneIds(tile->getZoneIds());
+		}
+		if (TileOperations::movesTileFlags(*tile, editor.map)) {
+			copied_tile->setMapFlags(tile->getMapFlags());
 		}
 
 		auto tile_selection = TileOperations::getSelectedItems(tile);
@@ -76,8 +77,7 @@ void CopyOperations::cut(Editor& editor, CopyBuffer& buffer, int floor) {
 		return;
 	}
 
-	buffer.clear();
-	buffer.tiles = std::make_unique<BaseMap>();
+	buffer.startFilling();
 
 	int tile_count = 0;
 	int item_count = 0;
@@ -98,10 +98,12 @@ void CopyOperations::cut(Editor& editor, CopyBuffer& buffer, int floor) {
 		if (tile->ground && tile->ground->isSelected()) {
 			copied_tile->house_id = newtile->house_id;
 			newtile->house_id = 0;
-			copied_tile->setMapFlags(tile->getMapFlags());
-			newtile->setMapFlags(TILESTATE_NONE);
 			copied_tile->setZoneIds(newtile->getZoneIds());
 			newtile->setZoneIds({});
+		}
+		if (TileOperations::movesTileFlags(*tile, editor.map)) {
+			copied_tile->setMapFlags(tile->getMapFlags());
+			newtile->setMapFlags(TILESTATE_NONE);
 		}
 
 		item_count += static_cast<int>(TileOperations::moveSelectedItems(*newtile, *copied_tile, editor.map));
@@ -163,7 +165,7 @@ void CopyOperations::cut(Editor& editor, CopyBuffer& buffer, int floor) {
 }
 
 void CopyOperations::paste(Editor& editor, CopyBuffer& buffer, const Position& toPosition) {
-	if (!buffer.tiles) {
+	if (!buffer.tiles || !buffer.confirmSameItems()) {
 		return;
 	}
 

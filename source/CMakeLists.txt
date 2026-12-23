@@ -395,6 +395,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/tile_properties/browse_field_list.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/tile_properties/spawn_creature_panel.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/tile_properties/map_flags_panel.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/tile_properties/panel_editor.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/tile_properties/custom_property_panel.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/tile_properties/item_property_panel.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/tile_properties/container_grid_canvas.h

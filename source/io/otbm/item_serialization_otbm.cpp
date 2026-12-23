@@ -568,7 +568,7 @@ bool ItemSerializationOTBM::unserializeItemNode(const IOMap& maphandle, FastOTBM
 
 bool ItemSerializationOTBM::needsNode(const IOMap& maphandle, const Item& item) {
 	if (maphandle.version.dialect == MapDialect::TfsRust) {
-		return item.carriesValues() || (canHoldCount(item) && !item.isCountAbsent());
+		return item.hasAttributes() || item.carriesValues() || (canHoldCount(item) && !item.isCountAbsent());
 	}
 	return item.isComplex();
 }
