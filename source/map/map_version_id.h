@@ -13,6 +13,12 @@ enum MapVersionID {
     MAP_OTBM_5 = 4,
 };
 
+// What the item ids on a map mean, and which rules its files follow.
+enum class MapDialect : uint8_t {
+	Standard,
+	TfsRust,
+};
+
 inline MapVersionID normalizeOtbmVersion(uint32_t raw_version) noexcept {
     if (raw_version == 4 || raw_version == 5) {
         return MAP_OTBM_5;

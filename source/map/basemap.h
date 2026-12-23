@@ -87,6 +87,10 @@ public:
 	[[nodiscard]] virtual bool supportsZones() const noexcept {
 		return false;
 	}
+	// A map of a TFS-RUST server. Every special rule for these maps asks this.
+	[[nodiscard]] virtual bool isTfsRust() const noexcept {
+		return false;
+	}
 	MapIterator begin();
 	MapIterator end();
 	auto tiles() {

@@ -162,6 +162,9 @@ public:
 	[[nodiscard]] bool supportsZones() const noexcept override {
 		return mapVersion.otbm == MAP_OTBM_5;
 	}
+	[[nodiscard]] bool isTfsRust() const noexcept override {
+		return mapVersion.dialect == MapDialect::TfsRust;
+	}
 
 	// OTBM 5 zone registry (Canary / Crystal Server); ids stay stable on rename because tiles reference them
 	[[nodiscard]] const Zone* findZone(uint16_t id) const;
@@ -233,6 +236,9 @@ public:
 	std::vector<FileStamp> file_stamps;
 	std::vector<CompanionFile> companions;
 	std::filesystem::path opened_from;
+
+	// Set by the reader when the items of a standard map look like client ids.
+	bool looks_like_client_ids = false;
 
 protected:
 	bool has_changed; // If the map has changed

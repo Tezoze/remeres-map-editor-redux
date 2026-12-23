@@ -120,6 +120,7 @@ struct MapVersion {
 	MapVersionID otbm;
 	OtbVersionID client;
 	uint32_t items_major = 0; // OTB format version stored in the header; disambiguates clients sharing an OTB id
+	MapDialect dialect = MapDialect::Standard; // not in the file: it follows from the client that read the map
 };
 
 enum OtbFormatVersion : uint32_t {

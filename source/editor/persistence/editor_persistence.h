@@ -1,18 +1,22 @@
 #ifndef RME_EDITOR_PERSISTENCE_H
 #define RME_EDITOR_PERSISTENCE_H
 
-#include "util/common.h"
 #include "app/rme_forward_declarations.h"
 #include "editor/persistence/map_load_options.h"
 #include "io/iomap.h"
+#include "util/common.h"
 #include <wx/string.h>
-#include <unordered_map>
+#include <exception>
 #include <map>
 #include <optional>
+#include <unordered_map>
 
 class Editor;
 class Map;
 class Spawn;
+
+/// Thrown when the user decides against opening a map.
+class MapLoadCancelled : public std::exception {};
 
 class EditorPersistence {
 public:

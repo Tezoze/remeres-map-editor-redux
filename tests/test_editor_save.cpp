@@ -9,9 +9,7 @@
 #include "io/iomap_otbm.h"
 #include "item_definitions/core/item_definition_store.h"
 #include "map/map.h"
-
-#include <wx/modalhook.h>
-#include <wx/msgdlg.h>
+#include "support/dialog_answers.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -36,29 +34,6 @@ void Application::Unload() {}
 namespace fs = std::filesystem;
 
 namespace {
-
-	// Answers every message box without showing it.
-	class DialogAnswers : public wxModalDialogHook {
-	public:
-		explicit DialogAnswers(int answer) : answer(answer) {
-			Register();
-		}
-		~DialogAnswers() override {
-			Unregister();
-		}
-
-		std::vector<std::string> messages;
-
-	protected:
-		int Enter(wxDialog* dialog) override {
-			const auto* box = dynamic_cast<const wxMessageDialog*>(dialog);
-			messages.push_back(box ? box->GetMessage().utf8_string() : "not a message box");
-			return answer;
-		}
-
-	private:
-		int answer;
-	};
 
 	// wxWidgets complains about a file name with a folder in it before it leaves the folder out.
 	class IgnoreAsserts {

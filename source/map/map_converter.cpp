@@ -1,15 +1,26 @@
 #include "map/map_converter.h"
+#include "game/item.h"
+#include "io/tfs_rust_data.h"
+#include "item_definitions/core/item_definition_store.h"
 #include "map/map.h"
 #include "map/tile_operations.h"
 #include "ui/gui.h"
-#include "item_definitions/core/item_definition_store.h"
-#include "game/item.h"
+#include <algorithm>
+#include <ranges>
 #include <unordered_map>
 #include <unordered_set>
-#include <ranges>
-#include <algorithm>
 
 bool MapConverter::convert(Map& map, MapVersion to, bool showdialog) {
+	// The items on the tiles keep their meaning, so the map keeps its mark.
+	if (map.getTileCount() > 0) {
+		to.dialect = map.mapVersion.dialect;
+	}
+	if (to.dialect == MapDialect::TfsRust) {
+		to.otbm = rme::tfs_rust::MAP_FORMAT;
+		to.items_major = rme::tfs_rust::ITEMS_MAJOR;
+		to.client = static_cast<OtbVersionID>(rme::tfs_rust::ITEMS_MINOR);
+	}
+
 	if (map.mapVersion.client == to.client && map.mapVersion.items_major == to.items_major) {
 		// Only OTBM version differs
 		// No changes necessary

@@ -14,6 +14,18 @@
 #include "game/creature.h"
 #include "game/spawn.h"
 
+namespace {
+	MapVersion VersionOfLoadedClient() {
+		const ClientVersion& client = g_version.GetCurrentVersion();
+		MapVersion version;
+		version.otbm = client.getPrefferedMapVersionID();
+		version.client = client.getProtocolID();
+		version.items_major = client.getOTBVersion().format_version;
+		version.dialect = g_version.getLoadedDialect();
+		return version;
+	}
+} // namespace
+
 void SetupCallbacks(Editor* editor) {
 	editor->onStateChange = [editor]() {
 		g_gui.UpdateTitle();
@@ -68,34 +80,19 @@ std::unique_ptr<Editor> EditorFactory::CreateEmpty(CopyBuffer& copybuffer, std::
 		throw std::runtime_error("Couldn't load client version");
 	}
 
-	MapVersion mapVersion;
-	mapVersion.otbm = g_version.GetCurrentVersion().getPrefferedMapVersionID();
-	mapVersion.client = g_version.GetCurrentVersion().getProtocolID();
-	mapVersion.items_major = g_version.GetCurrentVersion().getOTBVersion().format_version;
-
-	std::unique_ptr<Editor> editor = std::make_unique<Editor>(copybuffer, mapVersion);
+	std::unique_ptr<Editor> editor = std::make_unique<Editor>(copybuffer, VersionOfLoadedClient());
 	SetupCallbacks(editor.get());
 	return editor;
 }
 
 std::unique_ptr<Editor> EditorFactory::LoadFromFile(CopyBuffer& copybuffer, const FileName& fn, const MapLoadOptions& load_options) {
-	MapVersion mapVersion;
-	mapVersion.otbm = g_version.GetCurrentVersion().getPrefferedMapVersionID();
-	mapVersion.client = g_version.GetCurrentVersion().getProtocolID();
-	mapVersion.items_major = g_version.GetCurrentVersion().getOTBVersion().format_version;
-
-	std::unique_ptr<Editor> editor = std::make_unique<Editor>(copybuffer, mapVersion, fn, load_options);
+	std::unique_ptr<Editor> editor = std::make_unique<Editor>(copybuffer, VersionOfLoadedClient(), fn, load_options);
 	SetupCallbacks(editor.get());
 	return editor;
 }
 
 std::unique_ptr<Editor> EditorFactory::JoinLive(CopyBuffer& copybuffer, std::unique_ptr<LiveClient> client) {
-	MapVersion mapVersion;
-	mapVersion.otbm = g_version.GetCurrentVersion().getPrefferedMapVersionID();
-	mapVersion.client = g_version.GetCurrentVersion().getProtocolID();
-	mapVersion.items_major = g_version.GetCurrentVersion().getOTBVersion().format_version;
-
-	std::unique_ptr<Editor> editor = std::make_unique<Editor>(copybuffer, mapVersion, std::move(client));
+	std::unique_ptr<Editor> editor = std::make_unique<Editor>(copybuffer, VersionOfLoadedClient(), std::move(client));
 	SetupCallbacks(editor.get());
 	return editor;
 }

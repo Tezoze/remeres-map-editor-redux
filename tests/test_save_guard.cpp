@@ -104,7 +104,7 @@ TEST_CASE("unreadable_companion_refuses", "[save_guard]") {
 		{.label = "spawns", .name = "a-spawn.xml", .state = CompanionState::Loaded},
 		{.label = "houses", .name = "a-house.xml", .state = CompanionState::Unreadable},
 	};
-	const auto reason = WhySaveIsRefused(companions, "/maps/a.otbm", "/maps/a.otbm");
+	const auto reason = WhySaveIsRefused(companions, "/maps/a.otbm", "/maps/a.otbm", MapDialect::Standard);
 
 	REQUIRE(reason.has_value());
 	CHECK(reason->contains("a-house.xml"));
@@ -116,8 +116,8 @@ TEST_CASE("absent_companion_is_fine", "[save_guard]") {
 		{.label = "spawns", .name = "a-spawn.xml", .state = CompanionState::Loaded},
 		{.label = "houses", .name = "a-house.xml", .state = CompanionState::Absent},
 	};
-	CHECK_FALSE(WhySaveIsRefused(companions, "/maps/a.otbm", "/maps/a.otbm").has_value());
-	CHECK_FALSE(WhySaveIsRefused({}, {}, {}).has_value());
+	CHECK_FALSE(WhySaveIsRefused(companions, "/maps/a.otbm", "/maps/a.otbm", MapDialect::Standard).has_value());
+	CHECK_FALSE(WhySaveIsRefused({}, {}, {}, MapDialect::Standard).has_value());
 }
 
 TEST_CASE("server_folder_map_refuses", "[save_guard]") {
@@ -127,7 +127,7 @@ TEST_CASE("server_folder_map_refuses", "[save_guard]") {
 
 	SECTION("only with the item list beside it") {
 		CHECK_FALSE(IsInServerFolder(server_map));
-		CHECK_FALSE(WhySaveIsRefused({}, server_map, server_map).has_value());
+		CHECK_FALSE(WhySaveIsRefused({}, server_map, server_map, MapDialect::Standard).has_value());
 	}
 	SECTION("refused") {
 		folder.write("data/items/items.ron", "()");
@@ -136,9 +136,9 @@ TEST_CASE("server_folder_map_refuses", "[save_guard]") {
 		CHECK_FALSE(IsInServerFolder(other_map));
 		CHECK_FALSE(IsInServerFolder({}));
 		const std::string message = "Saving TFS-RUST maps is switched off until the editor can do it without loss.";
-		CHECK(WhySaveIsRefused({}, server_map, other_map) == message);
-		CHECK(WhySaveIsRefused({}, other_map, server_map) == message);
-		CHECK_FALSE(WhySaveIsRefused({}, other_map, other_map).has_value());
+		CHECK(WhySaveIsRefused({}, server_map, other_map, MapDialect::Standard) == message);
+		CHECK(WhySaveIsRefused({}, other_map, server_map, MapDialect::Standard) == message);
+		CHECK_FALSE(WhySaveIsRefused({}, other_map, other_map, MapDialect::Standard).has_value());
 	}
 #ifndef _WIN32
 	SECTION("through a link") {
@@ -147,6 +147,17 @@ TEST_CASE("server_folder_map_refuses", "[save_guard]") {
 		CHECK(IsInServerFolder(folder.path / "shortcut" / "a.otbm"));
 	}
 #endif
+}
+
+TEST_CASE("marked_map_is_refused_anywhere", "[save_guard]") {
+	const TempFolder folder;
+	const fs::path copy = folder.write("maps/a.otbm", "tiles");
+	CHECK_FALSE(IsInServerFolder(copy));
+	CHECK(
+		WhySaveIsRefused({}, copy, copy, MapDialect::TfsRust)
+		== "Saving TFS-RUST maps is switched off until the editor can do it without loss."
+	);
+	CHECK(WhySaveIsRefused({}, {}, copy, MapDialect::TfsRust).has_value());
 }
 
 TEST_CASE("marker_of_running_editor_is_ignored", "[save_guard]") {

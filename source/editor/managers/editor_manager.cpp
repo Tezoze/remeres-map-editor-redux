@@ -612,9 +612,12 @@ void EditorManager::SaveMapAs() {
 		return;
 	}
 
-	wxString wildcard = "OpenTibia Binary Map (*.otbm)|*.otbm|GZIP Compressed Map (*.otbm)|*.otbm";
+	wxString wildcard = MAP_SAVE_FILE_WILDCARD;
+	if (!GetCurrentMap().isTfsRust()) {
+		wildcard += "|GZIP Compressed Map (*.otbm)|*.otbm";
+	}
 	wxFileDialog dialog(g_gui.root, "Save As...", "", "", wildcard, wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
-	dialog.SetFilterIndex(GetCurrentMap().getCompression() == OtbmCompression::Gzip ? 1 : 0);
+	dialog.SetFilterIndex(!GetCurrentMap().isTfsRust() && GetCurrentMap().getCompression() == OtbmCompression::Gzip ? 1 : 0);
 
 	if (dialog.ShowModal() == wxID_OK) {
 		const OtbmCompression prev_compression = GetCurrentMap().getCompression();
@@ -636,7 +639,7 @@ void EditorManager::SaveMapAs() {
 }
 
 void EditorManager::SaveMapAsGzip() {
-	if (!IsEditorOpen()) {
+	if (!IsEditorOpen() || GetCurrentMap().isTfsRust()) {
 		return;
 	}
 
@@ -756,17 +759,19 @@ bool EditorManager::LoadMap(const FileName& fileName, const MapLoadOptions& init
         }
 
         editor = EditorFactory::LoadFromFile(g_gui.copybuffer, fileName, load_options);
-		// A map that could not be read has no file.
-		if (map_client->remember && editor->map.hasFile()) {
+		if (map_client->remember) {
 			RememberServerMap(*target, fileName);
 		}
+	} catch (const MapLoadCancelled&) {
+		g_status.SetStatusText("Map load cancelled.");
+		return false;
 	} catch (std::runtime_error& e) {
-        g_status.SetStatusText("Failed to load map.");
+		g_status.SetStatusText("Failed to load map.");
 		DialogUtil::PopupDialog(g_gui.root, "Error!", wxString(e.what(), wxConvUTF8), wxOK);
 		return false;
-    }
+	}
 
-    auto* mapTab = new MapTab(g_gui.tabbook, editor.release());
+	auto* mapTab = new MapTab(g_gui.tabbook, editor.release());
 	mapTab->OnSwitchEditorMode(SELECTION_MODE);
 
     if (placeholder_tab && g_gui.tabbook) {

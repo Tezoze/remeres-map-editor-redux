@@ -12,6 +12,8 @@
 #include <string>
 #include <vector>
 
+#include "map/map_version_id.h"
+
 enum class CompanionState : uint8_t {
 	Absent,
 	Loaded,
@@ -44,7 +46,11 @@ FilesChangedSince(std::span<const FileStamp> stamps, std::span<const std::filesy
 [[nodiscard]] bool IsInServerFolder(const std::filesystem::path& map_file);
 
 // The message for the user, or nullopt when the map may be saved.
-[[nodiscard]] std::optional<std::string>
-WhySaveIsRefused(std::span<const CompanionFile> companions, const std::filesystem::path& opened_from, const std::filesystem::path& target);
+[[nodiscard]] std::optional<std::string> WhySaveIsRefused(
+	std::span<const CompanionFile> companions,
+	const std::filesystem::path& opened_from,
+	const std::filesystem::path& target,
+	MapDialect dialect
+);
 
 #endif // RME_EDITOR_PERSISTENCE_SAVE_GUARD_H_

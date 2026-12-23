@@ -1,7 +1,7 @@
 # Save Guard and Crash Markers
 
 ## 1. Pattern & Key Files
-- `editor/persistence/save_guard.{h,cpp}`: pure rules, free of wxWidgets. `WhySaveIsRefused` forbids a save (an unreadable companion file, or a map that was opened from or would be written into a server folder), `FilesChangedSince` names files that need a question, `IsInServerFolder` recognises a TFS-RUST server folder.
+- `editor/persistence/save_guard.{h,cpp}`: pure rules, free of wxWidgets. `WhySaveIsRefused` forbids a save (an unreadable companion file, a map with the [TFS-RUST mark](tfs-rust-map-mark.md), or one that was opened from or would be written into a server folder), `FilesChangedSince` names files that need a question, `IsInServerFolder` recognises a TFS-RUST server folder.
 - `editor/persistence/crash_marker.{h,cpp}`: one `.saving-<process id>.txt` per running save in the local data folder.
 - `map/map.h`: `file_stamps`, `companions` and `opened_from`, filled by `IOMapOTBM::loadMapFromDisk` and refreshed by `EditorPersistence::saveMap`.
 - `ui/dialog_util.h`: `DialogUtil::ConfirmDialog`, a question with a named button and Cancel as default.
@@ -19,7 +19,7 @@ Don't:
 ## 3. Minimal Usage
 ```cpp
 map.file_stamps.push_back(StampFile(path)); // before reading
-if (const auto reason = WhySaveIsRefused(map.companions, map.opened_from, target)) {
+if (const auto reason = WhySaveIsRefused(map.companions, map.opened_from, target, map.getVersion().dialect)) {
 	return fail(*reason);
 }
 const auto changed = FilesChangedSince(map.file_stamps, files_to_write);

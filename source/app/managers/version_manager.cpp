@@ -98,7 +98,11 @@ bool VersionManager::LoadVersion(ClientVersionID version, wxString& error, std::
 			)) {
 			return false;
 		}
-		const bool loaded_from_ron = loaded_asset_snapshot && loaded_asset_snapshot->definitionMode == ItemDefinitionMode::DatRon;
+		const bool loaded_from_ron = getLoadedDialect() == MapDialect::TfsRust;
+		if (reload && g_gui.IsAnyEditorOpen() && loaded_from_ron != (target->getItemDefinitionMode() == ItemDefinitionMode::DatRon)) {
+			error = "The client was changed to or from items.ron. The items of the open maps would become others. Close the maps first.";
+			return false;
+		}
 		if (reload && loaded_from_ron && g_gui.IsAnyEditorOpen()) {
 			if (const auto refusal = WhyReloadNeedsClosedMaps(g_item_definitions, prepared.bundle.rows)) {
 				error = wxString::FromUTF8(*refusal);
@@ -212,10 +216,6 @@ bool VersionManager::PrepareVersionLoad(
 
 	struct ScopedLoadBar {
 		ScopedLoadBar() {
-			// Tests load a client without a window.
-			if (!g_gui.root) {
-				return;
-			}
 			g_loading.CreateLoadBar("Loading asset files");
 			g_loading.SetLoadDone(0, "Loading canonical asset bundle...");
 		}
@@ -309,11 +309,13 @@ bool VersionManager::CommitPreparedVersion(PreparedVersionLoad& prepared, wxStri
 	RegisterCreaturesFromOpenMaps();
 
 	g_gui.ReleaseAllChunkCaches();
-	g_palettes.ReloadDynamicPalettes();
-
-	g_loading.DestroyLoadBar();
-	g_gui.LoadPerspective();
-    if (const ClientVersion* loaded = getLoadedVersion()) {
+	// Tests load clients without a window.
+	if (g_gui.root) {
+		g_palettes.ReloadDynamicPalettes();
+		g_loading.DestroyLoadBar();
+		g_gui.LoadPerspective();
+	}
+	if (const ClientVersion* loaded = getLoadedVersion()) {
 		loaded_asset_snapshot = rme::app::client_config::LoadedClientAssetSnapshot{
 			.versionId = loaded->getID(),
 			.clientPath = nstr(loaded->getClientPath().GetFullPath()),

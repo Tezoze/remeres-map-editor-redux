@@ -62,6 +62,10 @@ Editor::Editor(CopyBuffer& copybuffer, const MapVersion& version, const FileName
 	copybuffer(copybuffer),
 	replace_brush(nullptr) {
 	spdlog::info("Editor created (From File) [Editor={}]", (void*)this);
+	// The rest of the version comes from the file.
+	MapVersion unread = map.getVersion();
+	unread.dialect = version.dialect;
+	map.convert(unread);
 	EditorPersistence::loadMap(*this, fn, load_options);
 }
 

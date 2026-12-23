@@ -18,8 +18,7 @@
 #include "map/operations/map_processor.h"
 #include "map/tile.h"
 #include "ext/pugixml.hpp"
-
-#include <wx/modalhook.h>
+#include "support/dialog_answers.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -95,26 +94,6 @@ namespace {
 		REQUIRE(g_brushes.unserializeBrush(doc.document_element(), warnings));
 		g_brushes.init();
 	}
-
-	// Answers every message box without showing it.
-	class DialogAnswers : public wxModalDialogHook {
-	public:
-		DialogAnswers() {
-			// DialogUtil asks the application for its main window.
-			if (!wxTheApp) {
-				wxApp::SetInstance(new wxApp);
-			}
-			Register();
-		}
-		~DialogAnswers() override {
-			Unregister();
-		}
-
-	protected:
-		int Enter(wxDialog*) override {
-			return wxID_YES;
-		}
-	};
 
 } // namespace
 
@@ -286,7 +265,7 @@ TEST_CASE("import_marks_the_map", "[map_changed]") {
 		REQUIRE(writer.saveMap(source, other));
 	}
 
-	const DialogAnswers dialogs;
+	const DialogAnswers dialogs(wxID_YES);
 	CHECK(EditorPersistence::importMap(f.editor, other, 0, 0, IMPORT_DONT, IMPORT_DONT, false));
 	CHECK(f.map.getTileCount() == 1);
 	CHECK(f.map.hasChanged());

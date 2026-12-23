@@ -122,3 +122,14 @@ TEST_CASE("own_folder_overlay_is_last", "[tfs_rust]") {
 	REQUIRE(version);
 	CHECK(ItemOverlays(*version, 0).empty());
 }
+
+TEST_CASE("warns_about_client_ids_in_standard_mode", "[tfs_rust_data]") {
+	CHECK_FALSE(LooksLikeClientIds(1000, 1000));
+	CHECK(LooksLikeClientIds(1001, 1001));
+	CHECK_FALSE(LooksLikeClientIds(2000, 40));
+	CHECK(LooksLikeClientIds(2000, 41));
+	// The two real maps with their own item list, and one of them with the list of 8.00.
+	CHECK_FALSE(LooksLikeClientIds(7777051, 0));
+	CHECK_FALSE(LooksLikeClientIds(7525695, 60205));
+	CHECK(LooksLikeClientIds(7777051, 2154243));
+}

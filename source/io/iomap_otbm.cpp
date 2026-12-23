@@ -226,16 +226,19 @@ bool IOMapOTBM::loadMapFromDisk(Map& map, const FileName& filename) {
 	const auto buffer = is_gzip ? Compression::decompressGzipFile(path) : Compression::readRawFile(path);
 	if (!buffer) {
 		spdlog::error("Couldn't read{} map file: {}", is_gzip ? " compressed" : "", filename.GetFullPath().ToStdString());
+		errorstr = "The file could not be read.";
 		return false;
 	}
 
 	if (!hasValidOtbmPrefix(*buffer)) {
 		spdlog::error("File magic number not recognized");
+		errorstr = "This is not an OTBM map.";
 		return false;
 	}
 
 	if (!loadMapFast(map, buffer->data() + 4, buffer->size() - 4)) {
 		spdlog::error("Failed to load OTBM map: {}", filename.GetFullPath().ToStdString());
+		errorstr = "The map is damaged or cut off.";
 		return false;
 	}
 
@@ -559,6 +562,7 @@ bool IOMapOTBM::loadMapFast(Map& map, const uint8_t* data, size_t size) {
 	std::vector<std::vector<std::pair<uint32_t, Tile*>>> thread_house_tiles(n_threads);
 	std::vector<std::vector<std::pair<uint16_t, Position>>> thread_zone_tiles(n_threads);
 	std::vector<uint64_t> thread_tile_counts(n_threads, 0);
+	std::vector<InlineItemCount> thread_inline_items(n_threads);
 
 	g_gui.SetLoadDone(20, "Loading map tiles in parallel...");
 	auto t_load_start = std::chrono::high_resolution_clock::now();
@@ -571,6 +575,7 @@ bool IOMapOTBM::loadMapFast(Map& map, const uint8_t* data, size_t size) {
 			auto& house_tiles = thread_house_tiles[tid];
 			auto& zone_tiles = thread_zone_tiles[tid];
 			auto& tile_count = thread_tile_counts[tid];
+			auto& inline_items = thread_inline_items[tid];
 			try {
 				while (true) {
 					size_t bidx = next_bucket_idx.fetch_add(1, std::memory_order_relaxed);
@@ -581,7 +586,16 @@ bool IOMapOTBM::loadMapFast(Map& map, const uint8_t* data, size_t size) {
 					auto& bucket = block_buckets[bidx];
 					for (const auto& job : bucket.jobs) {
 						FastOTBMNode areaNode(OTBM_TILE_AREA, job.node_start, job.node_end);
-						TileSerializationOTBM::readTileArea(*this, map, areaNode, &bucket.cell_indices, house_tiles, tile_count, zone_tiles);
+						TileSerializationOTBM::readTileArea(
+							*this,
+							map,
+							areaNode,
+							&bucket.cell_indices,
+							house_tiles,
+							tile_count,
+							zone_tiles,
+							inline_items
+						);
 					}
 					completed_buckets.fetch_add(1, std::memory_order_relaxed);
 				}
@@ -623,7 +637,7 @@ bool IOMapOTBM::loadMapFast(Map& map, const uint8_t* data, size_t size) {
 		auto& tile_count = thread_tile_counts[0];
 		for (const auto& job : unaligned_jobs) {
 			FastOTBMNode areaNode(OTBM_TILE_AREA, job.node_start, job.node_end);
-			TileSerializationOTBM::readTileArea(*this, map, areaNode, nullptr, house_tiles, tile_count, zone_tiles);
+			TileSerializationOTBM::readTileArea(*this, map, areaNode, nullptr, house_tiles, tile_count, zone_tiles, thread_inline_items[0]);
 		}
 	}
 
@@ -638,6 +652,14 @@ bool IOMapOTBM::loadMapFast(Map& map, const uint8_t* data, size_t size) {
 		tile_count += tc;
 	}
 	map.tilecount = tile_count;
+
+	InlineItemCount inline_items;
+	for (const InlineItemCount& count : thread_inline_items) {
+		inline_items.items += count.items;
+		inline_items.not_ground += count.not_ground;
+	}
+	map.looks_like_client_ids = version.dialect == MapDialect::Standard && majorVersion == rme::tfs_rust::ITEMS_MAJOR
+		&& minorVersion == rme::tfs_rust::ITEMS_MINOR && rme::tfs_rust::LooksLikeClientIds(inline_items.items, inline_items.not_ground);
 
 	// Process auxiliary nodes (towns, waypoints) sequentially now that all tiles are created
 	for (const auto& aux : auxiliary_jobs) {
@@ -711,7 +733,7 @@ bool IOMapOTBM::saveMapToDisk(Map& map, const FileName& identifier) {
 		}
 	}
 
-	const bool is_compressed = (map.getCompression() == OtbmCompression::Gzip);
+	const bool is_compressed = !map.isTfsRust() && map.getCompression() == OtbmCompression::Gzip;
 	std::unique_ptr<NodeFileWriteHandle> f;
 	if (is_compressed) {
 		f = std::make_unique<GzipNodeFileWriteHandle>(toPath(identifier), magic);
@@ -846,8 +868,13 @@ bool IOMapOTBM::saveMap(Map& map, NodeFileWriteHandle& f) {
 		f.addU32(mapVersion.otbm);
 		f.addU16(map.width);
 		f.addU16(map.height);
-		f.addU32(g_item_definitions.MajorVersion);
-		f.addU32(g_item_definitions.MinorVersion);
+		if (map.isTfsRust()) {
+			f.addU32(rme::tfs_rust::ITEMS_MAJOR);
+			f.addU32(rme::tfs_rust::ITEMS_MINOR);
+		} else {
+			f.addU32(g_item_definitions.MajorVersion);
+			f.addU32(g_item_definitions.MinorVersion);
+		}
 
 		f.addNode(OTBM_MAP_DATA);
 		{

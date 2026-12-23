@@ -52,7 +52,7 @@ bool MapBackupService::CreateSnapshot(
 ) {
 	// A snapshot lies beside the map.
 	const std::filesystem::path map_file = wxstr(editor.map.getFilename()).ToStdWstring();
-	if (const auto reason = WhySaveIsRefused(editor.map.companions, editor.map.opened_from, map_file)) {
+	if (const auto reason = WhySaveIsRefused(editor.map.companions, editor.map.opened_from, map_file, editor.map.getVersion().dialect)) {
 		out_error = *reason;
 		spdlog::warn("MapBackupService::CreateSnapshot: {}", out_error);
 		return false;

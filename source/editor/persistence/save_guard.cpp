@@ -78,8 +78,8 @@ bool IsInServerFolder(const fs::path& map_file) {
 }
 
 std::optional<std::string>
-WhySaveIsRefused(std::span<const CompanionFile> companions, const fs::path& opened_from, const fs::path& target) {
-	if (IsInServerFolder(opened_from) || IsInServerFolder(target)) {
+WhySaveIsRefused(std::span<const CompanionFile> companions, const fs::path& opened_from, const fs::path& target, MapDialect dialect) {
+	if (dialect == MapDialect::TfsRust || IsInServerFolder(opened_from) || IsInServerFolder(target)) {
 		return "Saving TFS-RUST maps is switched off until the editor can do it without loss.";
 	}
 

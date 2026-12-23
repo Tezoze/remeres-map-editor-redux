@@ -33,5 +33,6 @@ ClientMismatchDialog dlg(g_gui.root, *current, *target, ver, filename, CountReal
 - **Default button**: `Force Load` (`PrimaryButton`, `SetDefault`) is always the default primary button; `Switch Client` is disabled when `status != Ready`.
 - **TFS-RUST maps never get Force Load**: when the item list of the map is not the loaded one, `DecideMapLoadAction` switches without a question, also when a client was chosen. Unsaved maps still ask.
 - **Asked once**: the client chosen for a map in a server folder gets the map name in its `serverMaps`, and every other `items.ron` client loses it (`AssignServerMap`). A copy outside a server folder is asked about each time.
+- **Wrong answer**: a server map read with a standard client is recognised by its items (`LooksLikeClientIds`), and `EditorPersistence::loadMap` asks before it opens. "Cancel" throws `MapLoadCancelled`.
 - **Start screen**: an automatic match is not a choice. For a possible copy of a server map it passes no client, so that `LoadMap` asks.
 - **Save identity after Force Load**: Forced-load maps save with the active loaded client's `g_item_definitions` versions without extra prompts.

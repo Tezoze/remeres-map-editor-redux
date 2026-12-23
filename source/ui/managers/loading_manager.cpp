@@ -66,6 +66,10 @@ void LoadingManager::CreateInfoBar(wxString message, const wxString& title) {
 
 void LoadingManager::CreateLoadBar(wxString message, bool canCancel, const wxString& title) {
 	DestroyLoadBar();
+	// Tests load clients and maps without a window.
+	if (!g_gui.root) {
+		return;
+	}
 
 	progressText = message;
 

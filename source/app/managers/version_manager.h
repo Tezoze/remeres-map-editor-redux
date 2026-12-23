@@ -56,6 +56,12 @@ public:
 		return loaded_item_catalog;
 	}
 
+	/// What the item ids on a map mean that is read with the loaded client.
+	[[nodiscard]] MapDialect getLoadedDialect() const noexcept {
+		const bool uses_items_ron = loaded_asset_snapshot && loaded_asset_snapshot->definitionMode == ItemDefinitionMode::DatRon;
+		return uses_items_ron ? MapDialect::TfsRust : MapDialect::Standard;
+	}
+
 	// Check if the last loaded version uses OTB
 	bool lastLoadHasOtb() const {
 		return last_load_has_otb;

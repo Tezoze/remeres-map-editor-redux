@@ -7,7 +7,12 @@
 #include "app/settings.h"
 #include "editor/copybuffer.h"
 #include "editor/editor.h"
+#include "editor/editor_factory.h"
+#include "editor/operations/map_version_changer.h"
 #include "editor/persistence/crash_marker.h"
+#include "editor/persistence/editor_persistence.h"
+#include "editor/persistence/map_backup_service.h"
+#include "editor/persistence/map_import_decision.h"
 #include "game/complexitem.h"
 #include "io/iomap_otbm.h"
 #include "io/tfs_rust_data.h"
@@ -16,8 +21,12 @@
 #include "item_definitions/core/item_reload_check.h"
 #include "map/map.h"
 #include "map/tile.h"
+#include "ui/live_dialogs.h"
+#include "support/dialog_answers.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
@@ -26,6 +35,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -33,6 +43,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 Application& wxGetApp() {
@@ -110,13 +121,15 @@ Item(id: 300, name: "lost", disguise: 4000))";
 			std::string materials = "<materials>";
 			for (const std::string_view section : {"borders", "brushes", "creatures", "items", "tilesets", "palettes"}) {
 				materials += std::format("<{0}><include file=\"{0}.xml\"/></{0}>", section);
-				write(root / "data" / std::format("{}.xml", section), "<materials/>");
+				const std::string_view content = section == "creatures" || section == "palettes" ? section : "materials";
+				write(root / "data" / std::format("{}.xml", section), std::format("<{}/>", content));
 			}
 			write(root / "data" / "materials.xml", materials + "</materials>");
 			write(items_ron, catalog(kRows));
 			addClient(root / "client", 772, kDatSignature, kSprSignature);
 		}
 		~RonFixture() {
+			g_version.UnloadVersion();
 			ClientVersion::removeVersion(std::string(kClient));
 			g_item_definitions.clear();
 			std::error_code ec;
@@ -162,7 +175,37 @@ Item(id: 300, name: "lost", disguise: 4000))";
 			REQUIRE(prepared);
 			ItemDefinitionStoreBuilder::build(g_item_definitions, prepared->bundle.fragments.version, prepared->bundle.rows);
 		}
+
+		/// Makes the client the one the editor works with.
+		void loadClient() {
+			const bool loaded = g_version.LoadVersion(std::string(kClient), error, warnings, true);
+			INFO(error.utf8_string());
+			REQUIRE(loaded);
+		}
+
+		/// A map with one tile, written with the numbers a map of that dialect has.
+		FileName writeMap(const fs::path& path, MapDialect dialect = MapDialect::TfsRust, uint32_t copies_of_coin = 0) const {
+			fs::create_directories(path.parent_path());
+			MapVersion version(MAP_OTBM_3, CLIENT_VERSION_800);
+			version.items_major = 2;
+			version.dialect = dialect;
+			Map map;
+			map.convert(version);
+			map.getOrCreateTile(Position(100, 100, 7))->ground = Item::Create(100);
+			for (uint32_t i = 0; i < copies_of_coin; ++i) {
+				map.getOrCreateTile(Position(200 + i % 100, 200 + i / 100, 7))->ground = Item::Create(101);
+			}
+			const FileName file(wxString(path.wstring()));
+			IOMapOTBM writer(map.getVersion());
+			REQUIRE(writer.saveMap(map, file));
+			return file;
+		}
 	};
+
+	std::string bytesOf(const fs::path& path) {
+		std::ifstream file(path, std::ios::binary);
+		return {std::istreambuf_iterator<char>(file), {}};
+	}
 
 } // namespace
 
@@ -382,6 +425,263 @@ TEST_CASE("long_list_of_changed_items_is_cut", "[dat_ron]") {
 	g_item_definitions.clear();
 	REQUIRE(refusal);
 	CHECK_THAT(*refusal, ContainsSubstring("118, 119 and 5 more."));
+}
+
+TEST_CASE("opened_map_has_the_mark", "[dat_ron][mark]") {
+	RonFixture fixture;
+	fixture.loadClient();
+	const FileName file = fixture.writeMap(fixture.root / "copy" / "a.otbm");
+	CopyBuffer copybuffer;
+
+	const auto opened = EditorFactory::LoadFromFile(copybuffer, file);
+	CHECK(opened->map.getTileCount() == 1);
+	CHECK(opened->map.isTfsRust());
+	CHECK(EditorFactory::CreateEmpty(copybuffer, kClient)->map.isTfsRust());
+	// Copied tiles lie in a map without the mark.
+	CHECK_FALSE(BaseMap().isTfsRust());
+
+	const Editor standard(copybuffer, MapVersion(MAP_OTBM_3, CLIENT_VERSION_800), file);
+	CHECK(standard.map.getTileCount() == 1);
+	CHECK_FALSE(standard.map.isTfsRust());
+}
+
+TEST_CASE("map_properties_keep_the_mark", "[dat_ron][mark]") {
+	RonFixture fixture;
+	fixture.loadClient();
+	CopyBuffer copybuffer;
+	const auto editor = EditorFactory::LoadFromFile(copybuffer, fixture.writeMap(fixture.root / "copy" / "a.otbm"));
+	const MapVersion own = editor->map.getVersion();
+
+	REQUIRE(MapVersionChanger::changeMapVersion(nullptr, *editor, own));
+	CHECK(editor->map.isTfsRust());
+	CHECK_FALSE(editor->map.hasChanged());
+
+	// The window locks these, and nothing else may change them either.
+	DialogAnswers dialogs(wxID_YES);
+	MapVersion other = own;
+	other.otbm = MAP_OTBM_5;
+	CHECK_FALSE(MapVersionChanger::changeMapVersion(nullptr, *editor, other));
+	other = own;
+	other.client = CLIENT_VERSION_860;
+	CHECK_FALSE(MapVersionChanger::changeMapVersion(nullptr, *editor, other));
+	CHECK(dialogs.messages.size() == 2);
+	CHECK(editor->map.getVersion().otbm == MAP_OTBM_3);
+	CHECK(editor->map.getVersion().client == CLIENT_VERSION_800);
+	CHECK(editor->map.isTfsRust());
+}
+
+TEST_CASE("standard_map_does_not_become_a_server_map", "[dat_ron][mark]") {
+	RonFixture fixture;
+	CopyBuffer copybuffer;
+	const MapVersion version(MAP_OTBM_3, CLIENT_VERSION_860);
+	Editor editor(copybuffer, version);
+	DialogAnswers dialogs(wxID_YES);
+	CHECK_FALSE(MapVersionChanger::changeMapVersion(nullptr, editor, MapVersion(MAP_OTBM_3, CLIENT_VERSION_800), std::string(kClient)));
+	REQUIRE(dialogs.messages.size() == 1);
+	CHECK(editor.map.getVersion().client == CLIENT_VERSION_860);
+	CHECK_FALSE(editor.map.isTfsRust());
+}
+
+TEST_CASE("converting_keeps_the_mark", "[dat_ron][mark]") {
+	MapVersion marked(MAP_OTBM_5, CLIENT_VERSION_860);
+	marked.dialect = MapDialect::TfsRust;
+	Map map;
+	map.convert(marked);
+	CHECK(map.isTfsRust());
+	// The server reads no other format.
+	CHECK(map.getVersion().otbm == MAP_OTBM_3);
+	CHECK(map.getVersion().client == CLIENT_VERSION_800);
+	CHECK(map.getVersion().items_major == 2);
+
+	map.getOrCreateTile(Position(100, 100, 7));
+	map.convert(MapVersion{});
+	CHECK(map.isTfsRust());
+	CHECK(map.getVersion().otbm == MAP_OTBM_3);
+
+	Map standard;
+	standard.convert(MapVersion(MAP_OTBM_2, CLIENT_VERSION_860));
+	standard.getOrCreateTile(Position(100, 100, 7));
+	standard.convert(marked);
+	CHECK_FALSE(standard.isTfsRust());
+	CHECK(standard.getVersion().otbm == MAP_OTBM_5);
+}
+
+TEST_CASE("marked_map_refuses_to_save", "[dat_ron][mark]") {
+	RonFixture fixture;
+	fixture.loadClient();
+	const fs::path path = fixture.root / "copy" / "a.otbm";
+	CopyBuffer copybuffer;
+	const auto editor = EditorFactory::LoadFromFile(copybuffer, fixture.writeMap(path));
+	const std::string before = bytesOf(path);
+	const auto files = [&] { return std::distance(fs::directory_iterator(path.parent_path()), {}); };
+	const auto files_before = files();
+	editor->map.setMapDescription("changed");
+
+	DialogAnswers dialogs(wxID_OK);
+	CHECK_FALSE(EditorPersistence::saveMap(*editor, FileName(), false));
+	CHECK_FALSE(EditorPersistence::saveMap(*editor, FileName(wxString((path.parent_path() / "b.otbm").wstring())), false));
+	REQUIRE(dialogs.messages.size() == 2);
+	CHECK_THAT(dialogs.messages[0], ContainsSubstring("Saving TFS-RUST maps is switched off"));
+
+	std::string snapshot;
+	std::string error;
+	CHECK_FALSE(MapBackupService::CreateSnapshot(*editor, snapshot, error));
+	CHECK_THAT(error, ContainsSubstring("Saving TFS-RUST maps is switched off"));
+	CHECK(bytesOf(path) == before);
+	CHECK(files() == files_before);
+	CHECK(editor->map.hasChanged());
+}
+
+TEST_CASE("marked_map_is_written_in_the_format_of_the_server", "[dat_ron][mark]") {
+	RonFixture fixture;
+	fixture.loadClient();
+	MapVersion version(MAP_OTBM_5, CLIENT_VERSION_860);
+	version.items_major = 3;
+	const auto dialect = GENERATE(MapDialect::TfsRust, MapDialect::Standard);
+	version.dialect = dialect;
+	Map map;
+	map.convert(version);
+	map.setCompression(OtbmCompression::Gzip);
+	g_item_definitions.MajorVersion = 3;
+	g_item_definitions.MinorVersion = 57;
+
+	const fs::path path = fixture.root / "copy" / "a.otbm";
+	fs::create_directories(path.parent_path());
+	IOMapOTBM writer(map.getVersion());
+	REQUIRE(writer.saveMap(map, FileName(wxString(path.wstring()))));
+
+	MapVersion written;
+	REQUIRE(IOMapOTBM::getVersionInfo(FileName(wxString(path.wstring())), written));
+	const bool server_map = dialect == MapDialect::TfsRust;
+	CHECK(written.otbm == (server_map ? MAP_OTBM_3 : MAP_OTBM_5));
+	CHECK(written.items_major == (server_map ? 2 : 3));
+	CHECK(written.client == (server_map ? 7 : 57));
+	CHECK(bytesOf(path).starts_with("\x1f\x8b") == !server_map);
+}
+
+TEST_CASE("unreadable_map_is_an_error", "[dat_ron][mark]") {
+	RonFixture fixture;
+	fixture.loadClient();
+	const fs::path path = fixture.root / "copy" / "a.otbm";
+	const FileName file = fixture.writeMap(path);
+	const std::string whole = bytesOf(path);
+	// Cut inside the tiles, behind the numbers in the header.
+	write(path, std::string_view(whole).substr(0, whole.size() - 12));
+
+	CopyBuffer copybuffer;
+	CHECK_THROWS_WITH(EditorFactory::LoadFromFile(copybuffer, file), ContainsSubstring("a.otbm") && ContainsSubstring("damaged"));
+}
+
+TEST_CASE("import_needs_the_same_catalog", "[dat_ron][mark]") {
+	const ItemCatalogSource loaded{.items_ron = "a/items.ron", .overlays = {"a/item_changes.ron"}};
+	const ItemCatalogSource other{.items_ron = "b/items.ron", .overlays = {}};
+	const auto decide = [&](MapDialect target, std::optional<ItemCatalogSource> file, bool known, bool header) {
+		return DecideMapImport({
+			.target = target,
+			.file_catalog = std::move(file),
+			.client_known = known,
+			.has_server_header = header,
+			.loaded_catalog = target == MapDialect::TfsRust ? loaded : ItemCatalogSource{},
+		});
+	};
+	using enum MapDialect;
+	CHECK(decide(TfsRust, loaded, true, true) == MapImportDecision::Import);
+	CHECK(decide(TfsRust, loaded, false, true) == MapImportDecision::Ask);
+	CHECK(decide(TfsRust, other, true, true) == MapImportDecision::RefuseOtherItems);
+	CHECK(decide(TfsRust, other, false, true) == MapImportDecision::RefuseOtherItems);
+	CHECK(decide(TfsRust, std::nullopt, false, true) == MapImportDecision::Ask);
+	CHECK(decide(TfsRust, std::nullopt, false, false) == MapImportDecision::RefuseOtherItems);
+	CHECK(decide(Standard, loaded, true, true) == MapImportDecision::RefuseServerMap);
+	CHECK(decide(Standard, std::nullopt, false, true) == MapImportDecision::Import);
+	CHECK(decide(Standard, std::nullopt, false, false) == MapImportDecision::Import);
+}
+
+TEST_CASE("import_checks_where_the_file_comes_from", "[dat_ron][mark]") {
+	RonFixture fixture;
+	const fs::path server = fixture.root / "server" / "data";
+	const fs::path other_server = fixture.root / "other" / "data";
+	write(server / "items" / "items.ron", catalog(kRows));
+	write(other_server / "items" / "items.ron", catalog(kRows));
+	ClientVersion::get(std::string(kClient))->setItemsDbFile((server / "items" / "items.ron").string());
+	fixture.loadClient();
+	const FileName inside = fixture.writeMap(server / "world" / "a.otbm");
+	const FileName outside = fixture.writeMap(fixture.root / "copy" / "a.otbm");
+	const FileName foreign = fixture.writeMap(other_server / "world" / "a.otbm");
+
+	CopyBuffer copybuffer;
+	const auto import = [](Editor& editor, const FileName& file, int answer) {
+		DialogAnswers dialogs(answer);
+		const bool imported = EditorPersistence::importMap(editor, file, 0, 0, IMPORT_DONT, IMPORT_DONT, false);
+		CHECK(imported == (editor.map.getTileCount() > 0));
+		return std::pair(imported, dialogs.messages.empty() ? std::string() : dialogs.messages.front());
+	};
+
+	SECTION("into a server map") {
+		const auto editor = EditorFactory::CreateEmpty(copybuffer, kClient);
+		CHECK_FALSE(import(*editor, foreign, wxID_OK).first);
+		const auto cancelled = import(*editor, outside, wxID_CANCEL);
+		CHECK_FALSE(cancelled.first);
+		CHECK_THAT(cancelled.second, ContainsSubstring("a.otbm"));
+		CHECK(import(*editor, inside, wxID_OK).first);
+	}
+	SECTION("a copy, after the question") {
+		const auto editor = EditorFactory::CreateEmpty(copybuffer, kClient);
+		CHECK(import(*editor, outside, wxID_OK).first);
+	}
+	SECTION("into a standard map") {
+		Editor editor(copybuffer, MapVersion(MAP_OTBM_3, CLIENT_VERSION_800));
+		CHECK_FALSE(import(editor, inside, wxID_OK).first);
+		CHECK(import(editor, outside, wxID_CANCEL).first);
+	}
+}
+
+TEST_CASE("standard_map_with_client_ids_opens_after_a_question", "[dat_ron][mark]") {
+	RonFixture fixture;
+	fixture.loadClient();
+	// Coins lie where an editor writes only ground.
+	const FileName odd = fixture.writeMap(fixture.root / "copy" / "odd.otbm", MapDialect::Standard, 1500);
+	const FileName usual = fixture.writeMap(fixture.root / "copy" / "usual.otbm", MapDialect::Standard, 900);
+	const MapVersion standard(MAP_OTBM_3, CLIENT_VERSION_800);
+	CopyBuffer copybuffer;
+
+	{
+		DialogAnswers dialogs(wxID_CANCEL);
+		CHECK_THROWS_AS(Editor(copybuffer, standard, odd), MapLoadCancelled);
+		REQUIRE(dialogs.messages.size() == 1);
+		CHECK_THAT(dialogs.messages[0], ContainsSubstring("client ids"));
+	}
+	{
+		DialogAnswers dialogs(wxID_OK);
+		const Editor editor(copybuffer, standard, odd);
+		CHECK(editor.map.getTileCount() == 1501);
+		CHECK(dialogs.messages.size() == 1);
+	}
+	{
+		DialogAnswers dialogs(wxID_CANCEL);
+		Editor editor(copybuffer, standard);
+		CHECK_FALSE(EditorPersistence::importMap(editor, odd, 0, 0, IMPORT_DONT, IMPORT_DONT, false));
+		CHECK(dialogs.messages.size() == 1);
+		CHECK(editor.map.getTileCount() == 0);
+	}
+	DialogAnswers dialogs(wxID_CANCEL);
+	CHECK(Editor(copybuffer, standard, usual).map.getTileCount() == 901);
+	// Right for a map read with items.ron.
+	CHECK(EditorFactory::LoadFromFile(copybuffer, odd)->map.getTileCount() == 1501);
+	CHECK(dialogs.messages.empty());
+}
+
+TEST_CASE("live_sessions_are_refused", "[dat_ron][mark]") {
+	RonFixture fixture;
+	fixture.loadClient();
+	CopyBuffer copybuffer;
+	const auto editor = EditorFactory::CreateEmpty(copybuffer, kClient);
+	DialogAnswers dialogs(wxID_CANCEL);
+	LiveDialogs::ShowHostDialog(nullptr, editor.get());
+	LiveDialogs::ShowJoinDialog(nullptr);
+	REQUIRE(dialogs.messages.size() == 2);
+	CHECK_THAT(dialogs.messages[0], ContainsSubstring("TFS-RUST"));
+	CHECK_THAT(dialogs.messages[1], ContainsSubstring("TFS-RUST"));
+	CHECK_FALSE(editor->live_manager.IsLive());
 }
 
 namespace {

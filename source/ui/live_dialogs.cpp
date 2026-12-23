@@ -5,12 +5,13 @@
 
 #include "app/main.h"
 
-#include "ui/live_dialogs.h"
-#include "ui/gui.h"
-#include "ui/dialog_util.h"
+#include "app/managers/version_manager.h"
 #include "editor/editor.h"
-#include "live/live_server.h"
 #include "live/live_client.h"
+#include "live/live_server.h"
+#include "ui/dialog_util.h"
+#include "ui/gui.h"
+#include "ui/live_dialogs.h"
 #include "util/image_manager.h"
 
 #include <wx/wx.h>
@@ -25,6 +26,11 @@ void LiveDialogs::ShowHostDialog(wxWindow* parent, Editor* editor) {
 	}
 	if (editor->live_manager.IsLive()) {
 		DialogUtil::PopupDialog("Error", "You can not start two live servers on the same map (or a server using a remote map).", wxOK);
+		return;
+	}
+
+	if (editor->map.isTfsRust()) {
+		DialogUtil::PopupDialog("Error", "TFS-RUST maps cannot be edited live. The session would lose data of the map.", wxOK);
 		return;
 	}
 
@@ -119,6 +125,12 @@ void LiveDialogs::ShowHostDialog(wxWindow* parent, Editor* editor) {
 }
 
 void LiveDialogs::ShowJoinDialog(wxWindow* parent) {
+	// The host compares only the version number of the items, and that of a TFS-RUST client is the one of 8.00.
+	if (g_version.getLoadedDialect() == MapDialect::TfsRust) {
+		DialogUtil::PopupDialog("Error", "You cannot join a live session with a TFS-RUST client. Load another client first.", wxOK);
+		return;
+	}
+
 	wxDialog* live_join_dlg = new wxDialog(parent, wxID_ANY, "Join Live Server", wxDefaultPosition, wxDefaultSize);
 
 	wxSizer* top_sizer = new wxBoxSizer(wxVERTICAL);

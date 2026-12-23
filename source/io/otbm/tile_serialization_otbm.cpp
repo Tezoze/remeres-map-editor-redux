@@ -132,8 +132,9 @@ void TileSerializationOTBM::readTileArea(
 	const std::array<size_t, 16>* cell_indices,
 	std::vector<std::pair<uint32_t, Tile*>>& out_house_tiles,
 	uint64_t& out_tile_count,
-	std::vector<std::pair<uint16_t, Position>>& out_zone_tiles)
-{
+	std::vector<std::pair<uint16_t, Position>>& out_zone_tiles,
+	InlineItemCount& out_inline_items
+) {
 	uint16_t base_x, base_y;
 	uint8_t base_z;
 	if (!mapNode.stream.getU16(base_x) || !mapNode.stream.getU16(base_y) || !mapNode.stream.getU8(base_z)) {
@@ -200,6 +201,10 @@ void TileSerializationOTBM::readTileArea(
 					const uint8_t* itemStart = attrStart;
 					auto item = ItemSerializationOTBM::createFromStream(iomap, tileNode.stream);
 					const uint8_t* itemEnd = tileNode.stream.p;
+					++out_inline_items.items;
+					if (!hasResolvedDefinition(item) || !item->isGroundTile()) {
+						++out_inline_items.not_ground;
+					}
 					if (hasResolvedDefinition(item)) {
 						rme::io::otbm::ApplyOtbmTileItemPlacement(*tile, rme::io::otbm::OtbmItemSlot::TileAttribute, std::move(item));
 					} else {

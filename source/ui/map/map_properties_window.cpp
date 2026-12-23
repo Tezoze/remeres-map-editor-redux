@@ -79,7 +79,7 @@ MapPropertiesWindow::MapPropertiesWindow(wxWindow* parent, MapTab* view, Editor&
 	compression_choice->SetToolTip("Select the map storage compression format");
 	compression_choice->Append("None (Standard / The Forgotten Server)");
 	compression_choice->Append("GZIP (Crystal Server)");
-	compression_choice->SetSelection(map.getCompression() == OtbmCompression::Gzip ? 1 : 0);
+	compression_choice->SetSelection(!map.isTfsRust() && map.getCompression() == OtbmCompression::Gzip ? 1 : 0);
 	grid_sizer->Add(compression_choice, wxSizerFlags(1).Expand());
 
 	// Dimensions
@@ -180,6 +180,13 @@ MapPropertiesWindow::MapPropertiesWindow(wxWindow* parent, MapTab* view, Editor&
 		protocol_choice->SetStringSelection(wxstr(current_version->getName()));
 	}
 
+	if (map.isTfsRust()) {
+		// The server reads no other format.
+		for (wxChoice* locked : {version_choice, protocol_choice, compression_choice}) {
+			locked->Disable();
+		}
+	}
+
 	version_choice->Bind(wxEVT_CHOICE, &MapPropertiesWindow::OnChangeVersion, this);
 	okBtn->Bind(wxEVT_BUTTON, &MapPropertiesWindow::OnClickOK, this);
 	cancelBtn->Bind(wxEVT_BUTTON, &MapPropertiesWindow::OnClickCancel, this);
@@ -230,7 +237,11 @@ void MapPropertiesWindow::UpdateProtocolList(std::string_view required_client_id
         retainProfile(nstr(client));
     }
 
-    for (ClientVersionList::const_iterator p = protocols.begin(); p != protocols.end(); ++p) {
+	if (!editor.map.isTfsRust()) {
+		std::erase_if(protocols, [](const ClientVersion* client) { return client->getItemDefinitionMode() == ItemDefinitionMode::DatRon; });
+	}
+
+	for (ClientVersionList::const_iterator p = protocols.begin(); p != protocols.end(); ++p) {
 		protocol_choice->Append(wxstr((*p)->getName()));
 	}
 	protocol_choice->SetSelection(0);
@@ -290,16 +301,14 @@ void MapPropertiesWindow::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
 	Map& map = editor.map;
 
 	MapVersion old_ver = map.getVersion();
-	MapVersion new_ver;
+	MapVersion new_ver = old_ver;
 
-	ClientVersion* selected_client = ClientVersion::get(nstr(protocol_choice->GetStringSelection()));
-    const ClientVersionID selected_client_id = selected_client ? selected_client->getID() : ClientVersionID {};
+	// The choices of a TFS-RUST map are locked.
+	ClientVersion* selected_client = map.isTfsRust() ? nullptr : ClientVersion::get(nstr(protocol_choice->GetStringSelection()));
+	const ClientVersionID selected_client_id = selected_client ? selected_client->getID() : ClientVersionID {};
     if (selected_client) {
 		new_ver.client = selected_client->getProtocolID();
 		new_ver.items_major = selected_client->getOTBVersion().format_version;
-	} else {
-		new_ver.client = old_ver.client;
-		new_ver.items_major = old_ver.items_major;
 	}
 	new_ver.otbm = indexToMapVersion(version_choice->GetSelection());
 	if (new_ver.otbm == MAP_OTBM_UNKNOWN) {

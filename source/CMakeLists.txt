@@ -78,6 +78,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/editor/persistence/crash_marker.h
     ${CMAKE_CURRENT_LIST_DIR}/editor/persistence/editor_persistence.h
     ${CMAKE_CURRENT_LIST_DIR}/editor/persistence/map_backup_service.h
+    ${CMAKE_CURRENT_LIST_DIR}/editor/persistence/map_import_decision.h
     ${CMAKE_CURRENT_LIST_DIR}/editor/persistence/map_load_options.h
     ${CMAKE_CURRENT_LIST_DIR}/editor/persistence/map_load_decision.h
     ${CMAKE_CURRENT_LIST_DIR}/editor/persistence/switch_client_preflight.h

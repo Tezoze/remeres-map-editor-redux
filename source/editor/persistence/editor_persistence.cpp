@@ -4,6 +4,7 @@
 
 #include "app/main.h"
 
+#include "app/client_config/client_version_selector.h"
 #include "app/managers/version_manager.h"
 #include "app/settings.h"
 #include "editor/action.h"
@@ -11,11 +12,13 @@
 #include "editor/editor.h"
 #include "editor/persistence/editor_persistence.h"
 #include "editor/persistence/map_backup_service.h"
+#include "editor/persistence/map_import_decision.h"
 #include "editor/persistence/map_load_decision.h"
 #include "editor/persistence/save_guard.h"
 #include "editor/selection.h"
 #include "io/iomap.h"
 #include "io/map_xml_io.h"
+#include "io/tfs_rust_data.h"
 #include "lua/lua_script_manager.h"
 #include "map/map.h"
 #include "ui/dialog_util.h"
@@ -162,6 +165,72 @@ namespace {
 		message += "\nAnother program may have changed them. Overwrite them with this map?";
 		return DialogUtil::ConfirmDialog("Files changed", message, "Overwrite");
 	}
+
+	std::string otbmLabel(MapVersionID otbm) {
+		return std::format("OTBM {}", static_cast<int>(otbm) + 1);
+	}
+
+	bool confirmItemIds(const Map& map) {
+		return !map.looks_like_client_ids
+			|| DialogUtil::ConfirmDialog(
+				"Wrong client?",
+				"This map seems to store client ids. Read with this client its items are wrong, and saving would damage it.\n\n"
+				"Open anyway?",
+				"Open anyway"
+			);
+	}
+
+	MapImportDecision decideImport(const Map& map, const FileName& file, const MapVersion& file_version) {
+		namespace client_config = rme::app::client_config;
+		const std::filesystem::path path = file.GetFullPath().ToStdWstring();
+		MapImportInput input{
+			.target = map.getVersion().dialect,
+			.has_server_header = client_config::HasServerMapHeader(
+				static_cast<uint32_t>(file_version.otbm),
+				file_version.items_major,
+				static_cast<uint32_t>(file_version.client)
+			),
+			.loaded_catalog = g_version.getLoadedItemCatalog(),
+		};
+		if (const auto data = rme::tfs_rust::FindDataRoot(path)) {
+			const auto by_name
+				= client_config::SelectServerMapProfileId(ClientVersion::getCandidates(), FileSystem::PathToUtf8(path.stem()));
+			const ClientVersion* client = by_name ? ClientVersion::get(*by_name) : g_version.getLoadedVersion();
+			input.client_known = by_name.has_value();
+			input.file_catalog = client ? client->getItemCatalogSource(*data) : ItemCatalogSource{};
+		}
+		return DecideMapImport(input);
+	}
+
+	// Says why not, or asks when only the user can know.
+	bool confirmImport(const Map& map, const FileName& file, const MapVersion& file_version) {
+		const std::string name = nstr(file.GetFullName());
+		std::string refusal;
+		switch (decideImport(map, file, file_version)) {
+			case MapImportDecision::Import:
+				return true;
+			case MapImportDecision::Ask:
+				return DialogUtil::ConfirmDialog(
+					"Import Map",
+					wxstr(
+						std::format(
+							"Does {} use the same items as the open map?\n\n"
+							"The file does not say it. When it was made for another client or server, the imported items are wrong.",
+							name
+						)
+					),
+					"Import"
+				);
+			case MapImportDecision::RefuseServerMap:
+				refusal = std::format("{} belongs to a TFS-RUST server. Its items would be wrong in this map.", name);
+				break;
+			case MapImportDecision::RefuseOtherItems:
+				refusal = std::format("{} uses another item list than the open map. Its items would be wrong here.", name);
+				break;
+		}
+		DialogUtil::PopupDialog("Map not imported", wxstr(refusal), wxOK | wxICON_ERROR);
+		return false;
+	}
 } // namespace
 
 void EditorPersistence::loadMap(Editor& editor, const FileName& fn, const MapLoadOptions& load_options) {
@@ -188,12 +257,29 @@ void EditorPersistence::loadMap(Editor& editor, const FileName& fn, const MapLoa
 	if (!size_ec) {
 		load_message = wxstr(std::format("Loading {} ({:.1f} MB)", nstr(fn.GetFullName()), static_cast<double>(file_bytes) / (1024.0 * 1024.0)));
 	}
-	ScopedLoadingBar loadingBar(load_message);
-    if (!editor.map.open(std::string(fn.GetFullPath().utf8_str()))) {
-        return;
-    }
+	{
+		ScopedLoadingBar loadingBar(load_message);
+		if (!editor.map.open(std::string(fn.GetFullPath().utf8_str()))) {
+			throw std::runtime_error(
+				std::format("Could not open file \"{}\".\n{}", nstr(fn.GetFullPath()), editor.map.getError().utf8_string())
+			);
+		}
+	}
+	if (!confirmItemIds(editor.map)) {
+		throw MapLoadCancelled();
+	}
+	if (editor.map.isTfsRust() && ver.otbm != editor.map.getVersion().otbm) {
+		editor.map.warnings.push_back(
+			std::format(
+				"This file has the format {}. TFS-RUST maps are always saved as {}{}.",
+				otbmLabel(ver.otbm),
+				otbmLabel(editor.map.getVersion().otbm),
+				editor.map.zones.empty() ? "" : ", without zones"
+			)
+		);
+	}
 
-    if (load_options.force_client_mismatch) {
+	if (load_options.force_client_mismatch) {
         alignForceLoadedMapVersion(editor.map, load_options.reference_otbm, loaded_protocol, loaded_major);
     }
 }
@@ -212,19 +298,21 @@ void EditorPersistence::alignForceLoadedMapVersion(
         return;
     }
 
-    const auto otbm_label = [](MapVersionID otbm) {
-        return std::format("OTBM {}", static_cast<int>(otbm) + 1);
-    };
-    map.warnings.push_back(std::format(
-        "Force Load converted this map from {} to {} to match the open map. The file is unchanged until you save.",
-        otbm_label(file_version.otbm), otbm_label(target.otbm)
-    ));
-    if (OtbmConversionDropsZones(file_version.otbm, target.otbm, !map.zones.empty())) {
-        map.warnings.push_back(std::format(
-            "{} does not support zones. Saving this map will permanently remove its zone definitions and tile zone assignments.",
-            otbm_label(target.otbm)
-        ));
-    }
+	map.warnings.push_back(
+		std::format(
+			"Force Load converted this map from {} to {} to match the open map. The file is unchanged until you save.",
+			otbmLabel(file_version.otbm),
+			otbmLabel(target.otbm)
+		)
+	);
+	if (OtbmConversionDropsZones(file_version.otbm, target.otbm, !map.zones.empty())) {
+		map.warnings.push_back(
+			std::format(
+				"{} does not support zones. Saving this map will permanently remove its zone definitions and tile zone assignments.",
+				otbmLabel(target.otbm)
+			)
+		);
+	}
 }
 
 bool EditorPersistence::saveMap(Editor& editor, FileName filename, bool showdialog) {
@@ -241,7 +329,7 @@ bool EditorPersistence::saveMap(Editor& editor, FileName filename, bool showdial
 
 	const FileName map_file(wxstr(savefile));
 	const std::filesystem::path target = map_file.GetFullPath().ToStdWstring();
-	if (const auto reason = WhySaveIsRefused(editor.map.companions, editor.map.opened_from, target)) {
+	if (const auto reason = WhySaveIsRefused(editor.map.companions, editor.map.opened_from, target, editor.map.getVersion().dialect)) {
 		DialogUtil::PopupDialog("Map not saved", wxstr(*reason), wxOK | wxICON_ERROR);
 		return false;
 	}
@@ -613,17 +701,28 @@ bool EditorPersistence::importMap(
 	ImportType spawn_import_type,
 	bool showdialog
 ) {
-	editor.selection.clear();
-	editor.actionQueue->clear();
+	MapVersion file_version;
+	if (IOMapOTBM::getVersionInfo(filename, file_version) && !confirmImport(editor.map, filename, file_version)) {
+		return false;
+	}
 
 	Map imported_map;
+	MapVersion unread = imported_map.getVersion();
+	unread.dialect = editor.map.getVersion().dialect;
+	imported_map.convert(unread);
 	bool loaded = imported_map.open(std::string(filename.GetFullPath().utf8_str()));
 
 	if (!loaded) {
 		DialogUtil::PopupDialog("Error", "Error loading map!\n" + imported_map.getError(), wxOK | wxICON_INFORMATION);
 		return false;
 	}
+	if (!confirmItemIds(imported_map)) {
+		return false;
+	}
 	DialogUtil::LoadWarningsDialog(g_gui.root, "Warning", imported_map.getWarnings());
+
+	editor.selection.clear();
+	editor.actionQueue->clear();
 
 	Position offset(import_x_offset, import_y_offset, 0);
 

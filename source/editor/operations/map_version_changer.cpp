@@ -79,7 +79,18 @@ bool MapVersionChanger::changeMapVersion(wxWindow* parent, Editor& editor, MapVe
     const ClientVersion* loaded = g_version.getLoadedVersion();
     const bool client_changed = (new_ver.client != old_ver.client || new_ver.items_major != old_ver.items_major)
         || (!preferred_client_id.empty() && loaded && loaded->getID() != preferred_client_id);
-    if (client_changed) {
+	const bool locked = map.isTfsRust() && (client_changed || new_ver.otbm != old_ver.otbm);
+	ClientVersion* target = client_changed ? ResolveConversionTarget(new_ver, preferred_client_id) : nullptr;
+	if (locked || (target && target->getItemDefinitionMode() == ItemDefinitionMode::DatRon)) {
+		DialogUtil::PopupDialog(
+			parent,
+			"Error",
+			"Maps of a TFS-RUST server and other maps store different item ids. They cannot be converted into each other.",
+			wxOK
+		);
+		return false;
+	}
+	if (client_changed) {
 		if (g_gui.GetOpenMapCount() > 1) {
 			DialogUtil::PopupDialog(parent, "Error", "You can not change editor version with multiple maps open", wxOK);
 			return false;
@@ -107,7 +118,6 @@ bool MapVersionChanger::changeMapVersion(wxWindow* parent, Editor& editor, MapVe
 			ConvertMap(map, new_ver);
 
 			// Load the new version
-            ClientVersion* target = ResolveConversionTarget(new_ver, preferred_client_id);
             if (!target || !g_version.LoadVersion(target->getID(), error, warnings)) {
 				DialogUtil::LoadWarningsDialog(parent, "Warnings", warnings);
 				if (error.empty() && !target) {
@@ -137,7 +147,6 @@ bool MapVersionChanger::changeMapVersion(wxWindow* parent, Editor& editor, MapVe
 			map.cleanInvalidTiles(true);
 		} else {
 			UnnamedRenderingLock();
-            ClientVersion* target = ResolveConversionTarget(new_ver, preferred_client_id);
             if (!target || !g_version.LoadVersion(target->getID(), error, warnings)) {
 				DialogUtil::LoadWarningsDialog(parent, "Warnings", warnings);
 				if (error.empty() && !target) {

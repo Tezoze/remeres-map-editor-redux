@@ -233,7 +233,7 @@ void MenuBarActionManager::UpdateState(MainMenuBar* mb) {
 	mb->EnableItem(CLOSE, is_local);
 	mb->EnableItem(SAVE, is_host);
 	mb->EnableItem(SAVE_AS, is_host);
-	mb->EnableItem(SAVE_AS_GZIP, is_host);
+	mb->EnableItem(SAVE_AS_GZIP, is_host && !editor->map.isTfsRust());
 	mb->EnableItem(GENERATE_MAP, false);
 
 	mb->EnableItem(IMPORT_MAP, is_local);

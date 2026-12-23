@@ -30,6 +30,7 @@ if (!g_version.PrepareVersionLoad(client.getID(), source, prepared, error, warni
 ```
 
 ## 4. Invariants & Pitfalls
+- A map read with such a client gets the [TFS-RUST mark](tfs-rust-map-mark.md); rules for these maps ask for the mark, not for the client.
 - The server id of an item is its id in `items.ron`; its client id is `disguise`, else the same id. Several items can share a client id.
 - Rows drawn as themselves come first, so `findByClientId` returns the item itself and not one disguised as it.
 - Order of the changes: rules version (860 is 800, then 860), the own folder of the map, then `data/<dataDirectory>/item_changes.ron` of the editor. The last one only gives pictures to items the client lacks.

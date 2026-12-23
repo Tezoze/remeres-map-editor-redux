@@ -110,6 +110,9 @@ bool Map::open(const std::string& file) {
 		return false;
 	}
 
+	// A TFS-RUST map has only one format, whatever the file says.
+	convert(mapVersion);
+
 	has_changed = false;
 	change_tracker.markAllDirty();
 

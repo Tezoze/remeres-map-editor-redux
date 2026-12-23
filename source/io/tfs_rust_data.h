@@ -10,7 +10,20 @@
 #include <optional>
 #include <vector>
 
+#include "map/map_version_id.h"
+
 namespace rme::tfs_rust {
+
+	/// The only map header the server reads. An 8.00 map of another server has the same one.
+	inline constexpr MapVersionID MAP_FORMAT = MAP_OTBM_3;
+	inline constexpr uint32_t ITEMS_MAJOR = 2;
+	inline constexpr uint32_t ITEMS_MINOR = 7;
+
+	/// True when a map read with the server ids of 8.00 seems to store client ids. Editors write only the ground of a tile
+	/// inline, so with the wrong item list many inline items are no ground.
+	[[nodiscard]] constexpr bool LooksLikeClientIds(uint64_t inline_items, uint64_t inline_not_ground) noexcept {
+		return inline_items > 1000 && inline_not_ground * 50 > inline_items;
+	}
 
 	/// The data folder of a TFS-RUST server, as seen from one of its maps.
 	struct DataRoot {

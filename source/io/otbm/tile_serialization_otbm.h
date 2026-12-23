@@ -27,9 +27,24 @@ class Tile;
 class IOMapOTBM;
 class FastOTBMNode;
 
+/// The items stored in a tile itself and not as a node of their own. Editors write only plain ground there.
+struct InlineItemCount {
+	uint64_t items = 0;
+	uint64_t not_ground = 0;
+};
+
 class TileSerializationOTBM {
 public:
-	static void readTileArea(IOMapOTBM& iomap, Map& map, FastOTBMNode& mapNode, const std::array<size_t, 16>* cell_indices, std::vector<std::pair<uint32_t, Tile*>>& out_house_tiles, uint64_t& out_tile_count, std::vector<std::pair<uint16_t, Position>>& out_zone_tiles);
+	static void readTileArea(
+		IOMapOTBM& iomap,
+		Map& map,
+		FastOTBMNode& mapNode,
+		const std::array<size_t, 16>* cell_indices,
+		std::vector<std::pair<uint32_t, Tile*>>& out_house_tiles,
+		uint64_t& out_tile_count,
+		std::vector<std::pair<uint16_t, Position>>& out_zone_tiles,
+		InlineItemCount& out_inline_items
+	);
 	// progressCb receives how many tiles were written (0-100) and returns false
 	// to abort the write; writeTileData then returns false.
 	static bool writeTileData(const IOMapOTBM& iomap, const Map& map, NodeFileWriteHandle& f, const std::function<bool(int)>& progressCb = nullptr);
