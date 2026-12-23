@@ -187,7 +187,7 @@ using Catalog = std::map<uint16_t, ItemRow>;
 
 The authority is `/home/jessec/TFS-RUST/crates/tfs-rust-content/src/items_ron.rs`. Order inside one `Change`: `unset`, `remove_flags`, `add_flags`, then the named fields. Unlike the server, an unknown field is kept and is no error, so a new server field does not lock the editor out. The tokenizer of `origin/feature/items-ron-refresh-and-spawns:source/item_definitions/formats/ron/ron_item_parser.cpp` (`RonCursor`) can be reused; its field code cannot, because it cannot express `unset`.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
 
 | Test | Assertion |
 |---|---|
@@ -198,10 +198,10 @@ The authority is `/home/jessec/TFS-RUST/crates/tfs-rust-content/src/items_ron.rs
 | `syntax_error_names_line` | a missing `)` on line 7 gives an error containing `line 7` or `line 8` |
 | `unknown_field_is_kept` | `sparkle: 3` parses, `integer("sparkle") == 3` |
 
-- [ ] **Step 2: Run `test_ron_item_catalog` and see it fail.**
-- [ ] **Step 3: Implement both functions.**
-- [ ] **Step 4: Run and see them pass.**
-- [ ] **Step 5: Compare with the server's own merge.** Add `matches_server_tool`, tagged `[real]`, skipped unless `RME_TFS_DATA` and `RME_TFS_MERGED` are set. For each version it wraps the file `RME_TFS_MERGED/<version>.ron` in `ItemCatalog(items: [` and `])`, parses it and expects it to equal base plus overlays. Run:
+- [x] **Step 2: Run `test_ron_item_catalog` and see it fail.**
+- [x] **Step 3: Implement both functions.**
+- [x] **Step 4: Run and see them pass.**
+- [x] **Step 5: Compare with the server's own merge.** Add `matches_server_tool`, tagged `[real]`, skipped unless `RME_TFS_DATA` and `RME_TFS_MERGED` are set. For each version it wraps the file `RME_TFS_MERGED/<version>.ron` in `ItemCatalog(items: [` and `])`, parses it and expects it to equal base plus overlays. Run:
 ```
 export TMPDIR="${TMPDIR:-$(mktemp -d)}"
 mkdir -p "$TMPDIR/merged" && for v in 772 740 800 860; do python3 /home/jessec/TFS-RUST/tools/items-860/item_catalog.py $v > "$TMPDIR/merged/$v.ron"; done

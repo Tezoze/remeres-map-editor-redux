@@ -407,6 +407,9 @@ rme_add_catch2_test(test_container_card_slots tests/test_container_card_slots.cp
 # --- Unit tests for item decay attribute parsing and chain state resolution ---
 rme_add_catch2_test(test_item_decay tests/test_item_decay.cpp source/item_definitions/core/item_decay.cpp)
 
+# --- Unit tests for reading the TFS-RUST item catalog and its version changes ---
+rme_add_catch2_test(test_ron_item_catalog tests/test_ron_item_catalog.cpp source/item_definitions/formats/ron/ron_item_catalog.cpp)
+
 # --- Unit test for pure border ground-variant placement decisions ---
 rme_add_catch2_test(test_ground_border_placement tests/test_ground_border_placement.cpp)
 
