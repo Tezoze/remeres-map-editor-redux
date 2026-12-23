@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <tileset name="Traps">
     <creature name="deathslicer" type="monster" looktype="102" />
-    <creature name="flamethrower" type="monster" />
-    <creature name="magicthrower" type="monster" lookitem="2199" />
-    <creature name="plaguethrower" type="monster" />
-    <creature name="shredderthrower" type="monster" />
-    <creature name="demongoblin" type="monster" looktype="201" />
+    <creature name="flamethrower" type="monster" lookitem="2118" />
+    <creature name="magicthrower" type="monster" lookitem="2118" />
+    <creature name="plaguethrower" type="monster" lookitem="2118" />
+    <creature name="shredderthrower" type="monster" lookitem="2118" />
 </tileset>

@@ -495,6 +495,16 @@ TEST_CASE("leftover_creature_stops_save", "[spawn_homes]") {
 	}
 }
 
+TEST_CASE("only_standard_maps_ask_for_creature_files", "[creatures]") {
+	const SpawnFixture fixture;
+	g_creatures.addCreatureType("Rat", false, Outfit{});
+	CHECK_FALSE(g_creatures.canImportMissing(MapDialect::Standard));
+
+	g_creatures.addMissingCreatureType("Sam", true);
+	CHECK(g_creatures.canImportMissing(MapDialect::Standard));
+	CHECK_FALSE(g_creatures.canImportMissing(MapDialect::TfsRust));
+}
+
 TEST_CASE("standard_map_spawns_unchanged", "[spawn_homes]") {
 	const Position centre(100, 100, 7);
 	OpenMap open(

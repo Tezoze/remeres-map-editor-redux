@@ -804,7 +804,7 @@ bool EditorManager::LoadMap(const FileName& fileName, const MapLoadOptions& init
     mapTab->GetView()->FitToMap();
 	g_status.UpdateTitle();
 	DialogUtil::LoadWarningsDialog(g_gui.root, "Map loader errors", mapTab->GetMap()->getWarnings());
-	g_gui.root->DoQueryImportCreatures();
+	g_gui.root->DoQueryImportCreatures(mapTab->GetMap()->getVersion().dialect);
 
 	g_gui.FitViewToMap(mapTab);
 	g_gui.root->UpdateMenubar();

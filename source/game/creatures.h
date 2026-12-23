@@ -19,8 +19,9 @@
 #define RME_CREATURES_H_
 
 #include "game/outfit.h"
-#include "ext/pugixml.hpp"
+#include "map/map_version_id.h"
 #include <wx/filename.h>
+#include "ext/pugixml.hpp"
 
 #include <string>
 #include <map>
@@ -48,7 +49,8 @@ public:
 	CreatureType* addMissingCreatureType(const std::string& name, bool isNpc);
 	CreatureType* addCreatureType(const std::string& name, bool isNpc, const Outfit& outfit);
 
-	bool hasMissing() const;
+	// A TFS-RUST server keeps its creatures in Lua, so there are no files the editor could import.
+	[[nodiscard]] bool canImportMissing(MapDialect dialect) const;
 	iterator begin() {
 		return creature_map.begin();
 	}

@@ -72,6 +72,8 @@
             <include file="tilesets/creatures/Traps.xml" />
             <include file="tilesets/creatures/Undead.xml" />
             <include file="tilesets/creatures/Bosses.xml" />
+            <include file="tilesets/creatures/Other Monsters.xml" />
+            <include file="tilesets/creatures/NPCs.xml" />
         </tileset>
     </palette>
     <palette name="Raw">

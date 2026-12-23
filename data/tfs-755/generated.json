@@ -4,18 +4,10 @@
         "brushes/brushes.xml": "15f08ad47d560c97f77a84fb8b3add217f3394a337b52a35de3647913f89db22",
         "items/items.xml": "dec1a0f41b09b0d1b7c5ced29711b01281ec185c9e958b588968808002a70dc1",
         "materials.xml": "0bd2afc035b1333199366714ccc68761c9c1bdcba81d88c6ec6c231a6e658bbe",
-        "palettes.xml": "c293e47dbc0ebec2d0e72aaea7047a7915656c8c2b878897ff67796c9c38a996",
         "tilesets/collections/Cave Dungeon.xml": "10d14778201c42e754028e79b1229e3c59412579052f7f6f10a7eded4f35d597",
         "tilesets/collections/Desert.xml": "16fd1764c9c54e5a21410c8df27ccc8a1c3b550dbf88f44494ccb58cc8f62459",
         "tilesets/collections/Forest.xml": "5d282d1f9155d963d9a95be53f6e1bd0d54fd0e92656e52cc72cc551c8b4bc67",
         "tilesets/collections/Jungle.xml": "23cb2b573686114ba80e689718cf3f192e0b719f0359366599d1e889f035e280",
-        "tilesets/creatures/Animals.xml": "2a4a7c085a19ecb0c065bdc2d5656193ace4f0658543588ab24bc319cab478bd",
-        "tilesets/creatures/Bosses.xml": "4102ad484c576ac6017472a267a5c5a9dfc0c938966358e147d97cb1297a3e92",
-        "tilesets/creatures/Bugs and Spiders.xml": "b78f01f9a774c8569292ceb6b5351cd08f70889297c015a4ab564623116bc977",
-        "tilesets/creatures/Humanoid.xml": "f2495e7e89891c515ff3b1e76d6a9244be4238e4ff641b2a96014bff3b2f32c8",
-        "tilesets/creatures/Magic.xml": "3e0408897c71c4dd97b4d88923f87dda8a0079c7d1d196d3093768c6a192aad4",
-        "tilesets/creatures/Traps.xml": "cde89751060d4680cbf242c5f3e6e969b23390a86aa3cc796aa0e806a17f8127",
-        "tilesets/creatures/Undead.xml": "85d3e04960a04ad9aaf69a73a8aa36bde85954eb90621acf6e7ac5f6b06c3312",
         "tilesets/doodad/Architecture.xml": "fe57e4b87490632415f36a976a98dfe847578d8b5bc21e0206c6e6b933614831",
         "tilesets/doodad/Beds.xml": "d6bd4541ea97382967854bd3aa6e3e367c12b8aedc9d04534d52eaef25bbd929",
         "tilesets/doodad/Exterior.xml": "36cdf3dbdac0257914a99fcbf8c0e23c286940535a526a9896d2c47d4a3638f7",
@@ -85,5 +77,18 @@
         "tilesets/terrain/Walls - Archways.xml": "c065cc96bcc3682a0510f3b89edcc4f71f0652a5fc849ce86f80542bf6c7cf18",
         "tilesets/terrain/Walls - Details.xml": "7325cd31c7061760f54444fc39f59f1a16de6fff462668f8aca9067536633610",
         "tilesets/terrain/Walls.xml": "a93ab01ddb062c6fcd44c1e0afa8e1c31195cfdbcbfdd60dfc9346a50842193f"
+    },
+    "generate_creatures.py": {
+        "creatures/creatures.xml": "b8c1dea243648478915d639688fb9bb3df2b39e98d7d4f799bf3d47ad4b37098",
+        "palettes.xml": "38cbb2bfd49094f0cd012ab57c10874aedfe5b1eef2e2f1f6d3f64439daf6aa1",
+        "tilesets/creatures/Animals.xml": "2a4a7c085a19ecb0c065bdc2d5656193ace4f0658543588ab24bc319cab478bd",
+        "tilesets/creatures/Bosses.xml": "91b3685e0cf20f14f46a7abe9e871149b779466d292e40fc8fa5c4015ca5cff4",
+        "tilesets/creatures/Bugs and Spiders.xml": "406b3afce35bf647f268a74e8e059093aa5b123c3aef0ac2130f6e048df0ce54",
+        "tilesets/creatures/Humanoid.xml": "009c43272975b91276513769147a762bccf0fe2079a15fe52183e06402e49b0e",
+        "tilesets/creatures/Magic.xml": "3e0408897c71c4dd97b4d88923f87dda8a0079c7d1d196d3093768c6a192aad4",
+        "tilesets/creatures/NPCs.xml": "5d1d02ad9ecf0453981a5fb597f721f8cf2e6e34b3346ac10342b57372b0ca58",
+        "tilesets/creatures/Other Monsters.xml": "76772e2bd435d0d41e3d3a399ab4f42f6de928a9cb4a27650593c62a4da21ebe",
+        "tilesets/creatures/Traps.xml": "1fec868ea13c0d04956da202c1e772d9729c5faa88d5b5493f97fbf5432367a5",
+        "tilesets/creatures/Undead.xml": "17c83f29698d292ec50f693af92aeedcb78926bf5bf9ec636c65f6334fc10aca"
     }
 }

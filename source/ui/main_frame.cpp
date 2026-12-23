@@ -388,8 +388,8 @@ bool MainFrame::DoQuerySave(Editor& editor, MapTab* map_tab, bool doclose)
 	return true;
 }
 
-bool MainFrame::DoQueryImportCreatures() {
-	if (g_creatures.hasMissing()) {
+bool MainFrame::DoQueryImportCreatures(MapDialect dialect) {
+	if (g_creatures.canImportMissing(dialect)) {
 		long ret = DialogUtil::PopupDialog("Missing creatures", "There are missing creatures and/or NPC in the editor, do you want to load them from an OT monster/npc file?", wxYES | wxNO);
 		if (ret == wxID_YES) {
 			do {
@@ -410,7 +410,7 @@ bool MainFrame::DoQueryImportCreatures() {
 				} else {
 					break;
 				}
-			} while (g_creatures.hasMissing());
+			} while (g_creatures.canImportMissing(dialect));
 		}
 	}
 	g_gui.RefreshPalettes();

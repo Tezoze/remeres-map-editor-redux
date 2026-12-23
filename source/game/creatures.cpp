@@ -378,10 +378,8 @@ CreatureType* CreatureDatabase::addCreatureType(const std::string& name, bool is
 	return ct;
 }
 
-bool CreatureDatabase::hasMissing() const {
-	return std::ranges::any_of(creature_map, [](const auto& pair) {
-		return pair.second->missing;
-	});
+bool CreatureDatabase::canImportMissing(MapDialect dialect) const {
+	return dialect == MapDialect::Standard && std::ranges::any_of(creature_map, [](const auto& pair) { return pair.second->missing; });
 }
 
 bool CreatureDatabase::loadFromXML(const FileName& filename, bool standard, wxString& error, std::vector<std::string>& warnings) {

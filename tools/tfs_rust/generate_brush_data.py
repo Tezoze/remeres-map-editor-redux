@@ -355,18 +355,25 @@ def sha256(content):
     return hashlib.sha256(content).hexdigest()
 
 
-def write_files(folder, files, force):
-    """Write the files that belong to this script, delete the ones it no longer makes, and record the hashes."""
+def write_files(folder, files, force, script=SCRIPT_NAME, write_once=(CREATURES_FILE,), take_over=False, merged=()):
+    """Write the files that belong to a script, delete the ones it no longer makes, and record the hashes.
+
+    take_over: files another script recorded now belong to this one.
+    merged: files made from their present content, so nothing in them can get lost.
+    """
     record_path = folder / RECORD_FILE
     record = json.loads(record_path.read_text(encoding="utf-8")) if record_path.exists() else {}
-    recorded = record.get(SCRIPT_NAME, {})
-    owned_by_others = {path for script, paths in record.items() if script != SCRIPT_NAME for path in paths}
-    own = {path: content for path, content in files.items() if path != CREATURES_FILE and path not in owned_by_others}
+    recorded = record.pop(script, {})
+    if take_over:
+        for paths in record.values():
+            recorded |= {path: paths.pop(path) for path in files if path in paths}
+    owned_by_others = {path for paths in record.values() for path in paths}
+    own = {path: content for path, content in files.items() if path not in write_once and path not in owned_by_others}
 
     changed = []
     for path, content in own.items():
         target = folder / path
-        if target.exists() and sha256(target.read_bytes()) not in (recorded.get(path), sha256(content)):
+        if path not in merged and target.exists() and sha256(target.read_bytes()) not in (recorded.get(path), sha256(content)):
             changed.append(path)
 
     outdated = []
@@ -385,14 +392,15 @@ def write_files(folder, files, force):
         target.unlink()
 
     to_write = dict(own)
-    if CREATURES_FILE in files and CREATURES_FILE not in owned_by_others and not (folder / CREATURES_FILE).exists():
-        to_write[CREATURES_FILE] = files[CREATURES_FILE]
+    for path in write_once:
+        if path in files and path not in owned_by_others and not (folder / path).exists():
+            to_write[path] = files[path]
     for path, content in to_write.items():
         target = folder / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content)
 
-    record[SCRIPT_NAME] = {path: sha256(content) for path, content in sorted(own.items())}
+    record[script] = {path: sha256(content) for path, content in sorted(own.items())}
     record_path.write_bytes((json.dumps(record, indent=4, sort_keys=True) + "\n").encode())
 
 

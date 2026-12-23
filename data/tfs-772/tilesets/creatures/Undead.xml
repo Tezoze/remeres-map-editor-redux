@@ -6,7 +6,7 @@
     <creature name="demon skeleton" type="monster" looktype="37" />
     <creature name="ghost" type="monster" looktype="48" />
     <creature name="ghoul" type="monster" looktype="18" />
-    <creature name="lich" type="monster" looktype="99" lookhead="95" lookbody="116" looklegs="119" lookfeet="115" />
+    <creature name="lich" type="monster" looktype="99" />
     <creature name="mummy" type="monster" looktype="65" />
     <creature name="skeleton" type="monster" looktype="33" />
     <creature name="vampire" type="monster" looktype="68" />

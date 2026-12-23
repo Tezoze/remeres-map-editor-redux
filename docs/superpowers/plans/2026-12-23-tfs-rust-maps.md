@@ -659,10 +659,10 @@ Borders compare per kind: the four old flags with each other, refresh only with 
 
 Every creature must stand in a tileset, because only then does the editor make a brush for it. Names in no 7.6 tileset go to the two new files, and names the server does not have are removed. The script records the hashes of its files in `generated.json` under its own name.
 
-- [ ] **Step 1: Write the failing tests:** one monster, one NPC, one NPC with `lookTypeEx`, a monster without a look (written with `lookitem` 2118 so it can be seen), a name used by a monster and an NPC (monster kept, NPC listed on the output), a file without a name (error with its path), every name in exactly one creature tileset.
-- [ ] **Step 2: Run and see them fail; implement; run and see them pass.**
-- [ ] **Step 3: Generate both folders from the real data.** The script exits non-zero unless every name in both spawn files is covered.
-- [ ] **Step 4:** On TFS-RUST maps skip the "import missing creatures" question: the server keeps its creatures in Lua, so it could never be answered.
+- [x] **Step 1: Write the failing tests:** one monster, one NPC, one NPC with `lookTypeEx`, a monster without a look (written with `lookitem` 2118 so it can be seen), a name used by a monster and an NPC (monster kept, NPC listed on the output), a file without a name (error with its path), every name in exactly one creature tileset.
+- [x] **Step 2: Run and see them fail; implement; run and see them pass.**
+- [x] **Step 3: Generate both folders from the real data.** The script exits non-zero unless every name in both spawn files is covered. The script reads like the server: `versions/<v>/monster`, `npc/scripts` and `removed.txt` of the rules version lie over the base. The rules version comes from the entry in `clients.toml` that uses the folder. Today 7.4 changes no names or looks, so both folders hold the same creatures.
+- [x] **Step 4:** On TFS-RUST maps skip the "import missing creatures" question: the server keeps its creatures in Lua, so it could never be answered.
 
 ### Task 21: See the spawns
 

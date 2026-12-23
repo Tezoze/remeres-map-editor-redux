@@ -6,6 +6,7 @@
 #define RME_UI_MAIN_FRAME_H_
 
 #include "app/main.h"
+#include "map/map_version_id.h"
 
 #include <chrono>
 
@@ -25,7 +26,7 @@ public:
 	bool DoQuerySave(bool doclose = true);
     bool DoQuerySave(Editor& editor, MapTab* map_tab, bool doclose = true);
     bool DoQuerySaveTileset(bool doclose = true);
-	bool DoQueryImportCreatures();
+	bool DoQueryImportCreatures(MapDialect dialect);
 	bool LoadMap(FileName name);
 
 	void AddRecentFile(const FileName& file);

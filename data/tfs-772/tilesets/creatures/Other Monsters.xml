@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<tileset name="Other Monsters">
+    <creature name="Apocalypse" type="monster" looktype="35" />
+    <creature name="Bazir" type="monster" looktype="35" />
+    <creature name="Blue Butterfly" type="monster" looktype="227" />
+    <creature name="Ferumbras" type="monster" looktype="130" lookhead="57" lookbody="113" looklegs="95" lookfeet="113" />
+    <creature name="Gamemaster" type="monster" looktype="75" />
+    <creature name="human" type="monster" looktype="1" />
+    <creature name="Illusion" type="monster" looktype="107" />
+    <creature name="Infernatil" type="monster" looktype="35" />
+    <creature name="mimic" type="monster" looktype="92" />
+    <creature name="Morgaroth" type="monster" looktype="35" />
+    <creature name="Purple Butterfly" type="monster" looktype="213" />
+    <creature name="Red Butterfly" type="monster" looktype="228" />
+    <creature name="slime2" type="monster" looktype="19" />
+    <creature name="The Halloween Hare" type="monster" looktype="74" />
+    <creature name="Yellow Butterfly" type="monster" looktype="10" />
+</tileset>

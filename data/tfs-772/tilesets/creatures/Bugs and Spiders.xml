@@ -2,10 +2,6 @@
 <tileset name="Bugs and Spiders">
     <creature name="ancient scarab" type="monster" looktype="79" />
     <creature name="bug" type="monster" looktype="45" />
-    <creature name="butterfly blue" type="monster" looktype="227" />
-    <creature name="butterfly purple" type="monster" looktype="213" />
-    <creature name="butterfly yellow" type="monster" looktype="10" />
-    <creature name="butterfly red" type="monster" looktype="228" />
     <creature name="butterfly" type="monster" looktype="10" />
     <creature name="centipede" type="monster" looktype="124" />
     <creature name="giant spider" type="monster" looktype="38" />
