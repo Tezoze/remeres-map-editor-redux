@@ -33,5 +33,6 @@ ctest --test-dir build-arch -R test_tfs_rust_r --output-on-failure   # without t
 - A `<map>-waypoint.xml` or `<map>-zones.xml` beside the map is neither read, written nor moved away: the server does not know them.
 - The first save changes bytes but no meaning: tiles are grouped anew, towns are sorted by number and waypoints by name, a wrong house file name in the header is corrected. The second save is identical to the first.
 - A tile that only a spawn, a waypoint or a house entrance needs is not written, nor is an empty tile.
+- Refresh tiles (tile flag 32) need items, not a ground: `FlagBrush` paints them on items alone. The other flags still need a ground.
 - Two towns with one number, two waypoints whose names differ only in upper and lower case, towns or waypoints without a name, at 0 or below floor 15, and tiles below floor 15 cannot be kept. Loading warns about each one.
 - Of several tiles at one place the editor keeps the first that is not empty, the server the last. A house number alone makes a tile not empty. Loading says how many a save removes and names one place. `map_diff` refuses such a map.

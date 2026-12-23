@@ -18,6 +18,14 @@ MapStatistics MapStatisticsCollector::Collect(Map* map) {
 			g_gui.SetLoadDone(static_cast<unsigned int>(static_cast<int64_t>(load_counter) * 95ll / static_cast<int64_t>(map->getTileCount())));
 		}
 
+		// Before the check for empty tiles: a tile with nothing but a flag is saved too.
+		const uint32_t map_flags = tile->getMapFlags();
+		stats.protection_zone_tile_count += (map_flags & TILESTATE_PROTECTIONZONE) != 0;
+		stats.no_pvp_tile_count += (map_flags & TILESTATE_NOPVP) != 0;
+		stats.no_logout_tile_count += (map_flags & TILESTATE_NOLOGOUT) != 0;
+		stats.pvp_zone_tile_count += (map_flags & TILESTATE_PVPZONE) != 0;
+		stats.refresh_tile_count += (map_flags & TILESTATE_REFRESH) != 0;
+
 		if (tile->empty()) {
 			return; // Continue in loop becomes return in lambda
 		}

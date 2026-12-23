@@ -24,6 +24,7 @@ BrushToolBar::BrushToolBar(wxWindow* parent) {
 	wxBitmapBundle nopvp_bitmap = IMAGE_MANAGER.GetBitmapBundle(IMAGE_NO_PVP_ZONE_SMALL);
 	wxBitmapBundle nologout_bitmap = IMAGE_MANAGER.GetBitmapBundle(IMAGE_NO_LOGOUT_ZONE_SMALL);
 	wxBitmapBundle pvp_bitmap = IMAGE_MANAGER.GetBitmapBundle(IMAGE_PVP_ZONE_SMALL);
+	wxBitmapBundle refresh_bitmap = IMAGE_MANAGER.GetBitmapBundle(IMAGE_REFRESH_ZONE_SMALL);
 	wxBitmapBundle normal_bitmap = IMAGE_MANAGER.GetBitmapBundle(IMAGE_DOOR_NORMAL_SMALL);
 	wxBitmapBundle locked_bitmap = IMAGE_MANAGER.GetBitmapBundle(IMAGE_DOOR_LOCKED_SMALL);
 	wxBitmapBundle magic_bitmap = IMAGE_MANAGER.GetBitmapBundle(IMAGE_DOOR_MAGIC_SMALL);
@@ -43,6 +44,7 @@ BrushToolBar::BrushToolBar(wxWindow* parent) {
 	toolbar->AddTool(PALETTE_TERRAIN_NOPVP_TOOL, wxEmptyString, nopvp_bitmap, wxNullBitmap, wxITEM_CHECK, "No PvP Zone (Non-PvP area)", "Mark area as No PvP Zone", nullptr);
 	toolbar->AddTool(PALETTE_TERRAIN_NOLOGOUT_TOOL, wxEmptyString, nologout_bitmap, wxNullBitmap, wxITEM_CHECK, "No Logout Zone (Prevents logout)", "Mark area as No Logout Zone", nullptr);
 	toolbar->AddTool(PALETTE_TERRAIN_PVPZONE_TOOL, wxEmptyString, pvp_bitmap, wxNullBitmap, wxITEM_CHECK, "PvP Zone (Combat area)", "Mark area as PvP Zone", nullptr);
+	toolbar->AddTool(PALETTE_TERRAIN_REFRESH_TOOL, wxEmptyString, refresh_bitmap, wxNullBitmap, wxITEM_CHECK, "Refresh Tile (The server puts its items back)", "Mark tiles whose items the server puts back", nullptr);
 	toolbar->AddSeparator();
 
 	toolbar->AddTool(PALETTE_TERRAIN_NORMAL_DOOR, wxEmptyString, normal_bitmap, wxNullBitmap, wxITEM_CHECK, "Normal Door", "Place normal door", nullptr);
@@ -78,6 +80,7 @@ void BrushToolBar::Update() {
 	updateTool(PALETTE_TERRAIN_NOPVP_TOOL, "No PvP Zone (Non-PvP area)");
 	updateTool(PALETTE_TERRAIN_NOLOGOUT_TOOL, "No Logout Zone (Prevents logout)");
 	updateTool(PALETTE_TERRAIN_PVPZONE_TOOL, "PvP Zone (Combat area)");
+	updateTool(PALETTE_TERRAIN_REFRESH_TOOL, "Refresh Tile (The server puts its items back)");
 	updateTool(PALETTE_TERRAIN_NORMAL_DOOR, "Normal Door");
 	updateTool(PALETTE_TERRAIN_LOCKED_DOOR, "Locked Door");
 	updateTool(PALETTE_TERRAIN_MAGIC_DOOR, "Magic Door");
@@ -95,6 +98,7 @@ void BrushToolBar::Update() {
 		toolbar->ToggleTool(PALETTE_TERRAIN_NOPVP_TOOL, brush == g_brush_manager.rook_brush);
 		toolbar->ToggleTool(PALETTE_TERRAIN_NOLOGOUT_TOOL, brush == g_brush_manager.nolog_brush);
 		toolbar->ToggleTool(PALETTE_TERRAIN_PVPZONE_TOOL, brush == g_brush_manager.pvp_brush);
+		toolbar->ToggleTool(PALETTE_TERRAIN_REFRESH_TOOL, brush == g_brush_manager.refresh_brush);
 		toolbar->ToggleTool(PALETTE_TERRAIN_NORMAL_DOOR, brush == g_brush_manager.normal_door_brush);
 		toolbar->ToggleTool(PALETTE_TERRAIN_LOCKED_DOOR, brush == g_brush_manager.locked_door_brush);
 		toolbar->ToggleTool(PALETTE_TERRAIN_MAGIC_DOOR, brush == g_brush_manager.magic_door_brush);
@@ -111,6 +115,7 @@ void BrushToolBar::Update() {
 		toolbar->ToggleTool(PALETTE_TERRAIN_NOPVP_TOOL, false);
 		toolbar->ToggleTool(PALETTE_TERRAIN_NOLOGOUT_TOOL, false);
 		toolbar->ToggleTool(PALETTE_TERRAIN_PVPZONE_TOOL, false);
+		toolbar->ToggleTool(PALETTE_TERRAIN_REFRESH_TOOL, false);
 		toolbar->ToggleTool(PALETTE_TERRAIN_NORMAL_DOOR, false);
 		toolbar->ToggleTool(PALETTE_TERRAIN_LOCKED_DOOR, false);
 		toolbar->ToggleTool(PALETTE_TERRAIN_MAGIC_DOOR, false);
@@ -147,6 +152,9 @@ void BrushToolBar::OnToolbarClick(wxCommandEvent& event) {
 			break;
 		case PALETTE_TERRAIN_PVPZONE_TOOL:
 			g_gui.SelectBrush(g_brush_manager.pvp_brush);
+			break;
+		case PALETTE_TERRAIN_REFRESH_TOOL:
+			g_gui.SelectBrush(g_brush_manager.refresh_brush);
 			break;
 		case PALETTE_TERRAIN_NORMAL_DOOR:
 			g_gui.SelectBrush(g_brush_manager.normal_door_brush);

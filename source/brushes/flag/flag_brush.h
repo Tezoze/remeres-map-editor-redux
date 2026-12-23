@@ -26,6 +26,9 @@ public:
 
 protected:
 	uint32_t flag;
+
+private:
+	[[nodiscard]] bool canCarryFlag(const Tile& tile) const;
 };
 
 #endif

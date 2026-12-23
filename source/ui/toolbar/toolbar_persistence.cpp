@@ -24,7 +24,10 @@ void ToolbarPersistence::LoadPerspective(wxAuiManager* manager, MainToolBar* mai
 		if (g_settings.getBoolean(showKey)) {
 			std::string info = g_settings.getString(layoutKey);
 			if (!info.empty()) {
+				// The saved width is too small when a button was added since.
+				const wxSize best_size = pane.best_size;
 				manager->LoadPaneInfo(wxString(info), pane);
+				pane.BestSize(best_size);
 			}
 			pane.Show();
 		} else {

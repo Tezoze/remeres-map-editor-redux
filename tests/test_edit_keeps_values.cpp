@@ -2,6 +2,7 @@
 #include "app/settings.h"
 #include "brushes/brush.h"
 #include "brushes/door/door_brush.h"
+#include "brushes/flag/flag_brush.h"
 #include "brushes/house/house_brush.h"
 #include "brushes/managers/brush_manager.h"
 #include "brushes/raw/raw_brush.h"
@@ -15,6 +16,7 @@
 #include "game/complexitem.h"
 #include "game/house.h"
 #include "map/map.h"
+#include "map/map_statistics.h"
 #include "map/operations/map_processor.h"
 #include "map/tile.h"
 #include "map/tile_operations.h"
@@ -178,6 +180,13 @@ namespace {
 			DrawOperations::draw(editor, to_draw, to_border, false, dodraw);
 		}
 
+		/// The way the map window paints with brushes that make no borders.
+		void paint(Brush* brush, bool dodraw = true) {
+			REQUIRE(brush);
+			g_brush_manager.SelectBrushInternal(brush);
+			DrawOperations::draw(editor, PositionVector{Position(100, 100, 7)}, false, dodraw);
+		}
+
 		void select(Tile* tile) {
 			editor.selection.start();
 			editor.selection.add(tile);
@@ -209,6 +218,12 @@ namespace {
 
 	Tile* middle(EditFixture& f) {
 		return f.map.getTile(100, 100, 7);
+	}
+
+	Brush* refreshBrush() {
+		Brush* brush = g_brushes.getBrush("Refresh brush (0x20)");
+		REQUIRE(brush);
+		return brush;
 	}
 
 	/// An item the server has and the client does not know, with an action id.
@@ -643,6 +658,74 @@ TEST_CASE("refresh_without_ground_survives_copy_and_move", "[edit_keeps_values]"
 		CHECK(flagsAt(Position(100, 100, 7)) == 32 - expected);
 	}
 	CHECK(flagsAt(target) == expected);
+}
+
+TEST_CASE("refresh_brush_keeps_other_flags", "[edit_keeps_values]") {
+	EditFixture f(GENERATE(MapDialect::TfsRust, MapDialect::Standard));
+	constexpr uint32_t kOthers = 1 | 4 | 8 | 16 | 0x100; // the last one is unknown to the editor
+	Tile* tile = f.put(100, 100, {kGrass, kSign});
+	tile->setMapFlags(kOthers);
+	tile->items.at(0)->setActionID(5);
+
+	f.paint(refreshBrush());
+	CHECK(middle(f)->getMapFlags() == (kOthers | 32));
+	f.paint(refreshBrush(), false);
+	CHECK(middle(f)->getMapFlags() == kOthers);
+	CHECK(idsOn(middle(f)) == std::vector{kGrass, kSign});
+	CHECK(middle(f)->items.at(0)->getActionID() == 5);
+}
+
+TEST_CASE("refresh_brush_paints_items_without_ground", "[edit_keeps_values]") {
+	EditFixture f(GENERATE(MapDialect::TfsRust, MapDialect::Standard));
+	SECTION("items") {
+		f.put(100, 100, {kSign});
+		CHECK(refreshBrush()->canDraw(&f.map, Position(100, 100, 7)));
+		f.paint(refreshBrush());
+		CHECK(middle(f)->getMapFlags() == 32);
+		CHECK(idsOn(middle(f)) == std::vector{kSign});
+	}
+	SECTION("the other zones still need a ground") {
+		f.put(100, 100, {kSign});
+		CHECK_FALSE(g_brush_manager.pz_brush->canDraw(&f.map, Position(100, 100, 7)));
+		f.paint(g_brush_manager.pz_brush);
+		CHECK(middle(f)->getMapFlags() == 0);
+	}
+	SECTION("nothing to put back") {
+		f.put(100, 100, {});
+		CHECK_FALSE(refreshBrush()->canDraw(&f.map, Position(100, 100, 7)));
+		f.paint(refreshBrush());
+		CHECK(middle(f)->getMapFlags() == 0);
+	}
+}
+
+TEST_CASE("refresh_brush_undo", "[edit_keeps_values]") {
+	EditFixture f;
+	const bool dodraw = GENERATE(true, false);
+	const uint32_t before = dodraw ? 1 : 33;
+	const uint32_t after = dodraw ? 33 : 1;
+	f.put(100, 100, {kGrass, kSign})->setMapFlags(before);
+	f.paint(refreshBrush(), dodraw);
+	CHECK(middle(f)->getMapFlags() == after);
+	f.editor.actionQueue->undo();
+	CHECK(middle(f)->getMapFlags() == before);
+	f.editor.actionQueue->redo();
+	CHECK(middle(f)->getMapFlags() == after);
+}
+
+TEST_CASE("statistics_count_tiles_per_flag", "[edit_keeps_values]") {
+	EditFixture f;
+	f.put(100, 100, {kGrass})->setMapFlags(1 | 32);
+	f.put(101, 100, {kSign})->setMapFlags(32);
+	f.put(102, 100, {})->setMapFlags(32); // saved because of its flag
+	f.put(103, 100, {kGrass})->setMapFlags(4 | 8 | 16);
+	f.put(104, 100, {kGrass})->setMapFlags(8);
+	f.put(105, 100, {kGrass});
+	const MapStatistics stats = MapStatisticsCollector::Collect(&f.map);
+	CHECK(stats.protection_zone_tile_count == 1);
+	CHECK(stats.no_pvp_tile_count == 1);
+	CHECK(stats.no_logout_tile_count == 2);
+	CHECK(stats.pvp_zone_tile_count == 1);
+	CHECK(stats.refresh_tile_count == 3);
 }
 
 TEST_CASE("panel_ignores_other_map", "[edit_keeps_values]") {

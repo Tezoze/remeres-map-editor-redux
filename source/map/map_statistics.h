@@ -16,6 +16,11 @@ struct MapStatistics {
 	uint64_t walkable_tile_count = 0;
 	double percent_pathable = 0.0;
 	double percent_detailed = 0.0;
+	uint64_t protection_zone_tile_count = 0;
+	uint64_t no_pvp_tile_count = 0;
+	uint64_t no_logout_tile_count = 0;
+	uint64_t pvp_zone_tile_count = 0;
+	uint64_t refresh_tile_count = 0;
 	uint64_t spawn_count = 0;
 	uint64_t creature_count = 0;
 	double creatures_per_spawn = 0.0;

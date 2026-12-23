@@ -46,6 +46,13 @@ void MapStatisticsDialog::Show(wxWindow* parent) {
 		os << "\t\tPercent detailed tiles: " << stats.percent_detailed << "%\n";
 	}
 
+	os << "\tTile flags:\n";
+	os << "\t\tProtection zone tiles: " << stats.protection_zone_tile_count << "\n";
+	os << "\t\tNo PvP tiles: " << stats.no_pvp_tile_count << "\n";
+	os << "\t\tNo logout tiles: " << stats.no_logout_tile_count << "\n";
+	os << "\t\tPvP zone tiles: " << stats.pvp_zone_tile_count << "\n";
+	os << "\t\tRefresh tiles: " << stats.refresh_tile_count << "\n";
+
 	os << "\tItem data:\n";
 	os << "\t\tTotal number of items: " << stats.item_count << "\n";
 	os << "\t\tNumber of moveable tiles: " << stats.loose_item_count << "\n";

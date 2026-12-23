@@ -621,9 +621,9 @@ Borders compare per kind: the four old flags with each other, refresh only with 
 | `map_flags_panel.{h,cpp}`, `browse_tile_window.cpp:184` | checkbox and text. Use `addMapFlags`: September's `setMapFlags` would wipe the other flags |
 | `map_statistics.{h,cpp}`, `map_statistics_dialog.cpp` | tiles per flag |
 
-- [ ] **Step 1: Write the failing tests:** `refresh_brush_keeps_other_flags`, `refresh_brush_paints_items_without_ground`, `refresh_brush_undo`.
-- [ ] **Step 2: Run and see them fail; implement along the table; run and see them pass.**
-- [ ] **Step 3: By eye:** paint, erase and undo; the toolbar button is visible with an old settings file too.
+- [x] **Step 1: Write the failing tests:** `refresh_brush_keeps_other_flags`, `refresh_brush_paints_items_without_ground`, `refresh_brush_undo`.
+- [x] **Step 2: Run and see them fail; implement along the table; run and see them pass.**
+- [x] **Step 3: By eye:** paint, erase and undo; the toolbar button is visible with an old settings file too.
 
 ### Task 19: Door, key and quest numbers in the windows
 
