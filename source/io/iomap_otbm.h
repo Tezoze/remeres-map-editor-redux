@@ -26,6 +26,10 @@
 
 class BinaryNode;
 
+namespace Config {
+	enum class WaypointStorageFormat : uint32_t;
+}
+
 // Pragma pack is VERY important since otherwise it won't be able to load the structs correctly
 #pragma pack(1)
 
@@ -106,6 +110,9 @@ public:
 
 	static bool getVersionInfo(const FileName& identifier, MapVersion& out_ver);
 	static bool peekStartupInfo(const FileName& identifier, OTBMStartupPeekResult& out_info);
+
+	/// Where a save puts the waypoints: the choice of the user, or the map itself when the server reads them only there.
+	[[nodiscard]] static Config::WaypointStorageFormat waypointStorage(const Map& map);
 
 	bool loadMap(Map& map, const FileName& identifier) override;
 	bool saveMap(Map& map, const FileName& identifier) override;

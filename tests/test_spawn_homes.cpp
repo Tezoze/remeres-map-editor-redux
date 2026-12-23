@@ -699,6 +699,22 @@ TEST_CASE("imported_houses_keep_size_and_exit", "[houses]") {
 		CHECK(open.editor.map.houses.getHouse(4)->getExit() == Position());
 		CHECK(tileCount(4) == 2);
 	}
+	SECTION("without the houses") {
+		(void)open.run(50, IMPORT_DONT);
+		CHECK(open.editor.map.getTile(150, 100, 7)->getHouseID() == 0);
+		CHECK(open.editor.map.getTile(100, 100, 7)->getHouseID() == 1);
+		CHECK(tileCount(1) == 5);
+	}
+	SECTION("with an exit outside the map") {
+		(void)open.run(-101, IMPORT_INSERT);
+		CHECK(open.editor.map.houses.getHouse(3)->getExit() == Position());
+	}
+	SECTION("in the same place") {
+		(void)open.run(0, IMPORT_INSERT);
+		const HouseExitList* exits = open.editor.map.getTile(100, 101, 7)->getLocation()->getHouseExits();
+		REQUIRE(exits);
+		CHECK(std::ranges::find(*exits, 3) != exits->end());
+	}
 	SECTION("over the tiles of the same houses") {
 		const std::string saved = open.run(1, IMPORT_INSERT);
 		// Four of the five tiles now belong to the copy.

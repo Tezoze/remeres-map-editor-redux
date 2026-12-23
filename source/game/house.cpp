@@ -163,8 +163,9 @@ void House::removeTile(Tile* tile) {
 	}
 }
 
-void House::forgetTiles() {
+void House::forgetPlaces() {
 	tiles.clear();
+	exit = Position();
 	invalidateSummary();
 }
 

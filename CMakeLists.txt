@@ -505,3 +505,12 @@ rme_add_full_editor_test(test_spawn_homes tests/test_spawn_homes.cpp ${RME_MAP_D
 target_include_directories(test_spawn_homes PRIVATE tests tools)
 target_link_libraries(test_spawn_homes PRIVATE Catch2::Catch2WithMain)
 add_test(NAME test_spawn_homes COMMAND test_spawn_homes)
+
+# --- The gate: a TFS-RUST map comes back whole. The second run needs real files (docs/map/tfs-rust-maps.md) ---
+rme_add_full_editor_test(test_tfs_rust_roundtrip tests/test_tfs_rust_roundtrip.cpp ${RME_MAP_DIFF_SOURCES})
+target_include_directories(test_tfs_rust_roundtrip PRIVATE tests tools)
+target_link_libraries(test_tfs_rust_roundtrip PRIVATE Catch2::Catch2WithMain)
+target_compile_definitions(test_tfs_rust_roundtrip PRIVATE RME_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME test_tfs_rust_roundtrip COMMAND test_tfs_rust_roundtrip "~[real]")
+add_test(NAME test_tfs_rust_real_maps COMMAND test_tfs_rust_roundtrip "[real]")
+set_tests_properties(test_tfs_rust_real_maps PROPERTIES SKIP_RETURN_CODE 4)

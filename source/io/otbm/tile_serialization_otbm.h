@@ -18,7 +18,13 @@
 #ifndef RME_TILE_SERIALIZATION_OTBM_H_
 #define RME_TILE_SERIALIZATION_OTBM_H_
 
+#include "map/position.h"
+
+#include <array>
+#include <cstdint>
 #include <functional>
+#include <utility>
+#include <vector>
 
 class Map;
 class BinaryNode;
@@ -35,6 +41,7 @@ struct InlineItemCount {
 
 class TileSerializationOTBM {
 public:
+	/// Only the first tile at a place is kept. The places of the others go to `out_repeated_tiles`.
 	static void readTileArea(
 		IOMapOTBM& iomap,
 		Map& map,
@@ -43,7 +50,8 @@ public:
 		std::vector<std::pair<uint32_t, Tile*>>& out_house_tiles,
 		uint64_t& out_tile_count,
 		std::vector<std::pair<uint16_t, Position>>& out_zone_tiles,
-		InlineItemCount& out_inline_items
+		InlineItemCount& out_inline_items,
+		std::vector<Position>& out_repeated_tiles
 	);
 	// progressCb receives how many tiles were written (0-100) and returns false
 	// to abort the write; writeTileData then returns false.

@@ -52,11 +52,12 @@
 #include "io/compression/gzip_stream.h"
 #include "io/compression/gzip_node_file_write_handle.h"
 
-#include <thread>
 #include <atomic>
-#include <numeric>
-#include <unordered_map>
 #include <chrono>
+#include <numeric>
+#include <set>
+#include <thread>
+#include <unordered_map>
 
 namespace {
 // Progress stages for saving. The progress bar closes itself when it reaches
@@ -210,6 +211,13 @@ bool IOMapOTBM::peekStartupInfo(const FileName& identifier, OTBMStartupPeekResul
 	return true;
 }
 
+Config::WaypointStorageFormat IOMapOTBM::waypointStorage(const Map& map) {
+	if (map.isTfsRust()) {
+		return Config::WaypointStorageFormat::OTBM;
+	}
+	return static_cast<Config::WaypointStorageFormat>(g_settings.getInteger(Config::WAYPOINT_STORAGE_FORMAT));
+}
+
 bool IOMapOTBM::loadMapFromDisk(Map& map, const FileName& filename) {
 	spdlog::debug("Loading OTBM map from disk: {}", filename.GetFullPath().ToStdString());
 	const auto path = toPath(filename);
@@ -327,7 +335,10 @@ bool IOMapOTBM::loadMapFromDisk(Map& map, const FileName& filename) {
 	} else {
 		loadAux(MapXMLIO::loadHouses, "house", "houses", map.housefile);
 	}
-	loadAux(MapXMLIO::loadZones, "zones", "zones", map.zonefile);
+	// The server knows no files for zones and waypoints, so what lies there is not part of its maps.
+	if (!map.isTfsRust()) {
+		loadAux(MapXMLIO::loadZones, "zones", "zones", map.zonefile);
+	}
 
 	// If the map has zone assignments on tiles but no corresponding zone metadata was loaded
 	// (e.g. missing, corrupt, or unreferenced sidecar XML), synthesize placeholder definitions
@@ -355,10 +366,13 @@ bool IOMapOTBM::loadMapFromDisk(Map& map, const FileName& filename) {
 	if (map.housefile.empty()) {
 		map.housefile = nstr(filename.GetName()) + "-house.xml";
 	}
+	if (map.zonefile.empty()) {
+		map.zonefile = nstr(filename.GetName()) + "-zones.xml";
+	}
 
 	// Waypoints handling: if OTBM has waypoints, it is the authority and XML is ignored entirely.
 	// Only load from companion XML if OTBM has no waypoints.
-	if (map.waypoints.empty()) {
+	if (map.waypoints.empty() && !map.isTfsRust()) {
 		std::string waypointFile = map.waypointfile;
 		if (waypointFile.empty()) {
 			waypointFile = nstr(filename.GetName()) + "-waypoint.xml";
@@ -477,6 +491,7 @@ bool IOMapOTBM::loadMapFast(Map& map, const uint8_t* data, size_t size) {
 	std::vector<TileAreaJob> unaligned_jobs;
 	std::vector<AuxiliaryJob> auxiliary_jobs;
 	std::vector<uint64_t> cell_keys;
+	std::set<int> unknown_floors;
 
 	auto t_prescan_start = std::chrono::high_resolution_clock::now();
 	g_gui.SetLoadDone(5, "Scanning map nodes...");
@@ -508,6 +523,10 @@ bool IOMapOTBM::loadMapFast(Map& map, const uint8_t* data, size_t size) {
 				return false;
 			}
 			const uint8_t* job_end = stream.p;
+			if (bz > MAP_MAX_LAYER) {
+				unknown_floors.insert(bz);
+				continue;
+			}
 
 			TileAreaJob job {
 				.node_start = job_start,
@@ -591,6 +610,7 @@ bool IOMapOTBM::loadMapFast(Map& map, const uint8_t* data, size_t size) {
 	std::vector<std::vector<std::pair<uint16_t, Position>>> thread_zone_tiles(n_threads);
 	std::vector<uint64_t> thread_tile_counts(n_threads, 0);
 	std::vector<InlineItemCount> thread_inline_items(n_threads);
+	std::vector<std::vector<Position>> thread_repeated_tiles(n_threads);
 
 	g_gui.SetLoadDone(20, "Loading map tiles in parallel...");
 	auto t_load_start = std::chrono::high_resolution_clock::now();
@@ -604,6 +624,7 @@ bool IOMapOTBM::loadMapFast(Map& map, const uint8_t* data, size_t size) {
 			auto& zone_tiles = thread_zone_tiles[tid];
 			auto& tile_count = thread_tile_counts[tid];
 			auto& inline_items = thread_inline_items[tid];
+			auto& repeated_tiles = thread_repeated_tiles[tid];
 			try {
 				while (true) {
 					size_t bidx = next_bucket_idx.fetch_add(1, std::memory_order_relaxed);
@@ -622,7 +643,8 @@ bool IOMapOTBM::loadMapFast(Map& map, const uint8_t* data, size_t size) {
 							house_tiles,
 							tile_count,
 							zone_tiles,
-							inline_items
+							inline_items,
+							repeated_tiles
 						);
 					}
 					completed_buckets.fetch_add(1, std::memory_order_relaxed);
@@ -665,7 +687,17 @@ bool IOMapOTBM::loadMapFast(Map& map, const uint8_t* data, size_t size) {
 		auto& tile_count = thread_tile_counts[0];
 		for (const auto& job : unaligned_jobs) {
 			FastOTBMNode areaNode(OTBM_TILE_AREA, job.node_start, job.node_end);
-			TileSerializationOTBM::readTileArea(*this, map, areaNode, nullptr, house_tiles, tile_count, zone_tiles, thread_inline_items[0]);
+			TileSerializationOTBM::readTileArea(
+				*this,
+				map,
+				areaNode,
+				nullptr,
+				house_tiles,
+				tile_count,
+				zone_tiles,
+				thread_inline_items[0],
+				thread_repeated_tiles[0]
+			);
 		}
 	}
 
@@ -690,13 +722,39 @@ bool IOMapOTBM::loadMapFast(Map& map, const uint8_t* data, size_t size) {
 		&& minorVersion == rme::tfs_rust::ITEMS_MINOR && rme::tfs_rust::LooksLikeClientIds(inline_items.items, inline_items.not_ground);
 
 	// Process auxiliary nodes (towns, waypoints) sequentially now that all tiles are created
+	std::vector<std::string> left_out;
+	for (const int floor : unknown_floors) {
+		spdlog::warn("Discarding the tiles on floor {}", floor);
+		left_out.push_back(std::format("the tiles on floor {}", floor));
+	}
 	for (const auto& aux : auxiliary_jobs) {
 		if (aux.type == OTBM_TOWNS) {
 			FastOTBMNode townsNode(OTBM_TOWNS, aux.node_start, aux.node_end);
-			TownSerializationOTBM::readTowns(map, townsNode);
+			TownSerializationOTBM::readTowns(map, townsNode, left_out);
 		} else if (aux.type == OTBM_WAYPOINTS) {
 			FastOTBMNode waypointsNode(OTBM_WAYPOINTS, aux.node_start, aux.node_end);
-			WaypointSerializationOTBM::readWaypoints(map, waypointsNode);
+			WaypointSerializationOTBM::readWaypoints(map, waypointsNode, left_out);
+		}
+	}
+	if (version.dialect == MapDialect::TfsRust) {
+		for (const std::string& place : left_out) {
+			warnings.push_back(std::format("Saving will remove {}.", place));
+		}
+		std::vector<Position> repeated_tiles;
+		for (const auto& positions : thread_repeated_tiles) {
+			repeated_tiles.insert(repeated_tiles.end(), positions.begin(), positions.end());
+		}
+		if (!repeated_tiles.empty()) {
+			const Position& first = *std::ranges::min_element(repeated_tiles);
+			warnings.push_back(
+				std::format(
+					"Some places have more than one tile. Saving keeps the first and will remove {}, for example at {}, {}, {}.",
+					repeated_tiles.size(),
+					first.x,
+					first.y,
+					first.z
+				)
+			);
 		}
 	}
 
@@ -837,9 +895,7 @@ bool IOMapOTBM::saveMapToDisk(Map& map, const FileName& identifier) {
 		return false;
 	}
 
-	const auto waypointFormat = static_cast<Config::WaypointStorageFormat>(
-		g_settings.getInteger(Config::WAYPOINT_STORAGE_FORMAT)
-	);
+	const auto waypointFormat = waypointStorage(map);
 
 	if (map.getVersion().otbm == MAP_OTBM_5 && !map.zones.empty()) {
 		if (map.zonefile.empty()) {
@@ -956,9 +1012,7 @@ bool IOMapOTBM::saveMap(Map& map, NodeFileWriteHandle& f) {
 			}
 			writeTowns(map, f);
 
-			const auto waypointFormat = static_cast<Config::WaypointStorageFormat>(
-				g_settings.getInteger(Config::WAYPOINT_STORAGE_FORMAT)
-			);
+			const auto waypointFormat = waypointStorage(map);
 
 			if (waypointFormat == Config::WaypointStorageFormat::OTBM || waypointFormat == Config::WaypointStorageFormat::BOTH) {
 				writeWaypoints(map, f, mapVersion);

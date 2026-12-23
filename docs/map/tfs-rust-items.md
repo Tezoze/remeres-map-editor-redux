@@ -5,13 +5,13 @@
 - `source/game/item.h`: `carriesValues()`, `getRawTail()`, `isCountAbsent()` and the keys `ATTR_KEY_NUMBER` to `ATTR_CHEST_QUEST_NUMBER` (OTBM attributes 23 to 28).
 - `source/game/complexitem.h`: `Container::keepContents`, `Teleport::isDestinationSet`.
 - `source/map/tile_operations.h`: `moveSelectedItems`, `addTakenItem` and `merge` keep the order of the file.
-- `tests/test_tfs_rust_items.cpp`: one small map for every case, loaded, saved, moved, cut, pasted and undone.
+- `tests/support/server_items.h`: `fixtures()`, one small tile for every case. `tests/test_tfs_rust_items.cpp` loads, saves, moves, cuts, pastes and undoes each; `tests/test_tfs_rust_roundtrip.cpp` puts all on one map.
 
 ## 2. When to Use It
 Do:
 - Ask `carriesValues()` before an item is dropped or replaced. `isComplex()` knows only the attribute map.
 - Ask `asContainer()` for contents. On these maps a chest or a hole in the ground is a `Container` when it holds something.
-- Add a fixture to the test when the server learns a new attribute.
+- Add a fixture to `fixtures()` when the server learns a new attribute.
 Don't:
 - Don't use `Tile::addItem` for items taken off another tile: it sorts, and a second ground replaces the first.
 - Don't call `setSubtype` or `setDestination` with an unchanged value: that writes a value the file did not have.

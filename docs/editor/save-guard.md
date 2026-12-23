@@ -2,6 +2,7 @@
 
 ## 1. Pattern & Key Files
 - `editor/persistence/save_guard.{h,cpp}`: pure rules, free of wxWidgets. `WhySaveIsRefused` forbids a save (an unreadable companion file, a map with the [TFS-RUST mark](tfs-rust-map-mark.md), or one that was opened from or would be written into a server folder), `FilesChangedSince` names files that need a question, `IsInServerFolder` recognises a TFS-RUST server folder.
+- `EditorPersistence::filesOfSave`: every file a save replaces or removes.
 - `editor/persistence/crash_marker.{h,cpp}`: one `.saving-<process id>.txt` per running save in the local data folder.
 - `map/map.h`: `file_stamps`, `companions` and `opened_from`, filled by `IOMapOTBM::loadMapFromDisk` and refreshed by `EditorPersistence::saveMap`.
 - `ui/dialog_util.h`: `DialogUtil::ConfirmDialog`, a question with a named button and Cancel as default.
@@ -32,7 +33,7 @@ if (!changed.empty() && !DialogUtil::ConfirmDialog("Files changed", list(changed
 - A target that exists without a stamp counts as changed. A new companion file must therefore be stamped by the loader and listed in `filesOfSave`.
 - `filesOfSave` is also the list of files a save backs up, puts back when it fails, and names in the crash marker. A written file that is missing there has no backup.
 - A backup that cannot be made ends the save before anything is written. That includes a backup name that another file of the same save uses: `h.xml` and `h.dat` both need `h.xml~`, and a companion named `h.xml~` needs it too, even before that file exists.
-- A waypoints file is not read when the map itself holds waypoints. It gets no stamp, so the first save asks.
+- A waypoints file is not read when the map itself holds waypoints. It gets no stamp, so the first save asks. Beside a TFS-RUST map it is never read, asked about, moved or written: `filesOfSave` does not list it.
 - With Save As the file dialog has asked about the map itself, so only its companions are checked.
 - Look for abandoned markers only at start, before the first save: a marker with our own process id is then from an earlier run.
 - Tests answer dialogs with a `wxModalDialogHook` and need no display, see `tests/test_editor_save.cpp`.

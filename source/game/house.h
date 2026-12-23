@@ -44,8 +44,8 @@ public:
 	void clean();
 	void addTile(Tile* tile);
 	void removeTile(Tile* tile);
-	// Empties the list of tiles, for a house that moves to another map. The tiles keep its number.
-	void forgetTiles();
+	// Empties the list of tiles and forgets the exit, for a house that moves to another map. The tiles keep its number.
+	void forgetPlaces();
 	size_t size() const;
 	std::string getDescription();
 

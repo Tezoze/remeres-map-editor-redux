@@ -21,7 +21,9 @@
 #include "io/otbm/fast_otbm_reader.h"
 #include <spdlog/spdlog.h>
 
-void TownSerializationOTBM::readTowns(Map& map, FastOTBMNode& mapNode) {
+#include <format>
+
+void TownSerializationOTBM::readTowns(Map& map, FastOTBMNode& mapNode, std::vector<std::string>& left_out) {
 	spdlog::debug("Reading OTBM_TOWNS...");
 	mapNode.forEachChild([&](FastOTBMNode& townNode) {
 		if (townNode.type != OTBM_TOWN) {
@@ -34,12 +36,14 @@ void TownSerializationOTBM::readTowns(Map& map, FastOTBMNode& mapNode) {
 
 		if (const auto* existing_town = map.towns.getTown(town_id)) {
 			spdlog::warn("Duplicate town ID {}, discarding duplicate", town_id);
+			left_out.push_back(std::format("the second town with the number {}", town_id));
 			return;
 		}
 
 		std::string town_name;
 		if (!townNode.stream.getString(town_name) || town_name.empty()) {
 			spdlog::warn("Failed to read valid town name for ID {}", town_id);
+			left_out.push_back(std::format("town {}, which has no name", town_id));
 			return;
 		}
 
@@ -50,8 +54,9 @@ void TownSerializationOTBM::readTowns(Map& map, FastOTBMNode& mapNode) {
 			return;
 		}
 		Position pos = { x, y, z };
-		if (pos.x == 0 || pos.y == 0) {
+		if (pos.x == 0 || pos.y == 0 || pos.z > MAP_MAX_LAYER) {
 			spdlog::warn("Invalid temple position {}:{}:{} for town '{}' (ID {})", pos.x, pos.y, pos.z, town_name, town_id);
+			left_out.push_back(std::format("the town \"{}\" at {}, {}, {}", town_name, pos.x, pos.y, pos.z));
 			return;
 		}
 

@@ -128,6 +128,12 @@ namespace {
 		}
 	}
 
+	// False for a tile that only exists for a spawn, a waypoint or the entrance of a house. These are stored elsewhere.
+	bool standsInMapFile(const Tile& tile) {
+		const TileExtraData* extra = tile.getExtra();
+		return tile.ground || !tile.items.empty() || tile.isHouseTile() || tile.getMapFlags() != 0 || (extra && extra->invalidContent);
+	}
+
 	bool shouldTreatInlineItemAsGround(const Tile& tile) {
 		return !tile.hasGround() && tile.items.empty();
 	}
@@ -141,7 +147,8 @@ void TileSerializationOTBM::readTileArea(
 	std::vector<std::pair<uint32_t, Tile*>>& out_house_tiles,
 	uint64_t& out_tile_count,
 	std::vector<std::pair<uint16_t, Position>>& out_zone_tiles,
-	InlineItemCount& out_inline_items
+	InlineItemCount& out_inline_items,
+	std::vector<Position>& out_repeated_tiles
 ) {
 	uint16_t base_x, base_y;
 	uint8_t base_z;
@@ -180,7 +187,11 @@ void TileSerializationOTBM::readTileArea(
 			tile = map.createTile(x, y, z);
 		}
 
-		if (!tile || tile->size() > 0) {
+		if (!tile) {
+			return;
+		}
+		if (tile->size() > 0) {
+			out_repeated_tiles.emplace_back(x, y, z);
 			return;
 		}
 
@@ -311,6 +322,10 @@ void TileSerializationOTBM::readTileArea(
 		TileOperations::update(tile);
 		if (house_id != 0) {
 			out_house_tiles.emplace_back(house_id, tile);
+			if (server_map) {
+				// Houses are attached later. Until then a tile without items must not pass for an empty one.
+				tile->setHouseID(house_id);
+			}
 		}
 		if (tile->hasZones()) {
 			const Position pos(x, y, z);
@@ -323,6 +338,7 @@ void TileSerializationOTBM::readTileArea(
 
 bool TileSerializationOTBM::writeTileData(const IOMapOTBM& iomap, const Map& map, NodeFileWriteHandle& f, const std::function<bool(int)>& progressCb) {
 	uint32_t tiles_saved = 0;
+	const bool server_map = iomap.version.dialect == MapDialect::TfsRust;
 	bool first = true;
 	int local_x = -1, local_y = -1, local_z = -1;
 
@@ -358,6 +374,9 @@ bool TileSerializationOTBM::writeTileData(const IOMapOTBM& iomap, const Map& map
 				for (int k = 0; k < SpatialHashGrid::TILES_PER_NODE; ++k) {
 					Tile* save_tile = floor->locs[k].get();
 					if (!save_tile || save_tile->size() == 0) {
+						continue;
+					}
+					if (server_map && !standsInMapFile(*save_tile)) {
 						continue;
 					}
 

@@ -31,5 +31,5 @@ map.housefile = CompanionName(Companion::Houses, "forgotten", map.housefile, exi
 - Of several rows for one house the last one counts. Rows of a removed house go with it.
 - A house without tiles is kept. Tiles whose house has no row get none until the house is given a name or an exit.
 - A house without a town, or with one that is not on the map, is valid. "Clear Invalid Houses" keeps it and only clears tiles whose house does not exist.
-- An imported house without an exit stays without one. Its size, and that of the houses it is laid over or merged into, follows the tiles.
+- An imported house without an exit stays without one. One whose exit would lie outside the map loses it. Without its houses, an import brings tiles that belong to no house. Its size, and that of the houses it is laid over or merged into, follows the tiles.
 - Without a `guildhall` attribute the server decides by the name. The attribute is written only when it would decide otherwise.

@@ -4,7 +4,9 @@
 #include "io/otbm/fast_otbm_reader.h"
 #include <spdlog/spdlog.h>
 
-void WaypointSerializationOTBM::readWaypoints(Map& map, FastOTBMNode& mapNode) {
+#include <format>
+
+void WaypointSerializationOTBM::readWaypoints(Map& map, FastOTBMNode& mapNode, std::vector<std::string>& left_out) {
 	spdlog::debug("Reading OTBM_WAYPOINTS...");
 	mapNode.forEachChild([&](FastOTBMNode& waypointNode) {
 		if (waypointNode.type != OTBM_WAYPOINT) {
@@ -24,9 +26,14 @@ void WaypointSerializationOTBM::readWaypoints(Map& map, FastOTBMNode& mapNode) {
 			return;
 		}
 
-		if (name.empty() || x == 0 || y == 0) {
+		if (name.empty() || x == 0 || y == 0 || z > MAP_MAX_LAYER) {
 			spdlog::warn("Discarding malformed waypoint '{}'", name);
+			left_out.push_back(std::format("the waypoint \"{}\" at {}, {}, {}", name, x, y, z));
 			return;
+		}
+
+		if (map.waypoints.getWaypoint(name)) {
+			left_out.push_back(std::format("one of two waypoints named \"{}\"", name));
 		}
 
 		Waypoint wp;

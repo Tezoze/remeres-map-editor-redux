@@ -18,6 +18,9 @@
 #ifndef RME_TOWN_SERIALIZATION_OTBM_H_
 #define RME_TOWN_SERIALIZATION_OTBM_H_
 
+#include <string>
+#include <vector>
+
 class Map;
 class BinaryNode;
 class FastOTBMNode;
@@ -25,7 +28,8 @@ class NodeFileWriteHandle;
 
 class TownSerializationOTBM {
 public:
-	static void readTowns(Map& map, FastOTBMNode& mapNode);
+	/// Names the towns the editor cannot use in `left_out`.
+	static void readTowns(Map& map, FastOTBMNode& mapNode, std::vector<std::string>& left_out);
 	static void writeTowns(const Map& map, NodeFileWriteHandle& f);
 };
 

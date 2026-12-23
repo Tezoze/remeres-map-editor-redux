@@ -37,37 +37,39 @@
 #include <system_error>
 #include <unordered_map>
 
-namespace {
-	// Every file a save replaces or removes, the map itself first.
-	std::vector<std::filesystem::path> filesOfSave(const Map& map, const FileName& map_file) {
-		std::vector<std::filesystem::path> files{map_file.GetFullPath().ToStdWstring()};
-		const auto add = [&](const std::string& companion, std::string_view suffix) {
-			const std::string name = companion.empty() ? nstr(map_file.GetName()) + std::string(suffix) : companion;
-			std::filesystem::path file = MapXMLIO::companionPath(map_file, name);
-			// Two companions may have the same name.
-			if (std::ranges::find(files, file) == files.end()) {
-				files.push_back(std::move(file));
-			}
-		};
-		// Without a name, zones and waypoints get a file only when there is something to write.
-		const auto addOptional = [&](const std::string& companion, std::string_view suffix, bool writes_file) {
-			if (!companion.empty() || writes_file) {
-				add(companion, suffix);
-			}
-		};
-		add(map.getHouseFilename(), "-house.xml");
-		if (map.getVersion().otbm == MAP_OTBM_5) {
-			add(map.getMonsterFilename(), "-monster.xml");
-			add(map.getNpcFilename(), "-npc.xml");
-			addOptional(map.getZoneFilename(), "-zones.xml", !map.zones.empty());
-		} else {
-			add(map.getSpawnFilename(), "-spawn.xml");
+std::vector<std::filesystem::path> EditorPersistence::filesOfSave(const Map& map, const FileName& map_file) {
+	std::vector<std::filesystem::path> files{map_file.GetFullPath().ToStdWstring()};
+	const auto add = [&](const std::string& companion, std::string_view suffix) {
+		const std::string name = companion.empty() ? nstr(map_file.GetName()) + std::string(suffix) : companion;
+		std::filesystem::path file = MapXMLIO::companionPath(map_file, name);
+		// Two companions may have the same name.
+		if (std::ranges::find(files, file) == files.end()) {
+			files.push_back(std::move(file));
 		}
-		const auto format = static_cast<Config::WaypointStorageFormat>(g_settings.getInteger(Config::WAYPOINT_STORAGE_FORMAT));
-		addOptional(map.getWaypointFilename(), "-waypoint.xml", format != Config::WaypointStorageFormat::OTBM && !map.waypoints.empty());
-		return files;
+	};
+	// Without a name, zones and waypoints get a file only when there is something to write.
+	const auto addOptional = [&](const std::string& companion, std::string_view suffix, bool writes_file) {
+		if (!companion.empty() || writes_file) {
+			add(companion, suffix);
+		}
+	};
+	add(map.getHouseFilename(), "-house.xml");
+	if (map.getVersion().otbm == MAP_OTBM_5) {
+		add(map.getMonsterFilename(), "-monster.xml");
+		add(map.getNpcFilename(), "-npc.xml");
+		addOptional(map.getZoneFilename(), "-zones.xml", !map.zones.empty());
+	} else {
+		add(map.getSpawnFilename(), "-spawn.xml");
 	}
+	// A waypoints file beside a server map is not ours.
+	if (!map.isTfsRust()) {
+		const auto format = IOMapOTBM::waypointStorage(map);
+		addOptional(map.getWaypointFilename(), "-waypoint.xml", format != Config::WaypointStorageFormat::OTBM && !map.waypoints.empty());
+	}
+	return files;
+}
 
+namespace {
 	// A file of a save and what the save set aside to undo it.
 	struct SavedFile {
 		std::filesystem::path target;
@@ -611,7 +613,8 @@ void EditorPersistence::importHouses(Editor& editor, Map& imported_map, const Po
 		const Position oldexit = imported_house->getExit();
 		// A house without an exit gets none.
 		const Position newexit = oldexit == Position() ? Position() : oldexit + offset;
-		imported_house->setExit(nullptr, Position()); // Reset it
+		// Its tiles come back at their new places when they are imported.
+		imported_house->forgetPlaces();
 
 		bool skip = false;
 		switch (house_import_type) {
@@ -668,8 +671,6 @@ void EditorPersistence::importHouses(Editor& editor, Map& imported_map, const Po
 		uint32_t house_id = imported_house->getID();
 		// Its row in the other file means nothing here.
 		imported_house->file_id = 0;
-		// They come back at their new places when the tiles are imported.
-		imported_house->forgetTiles();
 		if (!editor.map.houses.addHouse(std::move(hit->second))) {
 			spdlog::warn("Failed to add house {} during import (duplicate ID)", house_id);
 		}
@@ -848,13 +849,19 @@ bool EditorPersistence::importMap(
 			house->addTile(import_tile);
 		} else {
 			import_tile->setLocation(location);
+			// Its number may belong to another house here.
+			import_tile->setHouse(nullptr);
 		}
 
 		if (offset != Position(0, 0, 0)) {
-			for (auto& item : import_tile->items) {
-				if (Teleport* teleport = dynamic_cast<Teleport*>(item.get()); teleport && teleport->isDestinationSet()) {
+			const auto move_target = [&offset](Item* item) {
+				if (Teleport* teleport = dynamic_cast<Teleport*>(item); teleport && teleport->isDestinationSet()) {
 					teleport->setDestination(teleport->getDestination() + offset);
 				}
+			};
+			move_target(import_tile->ground.get());
+			for (auto& item : import_tile->items) {
+				move_target(item.get());
 			}
 		}
 

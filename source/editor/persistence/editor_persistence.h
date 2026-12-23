@@ -7,9 +7,11 @@
 #include "util/common.h"
 #include <wx/string.h>
 #include <exception>
+#include <filesystem>
 #include <map>
 #include <optional>
 #include <unordered_map>
+#include <vector>
 
 class Editor;
 class Map;
@@ -32,6 +34,9 @@ public:
 		bool showdialog
 	);
 	static bool importMiniMap(Editor& editor, FileName filename, int import, int import_x_offset, int import_y_offset, int import_z_offset);
+
+	// Every file a save replaces or removes, the map itself first.
+	static std::vector<std::filesystem::path> filesOfSave(const Map& map, const FileName& map_file);
 
 	// Names the companion files of a map after its new file name.
 	static void nameCompanions(Map& map, const std::string& stem);
