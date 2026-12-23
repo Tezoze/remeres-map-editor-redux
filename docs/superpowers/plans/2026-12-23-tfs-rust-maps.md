@@ -598,7 +598,7 @@ Borders compare per kind: the four old flags with each other, refresh only with 
 | `preview_drawer.cpp:75` | paste preview |
 | `tile_color_calculator.cpp:23` | tint in "show only colours" |
 | `drawing_options.{h,cpp}`, `settings.{h,cpp}` | `show_refresh_tiles` (on), colour, blend mode; new keys go before `LAST` |
-| `overlay_defaults.h`, `preferences_dialog.{h,cpp}` | row "Refresh Tiles", default colour 180, 255, 64 with alpha 71; both arrays grow from 9 to 10 |
+| `overlay_defaults.h`, `preferences_dialog.{h,cpp}` | row "Refresh Tiles", default colour 0, 240, 255 with alpha 100 (cyan, since 2026-12-24; the first one, yellow-green, was lost on jungle grass, and orange is the colour of no-logout zones); both arrays grow from 9 to 10 |
 | `main_menubar.h`, `menubar_action_manager.cpp`, `view_settings_handler.cpp`, `data/menubar.xml` | "Show refresh tiles", Shift+R |
 
 - [x] **Step 1: Write the failing tests:** `ZoneMaskOf(33, true, true) == 17`, `ZoneMaskOf(33, false, true) == 16`, `ZoneMaskOf(40, true, false) == 4`; `refresh_bit_is_free` (no overlap with any other `ZONE_FLAG_*`); `pz_border_stays_next_to_refresh`; `refresh_has_no_border_inside`.

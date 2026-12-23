@@ -129,7 +129,7 @@ An 8.60 view of the same maps later needs one more client entry (rules version 8
 My choices, tell me if you want them different:
 
 - Several monsters on one tile are shown as one picture with a label such as "Valkyrie x2", and edited in a list.
-- Refresh tiles are yellow-green, without a text badge, because they can fill the whole screen.
+- Refresh tiles are cyan, without a text badge, because they can fill the whole screen.
 
 ## 7. Left out on purpose
 
