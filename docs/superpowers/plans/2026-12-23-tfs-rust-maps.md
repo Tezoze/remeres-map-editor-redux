@@ -101,7 +101,7 @@ Ignored on purpose: grouping of tiles into areas, tile order, escape bytes, inli
 
 Nothing else is ignored. The reader is as strict as the server (`crates/tfs-rust-content/src/otbm.rs`): properties after a child node, an unknown map or tile attribute, an unknown node, a child of an item that is not an item, or two tiles at one position give exit 2 with the file offset. An unknown item attribute is compared as bytes. The XML comparisons report every element and attribute, also unknown ones.
 
-- [ ] **Step 1: Write the failing tests.** Each row changes one thing and expects exactly one difference of that kind; "none" expects an empty list.
+- [x] **Step 1: Write the failing tests.** Each row changes one thing and expects exactly one difference of that kind; "none" expects an empty list.
 
 | Test | Change | Kind |
 |---|---|---|
@@ -119,16 +119,16 @@ Nothing else is ignored. The reader is as strict as the server (`crates/tfs-rust
 | `strict_reader_refuses` | one row for each refusal listed above | error, not a difference |
 | `unknown_xml_attribute` | `note="x"` removed from a house, a spawn and a creature | `House`, `Spawn`, `SpawnEntry` |
 
-- [ ] **Step 2: Run `test_map_diff` and see it fail.** Expected: does not link (functions missing).
-- [ ] **Step 3: Implement the reader and comparison.** Keep position, file offset and a 64-bit hash per tile, and decode a tile again only when the hashes differ, so 8 million tiles fit in memory. No include from `source/` except `ext/pugixml.hpp`.
-- [ ] **Step 4: Run `test_map_diff` and see it pass.**
-- [ ] **Step 5: Prove it on the real loss of October.** In a temporary folder:
+- [x] **Step 2: Run `test_map_diff` and see it fail.** Expected: does not link (functions missing).
+- [x] **Step 3: Implement the reader and comparison.** Keep position, file offset and a 64-bit hash per tile, and decode a tile again only when the hashes differ, so 8 million tiles fit in memory. No include from `source/` except `ext/pugixml.hpp`.
+- [x] **Step 4: Run `test_map_diff` and see it pass.**
+- [x] **Step 5: Prove it on the real loss of October.** In a temporary folder:
 ```
 git -C /home/jessec/TFS-RUST show 8d80d90e~1:data/world/forgotten.otbm > a.otbm
 git -C /home/jessec/TFS-RUST show 8d80d90e:data/world/forgotten.otbm > b.otbm
 build-arch/map_diff a.otbm b.otbm; echo $?
 ```
-Expected: exit 1. Lost attributes: 113 keyhole numbers (24), 58 door quests (25), 55 quest values (26), 47 door levels (27), 11 key numbers (23). Three contained items lost, 72 tiles with another order, house file name changed in the header.
+Expected: exit 1. Lost attributes: 113 keyhole numbers (24), 58 door quests (25), 55 quest values (26), 47 door levels (27), 10 key numbers (23). Three contained items lost; one of them is key 2969, whose key number is the eleventh and is shown in its line under Contents. 72 tiles with another order, house file name changed in the header.
 
 ### Task 3: A save cannot destroy what was not loaded
 

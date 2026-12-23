@@ -429,3 +429,15 @@ add_test(NAME test_bulk_spawn_operations COMMAND test_bulk_spawn_operations)
 
 # --- Unit tests for system-wide standard font decision logic ---
 rme_add_catch2_test(test_theme_font tests/test_theme_font.cpp)
+
+# --- Compare program for maps, spawns and houses; shares no code with the editor (docs/build/map-diff.md) ---
+set(RME_MAP_DIFF_SOURCES
+	tools/map_diff/difference.cpp
+	tools/map_diff/map_xml_meaning.cpp
+	tools/map_diff/otbm_meaning.cpp
+)
+add_executable(map_diff tools/map_diff/main.cpp ${RME_MAP_DIFF_SOURCES})
+set_target_properties(map_diff PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
+target_include_directories(map_diff PRIVATE source)
+rme_add_catch2_test(test_map_diff tests/test_map_diff.cpp ${RME_MAP_DIFF_SOURCES})
+target_include_directories(test_map_diff PRIVATE tests tools)
