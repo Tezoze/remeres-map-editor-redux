@@ -201,6 +201,10 @@ namespace rme::app::client_config {
     struct ClientProfileRecord;
 } // namespace rme::app::client_config
 
+namespace rme::tfs_rust {
+	struct DataRoot;
+}
+
 class ClientVersion : boost::noncopyable {
 public:
 	ClientVersion(OtbVersion otb, std::string versionName, wxString path);
@@ -449,11 +453,27 @@ public:
 		return item_definition_mode;
 	}
 
+	uint32_t getRulesVersion() const {
+		return rules_version;
+	}
+	void setRulesVersion(uint32_t v) {
+		rules_version = v;
+	}
+
+	const std::vector<std::string>& getServerMaps() const {
+		return server_maps;
+	}
+	void setServerMaps(std::vector<std::string> v) {
+		server_maps = std::move(v);
+	}
+
 	FileName getDataPath() const;
 	FileName getLocalDataPath() const;
     FileName getItemsOtbPath(const wxString& modular_data_path) const;
-	/// The items.ron this client is set up with. Empty for other clients and without a path.
+	/// The items.ron this client is set up with, for new maps and maps outside a server folder. Empty for other clients and without a path.
 	[[nodiscard]] ItemCatalogSource getItemCatalogSource() const;
+	/// The items.ron of the server a map belongs to. Empty for other clients.
+	[[nodiscard]] ItemCatalogSource getItemCatalogSource(const rme::tfs_rust::DataRoot& data) const;
 	FileName getClientPath() const {
 		return client_path;
 	}
@@ -476,7 +496,9 @@ private:
 		std::string metadata_file;
 		std::string sprites_file;
         std::string items_db_file;
-        bool is_transparent;
+		uint32_t rules_version = 0;
+		std::vector<std::string> server_maps;
+		bool is_transparent;
 		bool is_extended;
 		bool has_frame_durations;
 		bool has_frame_groups;
@@ -502,6 +524,8 @@ private:
 	std::string metadata_file;
 	std::string sprites_file;
     std::string items_db_file;
+	uint32_t rules_version = 0;
+	std::vector<std::string> server_maps;
 
 	std::vector<MapVersionID> map_versions_supported;
 	std::vector<ClientData> data_versions;
@@ -515,6 +539,9 @@ private:
 	ItemDefinitionMode item_definition_mode = ItemDefinitionMode::DatOtb;
 
 private:
+	/// Pictures for items this client does not have, kept beside its brushes. They only change what is drawn.
+	void addEditorItemChanges(ItemCatalogSource& source) const;
+
 	static void loadVersionsFromTOML(const std::string& configPath);
 
     // Saved user profiles (saved_clients.toml) and immutable catalog templates (data/clients.toml)

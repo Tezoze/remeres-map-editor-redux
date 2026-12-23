@@ -1241,3 +1241,43 @@ sprSignature = '57BBD603'
 spritesFile = 'Tibia.spr'
 transparency = false
 version = 1098
+
+[[clients]]
+configType = 'dat_ron'
+datSignature = '439D5A33'
+dataDirectory = 'tfs-772'
+description = 'TFS-RUST server, items from items.ron'
+extended = false
+frameDurations = false
+frameGroups = false
+metadataFile = 'Tibia.dat'
+name = 'TFS-RUST 7.72'
+otbId = 7
+otbMajor = 2
+otbmVersions = [ 3 ]
+rulesVersion = 0
+serverMaps = [ 'forgotten' ]
+sprSignature = '439852BE'
+spritesFile = 'Tibia.spr'
+transparency = false
+version = 772
+
+[[clients]]
+configType = 'dat_ron'
+datSignature = '437B2B8F'
+dataDirectory = 'tfs-755'
+description = 'TFS-RUST server, items from items.ron'
+extended = false
+frameDurations = false
+frameGroups = false
+metadataFile = 'Tibia.dat'
+name = 'TFS-RUST 7.55'
+otbId = 7
+otbMajor = 2
+otbmVersions = [ 3 ]
+rulesVersion = 740
+serverMaps = [ 'map750' ]
+sprSignature = '434F9CDE'
+spritesFile = 'Tibia.spr'
+transparency = false
+version = 755

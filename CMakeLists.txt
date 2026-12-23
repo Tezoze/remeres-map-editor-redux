@@ -367,6 +367,10 @@ rme_add_catch2_test(
 	source/app/client_config/client_asset_resolver.cpp
 )
 target_link_libraries(test_saved_clients_store PRIVATE tomlplusplus::tomlplusplus)
+target_compile_definitions(test_saved_clients_store PRIVATE RME_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+
+# --- Unit tests for finding the TFS-RUST server folder of a map and its item changes ---
+rme_add_catch2_test(test_tfs_rust_data tests/test_tfs_rust_data.cpp source/io/tfs_rust_data.cpp)
 
 # --- Unit tests for Preferences model and overlay defaults ---
 rme_add_catch2_test(test_preferences_model tests/test_preferences_model.cpp source/app/preferences/preferences_model.cpp)

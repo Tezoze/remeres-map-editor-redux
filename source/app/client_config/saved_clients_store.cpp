@@ -87,8 +87,17 @@ namespace rme::app::client_config {
                     }
                 }
 
-                rec.datSignature = ParseHexNode((*tbl)["datSignature"]);
-                rec.sprSignature = ParseHexNode((*tbl)["sprSignature"]);
+				rec.rulesVersion = static_cast<uint32_t>(std::max<int64_t>(0, (*tbl)["rulesVersion"].value_or<int64_t>(0)));
+				if (const auto* maps = (*tbl)["serverMaps"].as_array()) {
+					for (const auto& map : *maps) {
+						if (std::string mapName = TrimUtf8(map.value_or(std::string())); !mapName.empty()) {
+							rec.serverMaps.push_back(std::move(mapName));
+						}
+					}
+				}
+
+				rec.datSignature = ParseHexNode((*tbl)["datSignature"]);
+				rec.sprSignature = ParseHexNode((*tbl)["sprSignature"]);
                 rec.metadataFile = (*tbl)["metadataFile"].value_or(
                     (rec.definitionMode == ItemDefinitionMode::ProtobufOnly || rec.definitionMode == ItemDefinitionMode::ProtobufOtb)
                         ? std::string("appearances.dat")
@@ -178,9 +187,16 @@ namespace rme::app::client_config {
         }
     }
 
-    toml::table SerializeSavedClientsToToml(std::span<const ClientProfileRecord> records)
-    {
-        toml::table root;
+	SavedClientsLoadResult LoadSavedClients(const std::filesystem::path& found, const std::filesystem::path& own) {
+		SavedClientsLoadResult result = LoadSavedClientsFromFile(found);
+		if (result.ok && found != own) {
+			result.saved = SaveSavedClientsToFile(own, result.profiles);
+		}
+		return result;
+	}
+
+	toml::table SerializeSavedClientsToToml(std::span<const ClientProfileRecord> records) {
+		toml::table root;
         toml::array arr;
 
         bool seenDefault = false;
@@ -220,8 +236,19 @@ namespace rme::app::client_config {
             }
             obj.insert_or_assign("otbmVersions", std::move(otbmArr));
 
-            const bool markDefault = rec.isDefault && !seenDefault;
-            if (markDefault) {
+			if (rec.rulesVersion != 0) {
+				obj.insert_or_assign("rulesVersion", static_cast<int64_t>(rec.rulesVersion));
+			}
+			if (!rec.serverMaps.empty()) {
+				toml::array maps;
+				for (const std::string& map : rec.serverMaps) {
+					maps.push_back(map);
+				}
+				obj.insert_or_assign("serverMaps", std::move(maps));
+			}
+
+			const bool markDefault = rec.isDefault && !seenDefault;
+			if (markDefault) {
                 seenDefault = true;
             }
             obj.insert_or_assign("default", markDefault);
@@ -231,9 +258,9 @@ namespace rme::app::client_config {
 
         root.insert_or_assign("clients", std::move(arr));
         return root;
-    }
+	}
 
-    bool SaveSavedClientsToFile(const std::filesystem::path& path, std::span<const ClientProfileRecord> records)
+	bool SaveSavedClientsToFile(const std::filesystem::path& path, std::span<const ClientProfileRecord> records)
     {
         if (path.empty()) {
             return false;
@@ -459,11 +486,13 @@ namespace rme::app::client_config {
             if (rec.otbmVersions.empty()) {
                 rec.otbmVersions.push_back(4);
             }
-            if (d.isDefault) {
-                defaultIndex = i;
+			rec.rulesVersion = d.rulesVersion;
+			rec.serverMaps = d.serverMaps;
+			if (d.isDefault) {
+				defaultIndex = i;
                 staged.defaultProtocolId = static_cast<int>(d.otbId);
-            }
-            staged.records.push_back(std::move(rec));
+			}
+			staged.records.push_back(std::move(rec));
         }
 
         if (defaultIndex.has_value()) {

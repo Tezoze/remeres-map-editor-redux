@@ -45,9 +45,9 @@ namespace rme::ui::dialogs {
         void OnSave();
         void OnCloseButton();
 
-        bool CommitDraftsToRegistry(bool saveToDisk);
-        [[nodiscard]] bool EnsureDetectionIdleOrWarn();
-        void SelectTableRowForDraftId(uint64_t draftId);
+		bool CommitDraftsToRegistry();
+		[[nodiscard]] bool EnsureDetectionIdleOrWarn();
+		void SelectTableRowForDraftId(uint64_t draftId);
         void ResizeTableColumns();
 
         std::vector<rme::app::client_config::ClientConfigDraft> m_drafts;

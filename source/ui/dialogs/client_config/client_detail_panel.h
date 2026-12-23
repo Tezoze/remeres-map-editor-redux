@@ -69,8 +69,12 @@ namespace rme::ui::dialogs {
         void UpdateParserBadge(uint32_t version, bool isProtobuf);
         void SetExtendedSectionsVisible(bool visible);
         void SyncHighlightsFromDraft();
-        void MarkFieldEdited(wxWindow* widget, std::string_view key);
-        void OnDataDirectoryCommitted();
+		[[nodiscard]] rme::app::client_config::DataSourceKind CurrentSource() const;
+		void ShowDraft();
+		void ShowMapSettings();
+		void CommitMapSettingsToDraft();
+		void MarkFieldEdited(wxWindow* widget, std::string_view key);
+		void OnDataDirectoryCommitted();
         void RunAsyncDetection();
         void InvalidatePendingDetection();
         [[nodiscard]] int FindVersionSelectionForDraft(const rme::app::client_config::ClientConfigDraft& draft) const;
@@ -112,9 +116,11 @@ namespace rme::ui::dialogs {
         rme::ui::controls::PathPickerRow* m_metadataFileRow = nullptr;
         rme::ui::controls::PathPickerRow* m_spritesFileRow = nullptr;
         rme::ui::controls::PathPickerRow* m_itemsDbRow = nullptr;
+		wxTextCtrl* m_rulesVersionEdit = nullptr;
+		wxTextCtrl* m_serverMapsEdit = nullptr;
 
-        // Section 3 & 4: Compatibility + Signatures
-        wxBoxSizer* m_pairRowSizer = nullptr;
+		// Section 3 & 4: Compatibility + Signatures
+		wxBoxSizer* m_pairRowSizer = nullptr;
         std::unique_ptr<rme::ui::controls::SectionBox> m_compatSec;
         wxTextCtrl* m_otbIdEdit = nullptr;
         wxTextCtrl* m_otbMajorEdit = nullptr;

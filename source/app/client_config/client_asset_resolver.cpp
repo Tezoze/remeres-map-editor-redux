@@ -8,6 +8,7 @@
 #include <set>
 #include <system_error>
 #include <unordered_set>
+#include <utility>
 
 namespace rme::app::client_config {
 
@@ -83,8 +84,10 @@ namespace rme::app::client_config {
             case ItemDefinitionMode::ProtobufOtb:
             case ItemDefinitionMode::ProtobufOnly:
                 return DataSourceKind::Proto;
-            case ItemDefinitionMode::DatOtb:
-            default:
+			case ItemDefinitionMode::DatRon:
+				return DataSourceKind::Ron;
+			case ItemDefinitionMode::DatOtb:
+			default:
                 return DataSourceKind::Otb;
         }
     }
@@ -98,8 +101,10 @@ namespace rme::app::client_config {
                 return ItemDefinitionMode::DatOnly;
             case DataSourceKind::Proto:
                 return preserveProtobufOtb ? ItemDefinitionMode::ProtobufOtb : ItemDefinitionMode::ProtobufOnly;
-            case DataSourceKind::Otb:
-            default:
+			case DataSourceKind::Ron:
+				return ItemDefinitionMode::DatRon;
+			case DataSourceKind::Otb:
+			default:
                 return ItemDefinitionMode::DatOtb;
         }
     }
@@ -114,21 +119,26 @@ namespace rme::app::client_config {
             case ItemDefinitionMode::ProtobufOtb:
             case ItemDefinitionMode::ProtobufOnly:
                 return "PROTO";
-            case ItemDefinitionMode::DatOtb:
-            default:
+			case ItemDefinitionMode::DatRon:
+				return "RON";
+			case ItemDefinitionMode::DatOtb:
+			default:
                 return "OTB";
         }
     }
 
-    std::string StripDataPrefix(std::string_view raw)
-    {
-        while (raw.starts_with("data/") || raw.starts_with("data\\")) {
+	bool FindsItemsOtb(DataSourceKind source, bool preserveProtobufOtb) noexcept {
+		return source == DataSourceKind::Otb || source == DataSourceKind::Srv || (source == DataSourceKind::Proto && preserveProtobufOtb);
+	}
+
+	std::string StripDataPrefix(std::string_view raw) {
+		while (raw.starts_with("data/") || raw.starts_with("data\\")) {
             raw.remove_prefix(5);
         }
         return std::string(raw);
-    }
+	}
 
-    std::string
+	std::string
     NormalizeDataDirForStorage(std::string_view raw, const std::filesystem::path& dataRootDir, const std::filesystem::path& appDir)
     {
         const std::string trimmed = TrimCopy(raw);
@@ -382,17 +392,43 @@ namespace rme::app::client_config {
         return out;
     }
 
-    std::string ToNativePathString(const std::filesystem::path& p)
-    {
-        if (p.empty()) {
+	std::vector<std::string> ParseServerMaps(std::string_view raw) {
+		std::vector<std::string> maps;
+		while (!raw.empty()) {
+			const size_t comma = raw.find(',');
+			std::string name = TrimCopy(raw.substr(0, comma));
+			raw.remove_prefix(comma == std::string_view::npos ? raw.size() : comma + 1);
+			if (LowercaseCopy(name).ends_with(".otbm")) {
+				name.resize(name.size() - std::string_view(".otbm").size());
+			}
+			if (!name.empty() && std::ranges::find(maps, name) == maps.end()) {
+				maps.push_back(std::move(name));
+			}
+		}
+		return maps;
+	}
+
+	std::string FormatServerMaps(std::span<const std::string> maps) {
+		std::string out;
+		for (const std::string& map : maps) {
+			if (!out.empty()) {
+				out += ", ";
+			}
+			out += map;
+		}
+		return out;
+	}
+
+	std::string ToNativePathString(const std::filesystem::path& p) {
+		if (p.empty()) {
             return {};
         }
         std::filesystem::path native = NormalizeAbsolute(p);
         native.make_preferred();
         return PathToUtf8(native);
-    }
+	}
 
-    std::string MakeRelativeIfInsideDir(const std::filesystem::path& p, const std::filesystem::path& baseDir)
+	std::string MakeRelativeIfInsideDir(const std::filesystem::path& p, const std::filesystem::path& baseDir)
     {
         if (p.empty()) {
             return {};
@@ -413,10 +449,10 @@ namespace rme::app::client_config {
     {
         ClientAssetResolveResult result;
         const bool isProto = (request.dataSource == DataSourceKind::Proto);
-        const bool noOtb = (request.dataSource == DataSourceKind::Dat) || (isProto && !request.preserveProtobufOtb);
+		const bool findsOtb = FindsItemsOtb(request.dataSource, request.preserveProtobufOtb);
 
-        const std::string defaultMeta = isProto ? "appearances.dat" : "Tibia.dat";
-        const std::string defaultSpr = isProto ? "catalog-content.json" : "Tibia.spr";
+		const std::string defaultMeta = isProto ? "appearances.dat" : "Tibia.dat";
+		const std::string defaultSpr = isProto ? "catalog-content.json" : "Tibia.spr";
 
         std::string pathStr = TrimCopy(request.rawClientPath);
         const std::string metaRaw = TrimCopy(request.rawMetadataFile);
@@ -555,17 +591,17 @@ namespace rme::app::client_config {
                 result.resolvedSpritesFile = ToNativePathString(sprCandidate);
             }
 
-            if (!noOtb) {
-                const std::filesystem::path clientOtb = fsClientPath / "items.otb";
-                if (std::filesystem::exists(clientOtb, ec)) {
+			if (findsOtb) {
+				const std::filesystem::path clientOtb = fsClientPath / "items.otb";
+				if (std::filesystem::exists(clientOtb, ec)) {
                     result.resolvedItemsDb = ToNativePathString(clientOtb);
                     result.itemsDbFromClientPath = true;
                 } else if (!resolvedDataPath.empty() && std::filesystem::exists(resolvedDataPath / "items.otb", ec)) {
                     result.resolvedItemsDb = MakeRelativeIfInsideDir(resolvedDataPath / "items.otb", request.appDir);
                 }
-            }
-        } else {
-            if (!metaRaw.empty()) {
+			}
+		} else {
+			if (!metaRaw.empty()) {
                 const auto mp = resolveAgainstApp(metaRaw);
                 if (std::filesystem::exists(mp, ec)) {
                     result.resolvedMetadataFile = ToNativePathString(mp);
@@ -579,12 +615,12 @@ namespace rme::app::client_config {
                 }
             }
 
-            if (!noOtb && !resolvedDataPath.empty() && std::filesystem::exists(resolvedDataPath / "items.otb", ec)) {
-                result.resolvedItemsDb = MakeRelativeIfInsideDir(resolvedDataPath / "items.otb", request.appDir);
-            }
-        }
+			if (findsOtb && !resolvedDataPath.empty() && std::filesystem::exists(resolvedDataPath / "items.otb", ec)) {
+				result.resolvedItemsDb = MakeRelativeIfInsideDir(resolvedDataPath / "items.otb", request.appDir);
+			}
+		}
 
-        if (request.detected) {
+		if (request.detected) {
             result.datSignature = request.detected->datSignature;
             result.sprSignature = request.detected->sprSignature;
             result.transparency = request.detected->transparency;
@@ -668,16 +704,18 @@ namespace rme::app::client_config {
             return p;
         };
 		const std::string nextItemsDb = UsesItemsFile(candidate.definitionMode) ? candidate.itemsDbPath : std::string();
+		const bool rulesChanged
+			= candidate.definitionMode == ItemDefinitionMode::DatRon && baseline->rulesVersion != candidate.rulesVersion;
 		const bool datFormatChanged = !candidate.isProtobuf() && baseline->datFormat != ResolveDatFormatForVersion(candidate.version);
-        return trimTrailingSeparators(baseline->clientPath) != trimTrailingSeparators(candidate.clientPath)
-            || baseline->dataDirectory != candidate.dataDirectory || baseline->metadataFile != candidate.metadataFile
-            || baseline->spritesFile != candidate.spritesFile || baseline->itemsDbFile != nextItemsDb
-            || baseline->definitionMode != candidate.definitionMode || datFormatChanged || baseline->transparency != candidate.transparency
-            || baseline->extended != candidate.extended || baseline->frameDurations != candidate.frameDurations
-            || baseline->frameGroups != candidate.frameGroups;
-    }
+		return trimTrailingSeparators(baseline->clientPath) != trimTrailingSeparators(candidate.clientPath)
+			|| baseline->dataDirectory != candidate.dataDirectory || baseline->metadataFile != candidate.metadataFile
+			|| baseline->spritesFile != candidate.spritesFile || baseline->itemsDbFile != nextItemsDb || rulesChanged
+			|| baseline->definitionMode != candidate.definitionMode || datFormatChanged || baseline->transparency != candidate.transparency
+			|| baseline->extended != candidate.extended || baseline->frameDurations != candidate.frameDurations
+			|| baseline->frameGroups != candidate.frameGroups;
+	}
 
-    std::string ResolveCommittedItemsDbPath(
+	std::string ResolveCommittedItemsDbPath(
         std::string_view rawItemsDbPath, bool itemsDbUserOverwritten, bool autoItemsDbFromClientPath, bool detectionPending,
         std::string_view clientRootDir
     )
@@ -711,10 +749,162 @@ namespace rme::app::client_config {
         return NormalizePathForCompare(draftPath) == NormalizePathForCompare(resolution.resolvedItemsDb);
     }
 
-    std::vector<VersionComboEntry>
-    BuildVersionComboEntries(std::span<const ClientConfigDraft> templates, DataSourceKind source, bool includePlaceholder)
-    {
-        std::vector<VersionComboEntry> entries;
+	namespace {
+
+		/// Whether a template without a match of its own may stand in for this source.
+		bool MayStandIn(const ClientConfigDraft& tpl, DataSourceKind source) noexcept {
+			return source == DataSourceKind::Ron || tpl.definitionMode != ItemDefinitionMode::DatRon;
+		}
+
+		std::string NameFromTemplate(const ClientConfigDraft& tpl) {
+			const bool complete = tpl.definitionMode == ItemDefinitionMode::DatRon || tpl.name.starts_with("Tibia ");
+			return complete ? tpl.name : "Tibia " + tpl.name;
+		}
+
+		bool HasOwnName(const ClientConfigDraft& draft) {
+			return !draft.name.empty() && !draft.name.starts_with("New Client") && draft.name != draft.baseTemplate
+				&& draft.name != "Tibia " + draft.baseTemplate;
+		}
+
+		ClientFileSettings FileSettingsOf(const ClientConfigDraft& draft) {
+			return {
+				.version = draft.version,
+				.metadataFile = draft.metadataFile,
+				.spritesFile = draft.spritesFile,
+				.datSignature = draft.datSignature,
+				.sprSignature = draft.sprSignature,
+				.transparency = draft.transparency,
+				.extended = draft.extended,
+				.frameDurations = draft.frameDurations,
+				.frameGroups = draft.frameGroups,
+			};
+		}
+
+		void SetFileSettings(ClientConfigDraft& draft, const ClientFileSettings& files) {
+			draft.metadataFile = files.metadataFile;
+			draft.spritesFile = files.spritesFile;
+			draft.datSignature = files.datSignature;
+			draft.sprSignature = files.sprSignature;
+			draft.transparency = files.transparency;
+			draft.extended = files.extended;
+			draft.frameDurations = files.frameDurations;
+			draft.frameGroups = files.frameGroups;
+		}
+
+		/// Returns false when nothing is known yet for this version, so a template has to give the settings.
+		bool SwapSourceSettings(ClientConfigDraft& draft, bool toRon) {
+			ItemSourceSettings current{
+				.version = draft.version,
+				.name = draft.name,
+				.baseTemplate = draft.baseTemplate,
+				.dataDirectory = draft.dataDirectory,
+				.dataDirUserOverwritten = draft.dataDirUserOverwritten,
+				.otbId = draft.otbId,
+				.otbMajor = draft.otbMajor,
+				.otbmVersions = draft.otbmVersions,
+				.itemsDbPath = draft.itemsDbPath,
+				.itemsDbUserOverwritten = draft.itemsDbUserOverwritten,
+			};
+			const auto other = std::exchange(draft.otherSourceSettings, std::move(current));
+			// A path that was not typed in is looked up again, because the client folder may be another one now.
+			draft.itemsDbUserOverwritten = other && other->itemsDbUserOverwritten;
+			draft.itemsDbPath = draft.itemsDbUserOverwritten ? other->itemsDbPath : std::string();
+			if (toRon) {
+				// The numbers every TFS-RUST map has in its header.
+				draft.otbId = 7;
+				draft.otbMajor = 2;
+				draft.otbmVersions = {3};
+			}
+			if (!other) {
+				return false;
+			}
+			draft.otbId = other->otbId;
+			draft.otbMajor = other->otbMajor;
+			draft.otbmVersions = other->otbmVersions;
+			if (other->version != draft.version) {
+				return false;
+			}
+			if (!HasOwnName(draft)) {
+				draft.name = other->name;
+			}
+			draft.baseTemplate = other->baseTemplate;
+			draft.dataDirectory = other->dataDirectory;
+			draft.dataDirUserOverwritten = other->dataDirUserOverwritten;
+			return true;
+		}
+
+		/// Applies the template of the new source; the client files stay the same ones.
+		void ApplyTemplateOfSource(ClientConfigDraft& draft, const ClientConfigDraft& tpl) {
+			const std::optional<std::string> ownName = HasOwnName(draft) ? std::optional(draft.name) : std::nullopt;
+			const ClientFileSettings files = FileSettingsOf(draft);
+			ApplyTemplate(draft, tpl);
+			if (ownName) {
+				draft.name = *ownName;
+			}
+			if (files.datSignature != 0 || files.sprSignature != 0) {
+				SetFileSettings(draft, files);
+			}
+			draft.baseTemplate = tpl.name;
+		}
+
+	} // namespace
+
+	const ClientConfigDraft* FindTemplate(
+		std::span<const ClientConfigDraft> templates,
+		std::string_view templateName,
+		uint32_t version,
+		DataSourceKind source
+	) noexcept {
+		const auto first = [&](auto&& matches) -> const ClientConfigDraft* {
+			const auto it = std::ranges::find_if(templates, matches);
+			return it == templates.end() ? nullptr : &*it;
+		};
+		if (!templateName.empty()) {
+			if (const auto* named = first([&](const auto& tpl) { return tpl.name == templateName; })) {
+				return named;
+			}
+		}
+		if (const auto* same
+			= first([&](const auto& tpl) { return tpl.version == version && ToDataSourceKind(tpl.definitionMode) == source; })) {
+			return same;
+		}
+		return first([&](const auto& tpl) { return tpl.version == version && MayStandIn(tpl, source); });
+	}
+
+	void ApplyTemplate(ClientConfigDraft& draft, const ClientConfigDraft& tpl) {
+		const bool isRon = draft.definitionMode == ItemDefinitionMode::DatRon;
+		const bool hasPlaceholderName = draft.name.empty() || draft.name == "New Client" || draft.name.starts_with("New Client ")
+			|| draft.name.starts_with("Tibia ") || draft.name == draft.baseTemplate;
+		if (hasPlaceholderName) {
+			draft.name = NameFromTemplate(tpl);
+		}
+		if (draft.description.empty() || draft.description == "New Client") {
+			draft.description = tpl.description;
+		}
+		if (!isRon) {
+			draft.otbId = tpl.otbId;
+			draft.otbMajor = tpl.otbMajor;
+			draft.otbmVersions = tpl.otbmVersions;
+		} else if (tpl.definitionMode == ItemDefinitionMode::DatRon) {
+			draft.rulesVersion = tpl.rulesVersion;
+			draft.serverMaps = tpl.serverMaps;
+		}
+		draft.datSignature = tpl.datSignature;
+		draft.sprSignature = tpl.sprSignature;
+		draft.transparency = tpl.transparency;
+		draft.extended = tpl.extended;
+		draft.frameDurations = tpl.frameDurations;
+		draft.frameGroups = tpl.frameGroups;
+		if (!draft.dataDirUserOverwritten) {
+			draft.dataDirectory = tpl.dataDirectory;
+		}
+		draft.metadataFile = tpl.metadataFile;
+		draft.spritesFile = tpl.spritesFile;
+	}
+
+	std::vector<VersionComboEntry>
+	BuildVersionComboEntries(std::span<const ClientConfigDraft> templates, DataSourceKind source, bool includePlaceholder) {
+		std::vector<VersionComboEntry> entries;
         if (includePlaceholder) {
             entries.push_back(VersionComboEntry {.version = 0, .isPlaceholder = true});
         }
@@ -727,11 +917,11 @@ namespace rme::app::client_config {
         }
         if (matching.empty()) {
             for (const auto& tpl : templates) {
-                if (tpl.version > 0) {
-                    matching.push_back(&tpl);
-                }
-            }
-        }
+				if (tpl.version > 0 && MayStandIn(tpl, source)) {
+					matching.push_back(&tpl);
+				}
+			}
+		}
 
         std::sort(matching.begin(), matching.end(), [](const ClientConfigDraft* a, const ClientConfigDraft* b) {
             if (a->version != b->version) {
@@ -746,9 +936,9 @@ namespace rme::app::client_config {
 
         entries.push_back(VersionComboEntry {.version = 0, .isCustomAction = true});
         return entries;
-    }
+	}
 
-    int FindVersionSelectionIndex(
+	int FindVersionSelectionIndex(
         std::span<const VersionComboEntry> entries, std::string_view baseTemplate, uint32_t version, bool isPlaceholderNew
     ) noexcept
     {
@@ -774,37 +964,60 @@ namespace rme::app::client_config {
     ResolveDataSourceSwitch(std::span<const ClientConfigDraft> templates, ClientConfigDraft& draft, DataSourceKind nextSource)
     {
         const bool preserveProtoOtb = (draft.definitionMode == ItemDefinitionMode::ProtobufOtb);
-        draft.definitionMode = ToItemDefinitionMode(nextSource, preserveProtoOtb);
-        if (nextSource == DataSourceKind::Proto) {
-            draft.datSignature = 0;
-            draft.sprSignature = 0;
-            draft.transparency = true;
-            draft.extended = true;
-            draft.frameDurations = true;
-            draft.frameGroups = true;
-        }
+		const bool wasProto = draft.isProtobuf();
+		const bool toProto = nextSource == DataSourceKind::Proto;
+		const bool toRon = nextSource == DataSourceKind::Ron;
+		const bool wasRon = draft.definitionMode == ItemDefinitionMode::DatRon;
+		if (wasProto && !toProto) {
+			if (const auto files = std::exchange(draft.filesBeforeProto, std::nullopt); files && files->version == draft.version) {
+				SetFileSettings(draft, *files);
+			}
+		}
+		const bool needsTemplate = toRon != wasRon && !SwapSourceSettings(draft, toRon);
+		draft.definitionMode = ToItemDefinitionMode(nextSource, preserveProtoOtb);
 
-        const uint32_t oldVer = draft.version;
-        VersionComboResolution out;
-        out.entries = BuildVersionComboEntries(templates, nextSource, draft.isNewWorkflow);
+		const uint32_t oldVer = draft.version;
+		VersionComboResolution out;
+		out.entries = BuildVersionComboEntries(templates, nextSource, draft.isNewWorkflow);
 
         int matchIdx = -1;
         for (size_t i = 0; i < out.entries.size(); ++i) {
-            if (!out.entries[i].isPlaceholder && !out.entries[i].isCustomAction && out.entries[i].version == oldVer) {
-                matchIdx = static_cast<int>(i);
-                break;
-            }
-        }
-        if (matchIdx >= 0) {
-            out.selectedIndex = matchIdx;
-        } else if (!draft.isNewWorkflow && oldVer > 0) {
-            const size_t insertPos = out.entries.empty() ? 0 : (out.entries.size() - 1);
+			const VersionComboEntry& entry = out.entries[i];
+			if (entry.isPlaceholder || entry.isCustomAction || entry.version != oldVer) {
+				continue;
+			}
+			if (matchIdx < 0 || entry.templateName == draft.baseTemplate) {
+				matchIdx = static_cast<int>(i);
+			}
+		}
+		if (needsTemplate && matchIdx >= 0) {
+			const std::string& shown = out.entries[static_cast<size_t>(matchIdx)].templateName;
+			if (const auto* tpl = FindTemplate(templates, shown, oldVer, nextSource)) {
+				ApplyTemplateOfSource(draft, *tpl);
+			}
+		}
+		if (toProto) {
+			if (!wasProto) {
+				draft.filesBeforeProto = FileSettingsOf(draft);
+			}
+			draft.datSignature = 0;
+			draft.sprSignature = 0;
+			draft.transparency = true;
+			draft.extended = true;
+			draft.frameDurations = true;
+			draft.frameGroups = true;
+		}
+
+		if (matchIdx >= 0) {
+			out.selectedIndex = matchIdx;
+		} else if (!draft.isNewWorkflow && oldVer > 0) {
+			const size_t insertPos = out.entries.empty() ? 0 : (out.entries.size() - 1);
             out.entries.insert(out.entries.begin() + static_cast<ptrdiff_t>(insertPos), VersionComboEntry {.version = oldVer});
             out.selectedIndex = static_cast<int>(insertPos);
-        } else if (!out.entries.empty()) {
-            out.selectedIndex = 0;
-        }
-        return out;
+		} else if (!out.entries.empty()) {
+			out.selectedIndex = 0;
+		}
+		return out;
     }
 
 } // namespace rme::app::client_config

@@ -210,8 +210,10 @@ namespace rme::ui::dialogs {
             d.spritesFile = cv.getSpritesFile();
             d.itemsDbPath = cv.getItemsDbFile();
             d.itemsDbUserOverwritten = !d.itemsDbPath.empty();
-            d.otbId = cv.getOtbId();
-            d.otbMajor = cv.getOtbMajor();
+			d.rulesVersion = cv.getRulesVersion();
+			d.serverMaps = cv.getServerMaps();
+			d.otbId = cv.getOtbId();
+			d.otbMajor = cv.getOtbMajor();
             for (const auto mv : cv.getMapVersionsSupported()) {
                 d.otbmVersions.push_back(static_cast<int>(mv) + 1);
             }
@@ -238,6 +240,8 @@ namespace rme::ui::dialogs {
             cv.setMetadataFile(d.metadataFile);
             cv.setSpritesFile(d.spritesFile);
 			cv.setItemsDbFile(UsesItemsFile(d.definitionMode) ? d.itemsDbPath : std::string());
+			cv.setRulesVersion(d.rulesVersion);
+			cv.setServerMaps(d.serverMaps);
 			cv.setOtbId(d.otbId);
             cv.setOtbMajor(d.otbMajor);
 
@@ -430,9 +434,9 @@ namespace rme::ui::dialogs {
         m_applyBtn = new wxButton(this, wxID_APPLY, "Apply");
         m_applyBtn->SetMinSize(wxSize(-1, FromDIP(30)));
         m_applyBtn->SetBitmap(IMAGE_MANAGER.GetBitmapBundle(ICON_SYNC, Theme::Get(Theme::Role::Text)));
-        m_applyBtn->SetToolTip("Apply changes in memory");
-        ApplyThemeButtonStyle(m_applyBtn, Theme::Role::SecondaryButton, Theme::Role::Text);
-        footer->Add(m_applyBtn, wxSizerFlags().CenterVertical().Border(wxRIGHT, FromDIP(8)));
+		m_applyBtn->SetToolTip("Save the changes and keep this window open");
+		ApplyThemeButtonStyle(m_applyBtn, Theme::Role::SecondaryButton, Theme::Role::Text);
+		footer->Add(m_applyBtn, wxSizerFlags().CenterVertical().Border(wxRIGHT, FromDIP(8)));
 
         m_saveBtn = new wxButton(this, wxID_OK, "Save");
         m_saveBtn->SetMinSize(wxSize(-1, FromDIP(30)));
@@ -818,10 +822,9 @@ namespace rme::ui::dialogs {
         Refresh();
     }
 
-    bool ClientConfigDialog::CommitDraftsToRegistry(bool saveToDisk)
-    {
-        m_lastCommitModifiedActiveAssets = false;
-        if (!EnsureDetectionIdleOrWarn()) {
+	bool ClientConfigDialog::CommitDraftsToRegistry() {
+		m_lastCommitModifiedActiveAssets = false;
+		if (!EnsureDetectionIdleOrWarn()) {
             return false;
         }
 
@@ -856,43 +859,40 @@ namespace rme::ui::dialogs {
         }
 
         // Persist staged records and default version before mutating the live ClientVersion registry.
-        if (saveToDisk) {
-            const auto staged = StageProfileRecordsFromDrafts(m_drafts);
-            const auto savePath = FileSystem::GetSavedClientsSavePath();
-            const auto diskBackup = CaptureSavedFileBackup(savePath);
-            if (!ClientVersion::saveProfileRecords(staged.records)) {
-                if (m_statusBadge) {
-                    m_statusBadge->SetStatus("Save failed. Check write permissions.", StatusSeverity::Error);
-                }
-                DialogUtil::PopupDialog(
-                    this, "Save Error", "Failed to save client configuration to saved_clients.toml.", wxOK | wxICON_ERROR
-                );
-                return false;
-            }
-            const int prevDefaultVersion = g_settings.getInteger(Config::DEFAULT_CLIENT_VERSION);
-            g_settings.setInteger(Config::DEFAULT_CLIENT_VERSION, staged.defaultProtocolId);
-            if (!g_settings.save()) {
-                g_settings.setInteger(Config::DEFAULT_CLIENT_VERSION, prevDefaultVersion);
-                const bool rolledBack = diskBackup.has_value() && RestoreSavedFileBackup(savePath, *diskBackup);
-                if (m_statusBadge) {
-                    m_statusBadge->SetStatus(
-                        rolledBack ? "Failed to update config.toml; reverted saved_clients.toml."
-                                   : "Saved profiles, but failed to update config.toml.",
-                        StatusSeverity::Error
-                    );
-                }
-                DialogUtil::PopupDialog(
-                    this, "Settings Save Error",
-                    rolledBack ? "Failed to update default client in config.toml. Reverted saved_clients.toml to preserve consistency."
-                               : "Saved client profiles, but failed to update default client in config.toml.",
-                    wxOK | wxICON_ERROR
-                );
-                return false;
-            }
-        }
+		const auto staged = StageProfileRecordsFromDrafts(m_drafts);
+		const auto savePath = FileSystem::GetSavedClientsSavePath();
+		const auto diskBackup = CaptureSavedFileBackup(savePath);
+		if (!ClientVersion::saveProfileRecords(staged.records)) {
+			if (m_statusBadge) {
+				m_statusBadge->SetStatus("Save failed. Check write permissions.", StatusSeverity::Error);
+			}
+			DialogUtil::PopupDialog(this, "Save Error", "Failed to save client configuration to saved_clients.toml.", wxOK | wxICON_ERROR);
+			return false;
+		}
+		const int prevDefaultVersion = g_settings.getInteger(Config::DEFAULT_CLIENT_VERSION);
+		g_settings.setInteger(Config::DEFAULT_CLIENT_VERSION, staged.defaultProtocolId);
+		if (!g_settings.save()) {
+			g_settings.setInteger(Config::DEFAULT_CLIENT_VERSION, prevDefaultVersion);
+			const bool rolledBack = diskBackup.has_value() && RestoreSavedFileBackup(savePath, *diskBackup);
+			if (m_statusBadge) {
+				m_statusBadge->SetStatus(
+					rolledBack ? "Failed to update config.toml; reverted saved_clients.toml."
+							   : "Saved profiles, but failed to update config.toml.",
+					StatusSeverity::Error
+				);
+			}
+			DialogUtil::PopupDialog(
+				this,
+				"Settings Save Error",
+				rolledBack ? "Failed to update default client in config.toml. Reverted saved_clients.toml to preserve consistency."
+						   : "Saved client profiles, but failed to update default client in config.toml.",
+				wxOK | wxICON_ERROR
+			);
+			return false;
+		}
 
-        // 1. Remove registry entries that are no longer in drafts (protecting currently loaded version).
-        std::unordered_set<std::string> retainedOriginalNames;
+		// 1. Remove registry entries that are no longer in drafts (protecting currently loaded version).
+		std::unordered_set<std::string> retainedOriginalNames;
         for (const auto& d : m_drafts) {
             if (d.existedInRegistry && !d.originalName.empty()) {
                 retainedOriginalNames.insert(d.originalName);
@@ -944,48 +944,42 @@ namespace rme::ui::dialogs {
         }
 
         ClientVersion::setLatestVersion(newDefault);
-        if (!saveToDisk) {
-            g_settings.setInteger(Config::DEFAULT_CLIENT_VERSION, newDefault ? newDefault->getProtocolID() : 0);
-        } else if (m_lastCommitModifiedActiveAssets) {
-            DialogUtil::PopupDialog(
-                this, "Reload Required",
-                "Client configuration saved. Asset changes for the currently loaded client will take effect after reloading data or "
-                "reopening the map.",
-                wxOK | wxICON_INFORMATION
-            );
-        }
 
         m_detailPanel->MarkSaved();
         RebuildTable();
         return true;
-    }
+	}
 
-    void ClientConfigDialog::OnApply()
-    {
-        if (CommitDraftsToRegistry(false)) {
-            if (m_statusBadge) {
-                if (m_lastCommitModifiedActiveAssets) {
-                    m_statusBadge->SetStatus(
-                        "Applied in memory; reload data or reopen map to apply active client asset changes", StatusSeverity::Warning
-                    );
-                } else {
-                    m_statusBadge->SetStatus("Applied in memory (click Save to write saved_clients.toml)", StatusSeverity::Success);
-                }
-            }
-        }
-    }
+	void ClientConfigDialog::OnApply() {
+		if (CommitDraftsToRegistry() && m_statusBadge) {
+			if (m_lastCommitModifiedActiveAssets) {
+				m_statusBadge->SetStatus("Saved. Reload the data files to use the changes of the loaded client.", StatusSeverity::Warning);
+			} else {
+				m_statusBadge->SetStatus("Saved", StatusSeverity::Success);
+			}
+		}
+	}
 
-    void ClientConfigDialog::OnSave()
+	void ClientConfigDialog::OnSave()
     {
-        if (!CommitDraftsToRegistry(true)) {
-            return;
-        }
-        if (IsModal()) {
-            EndModal(wxID_OK);
-        } else {
-            Destroy();
-        }
-    }
+		if (!CommitDraftsToRegistry()) {
+			return;
+		}
+		if (m_lastCommitModifiedActiveAssets) {
+			DialogUtil::PopupDialog(
+				this,
+				"Reload Required",
+				"Client configuration saved. Asset changes for the currently loaded client will take effect after reloading data or "
+				"reopening the map.",
+				wxOK | wxICON_INFORMATION
+			);
+		}
+		if (IsModal()) {
+			EndModal(wxID_OK);
+		} else {
+			Destroy();
+		}
+	}
 
     void ClientConfigDialog::OnCloseButton()
     {

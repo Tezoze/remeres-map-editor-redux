@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -336,4 +337,125 @@ TEST_CASE("CaptureSavedFileBackup and RestoreSavedFileBackup restore disk state 
     std::ifstream in(savedPath, std::ios::binary);
     const std::string restoredBytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     REQUIRE(restoredBytes == originalBytes);
+}
+
+TEST_CASE("ron_fields_survive_toml_and_draft", "[client_config][saved_clients]") {
+	std::istringstream text(R"(
+[[clients]]
+name = 'My server'
+configType = 'dat_ron'
+version = 755
+itemsDbFile = 'server/data/items/items.ron'
+rulesVersion = 740
+serverMaps = [ 'map750', ' my town ', '', 7 ]
+
+[[clients]]
+name = '7.6'
+version = 760
+rulesVersion = -1
+)");
+	const std::vector<std::string> maps{"map750", "my town"};
+	const auto records = ParseSavedClientsFromToml(text);
+	REQUIRE(records.size() == 2);
+	CHECK(records[0].definitionMode == ItemDefinitionMode::DatRon);
+	CHECK(records[0].rulesVersion == 740);
+	CHECK(records[0].serverMaps == maps);
+	CHECK(records[1].rulesVersion == 0);
+	CHECK(records[1].serverMaps.empty());
+
+	std::stringstream written;
+	written << SerializeSavedClientsToToml(records);
+	// Entries of other clients look as before.
+	CHECK(written.str().find("rulesVersion") == written.str().rfind("rulesVersion"));
+	const auto again = ParseSavedClientsFromToml(written);
+	REQUIRE(again.size() == 2);
+	CHECK(again[0].rulesVersion == 740);
+	CHECK(again[0].serverMaps == maps);
+	CHECK(again[0].itemsDbFile == "server/data/items/items.ron");
+
+	ClientConfigDraft draft;
+	draft.name = "My server";
+	draft.definitionMode = ItemDefinitionMode::DatRon;
+	draft.rulesVersion = 740;
+	draft.serverMaps = maps;
+	const auto staged = StageProfileRecordsFromDrafts(std::vector<ClientConfigDraft>{draft});
+	REQUIRE(staged.records.size() == 1);
+	CHECK(staged.records[0].rulesVersion == 740);
+	CHECK(staged.records[0].serverMaps == maps);
+}
+
+TEST_CASE("clients_found_elsewhere_are_saved_beside_the_program", "[client_config][saved_clients]") {
+	ScopedTempDir temp;
+	const auto own = temp.root / "program" / "saved_clients.toml";
+	const auto elsewhere = temp.root / "work" / "saved_clients.toml";
+	ClientProfileRecord record;
+	record.name = "7.6";
+	record.version = 760;
+	REQUIRE(SaveSavedClientsToFile(elsewhere, std::vector<ClientProfileRecord>{record}));
+
+	const auto loaded = LoadSavedClients(elsewhere, own);
+	CHECK(loaded.ok);
+	CHECK(loaded.saved);
+	REQUIRE(loaded.profiles.size() == 1);
+	const auto copied = LoadSavedClientsFromFile(own);
+	REQUIRE(copied.profiles.size() == 1);
+	CHECK(copied.profiles[0].name == "7.6");
+	CHECK(std::filesystem::exists(elsewhere));
+
+	// The own file is only read.
+	const auto written = std::filesystem::last_write_time(own);
+	CHECK(LoadSavedClients(own, own).saved);
+	CHECK(std::filesystem::last_write_time(own) == written);
+
+	// A broken file is not copied.
+	std::filesystem::remove(own);
+	std::ofstream(elsewhere) << "[[clients]\n";
+	CHECK_FALSE(LoadSavedClients(elsewhere, own).ok);
+	CHECK_FALSE(std::filesystem::exists(own));
+
+	// Clients that cannot be written are still loaded.
+	REQUIRE(SaveSavedClientsToFile(elsewhere, std::vector<ClientProfileRecord>{record}));
+	const auto unsaved = LoadSavedClients(elsewhere, temp.root);
+	CHECK(unsaved.ok);
+	CHECK_FALSE(unsaved.saved);
+	CHECK(unsaved.profiles.size() == 1);
+}
+
+TEST_CASE("shipped_catalog_has_both_entries", "[client_config][saved_clients]") {
+	const std::filesystem::path data = std::filesystem::path(RME_SOURCE_DIR) / "data";
+	const auto catalog = LoadCatalogFromFile(data / "clients.toml");
+
+	const auto check = [&](std::string_view name,
+						   uint32_t version,
+						   std::string_view folder,
+						   uint32_t dat,
+						   uint32_t spr,
+						   uint32_t rules,
+						   const std::string& map) {
+		INFO(name);
+		const auto entry = FindCatalogTemplate(catalog, name);
+		REQUIRE(entry);
+		CHECK(entry->definitionMode == ItemDefinitionMode::DatRon);
+		CHECK(entry->version == version);
+		CHECK(entry->dataDirectory == folder);
+		CHECK(std::filesystem::exists(data / entry->dataDirectory / "materials.xml"));
+		CHECK(entry->datSignature == dat);
+		CHECK(entry->sprSignature == spr);
+		CHECK(entry->otbMajor == 2);
+		CHECK(entry->otbId == 7);
+		CHECK(entry->otbmVersions == std::vector<int>{3});
+		CHECK(entry->rulesVersion == rules);
+		CHECK(entry->serverMaps == std::vector<std::string>{map});
+		CHECK_FALSE(entry->extended);
+		CHECK_FALSE(entry->transparency);
+		CHECK_FALSE(entry->frameDurations);
+		CHECK_FALSE(entry->frameGroups);
+	};
+	check("TFS-RUST 7.72", 772, "tfs-772", 0x439D5A33, 0x439852BE, 0, "forgotten");
+	check("TFS-RUST 7.55", 755, "tfs-755", 0x437B2B8F, 0x434F9CDE, 740, "map750");
+
+	// The numbers 2.7 are those of 8.00 too. Maps of other servers must find that client first.
+	const auto first = std::ranges::find_if(catalog, [](const auto& entry) { return entry.otbMajor == 2 && entry.otbId == 7; });
+	REQUIRE(first != catalog.end());
+	CHECK(first->name == "8.00");
 }

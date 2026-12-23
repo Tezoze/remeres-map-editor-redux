@@ -97,18 +97,21 @@ namespace rme::ui::controls {
         }
     }
 
-    void PathPickerRow::SetEditableAndEnabled(bool enabled)
-    {
-        Enable(enabled);
+	void PathPickerRow::SetFileFilter(const wxString& fileFilter) {
+		m_fileFilter = fileFilter;
+	}
+
+	void PathPickerRow::SetEditableAndEnabled(bool enabled) {
+		Enable(enabled);
         if (m_textCtrl) {
             m_textCtrl->Enable(enabled);
         }
         if (m_browseBtn) {
             m_browseBtn->Enable(enabled);
         }
-    }
+	}
 
-    void PathPickerRow::SetFallbackDirHint(std::function<wxString()> hintFn)
+	void PathPickerRow::SetFallbackDirHint(std::function<wxString()> hintFn)
     {
         m_fallbackDirHint = std::move(hintFn);
     }

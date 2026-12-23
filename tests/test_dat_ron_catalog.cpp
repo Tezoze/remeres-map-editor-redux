@@ -1,4 +1,5 @@
 #include "app/application.h"
+#include "app/client_config/saved_clients_store.h"
 #include "app/client_version.h"
 #include "app/managers/prepared_version_load.h"
 #include "app/managers/version_manager.h"
@@ -8,6 +9,7 @@
 #include "editor/persistence/crash_marker.h"
 #include "game/complexitem.h"
 #include "io/iomap_otbm.h"
+#include "io/tfs_rust_data.h"
 #include "item_definitions/core/item_definition_store.h"
 #include "item_definitions/core/item_definition_store_builder.h"
 #include "item_definitions/core/item_reload_check.h"
@@ -196,6 +198,63 @@ TEST_CASE("client_with_items_ron_loads", "[dat_ron]") {
 	CHECK(g_item_definitions.get(102).isContainer());
 	CHECK(g_item_definitions.get(102).isTooltipable());
 	CHECK_FALSE(g_item_definitions.get(100).hasFlag(ItemFlag::Pickupable));
+}
+
+TEST_CASE("ron_fields_survive_clone_backup_restore", "[dat_ron]") {
+	RonFixture fixture;
+	ClientVersion& client = *ClientVersion::get(std::string(kClient));
+	const std::vector<std::string> maps{"map750", "my town"};
+	client.setRulesVersion(740);
+	client.setServerMaps(maps);
+
+	const auto copy = client.clone();
+	CHECK(copy->getRulesVersion() == 740);
+	CHECK(copy->getServerMaps() == maps);
+
+	client.backup();
+	client.setRulesVersion(860);
+	client.setServerMaps({});
+	client.restore();
+	CHECK(client.getRulesVersion() == 740);
+	CHECK(client.getServerMaps() == maps);
+
+	const auto records = ClientVersion::exportProfileRecords();
+	const auto record = std::ranges::find(records, kClient, &rme::app::client_config::ClientProfileRecord::name);
+	REQUIRE(record != records.end());
+	CHECK(record->rulesVersion == 740);
+	CHECK(record->serverMaps == maps);
+}
+
+TEST_CASE("item_list_of_a_client_and_of_a_map", "[dat_ron]") {
+	RonFixture fixture;
+	const fs::path server = fixture.root / "server" / "data";
+	const fs::path changes = server / "versions" / "740" / "item_changes.ron";
+	const fs::path own = fixture.root / "server" / "own";
+	const fs::path editor = fixture.root / "data" / "item_changes.ron";
+	write(server / "items" / "items.ron", catalog(kRows));
+	for (const fs::path& file : {changes, own / "item_changes.ron", editor}) {
+		write(file, "ItemChanges(changed: [], added: [])");
+	}
+	ClientVersion& client = *ClientVersion::get(std::string(kClient));
+	client.setRulesVersion(740);
+
+	// The path of the client is used for new maps, and the folder above "items" is then the server.
+	client.setItemsDbFile((server / "items" / "items.ron").string());
+	const ItemCatalogSource expected{.items_ron = server / "items" / "items.ron", .overlays = {changes, editor}};
+	CHECK(client.getItemCatalogSource() == expected);
+
+	// A map in a server folder brings its own list, whatever the client is set up with.
+	client.setItemsDbFile("");
+	CHECK(client.getItemCatalogSource().items_ron.empty());
+	const auto shipped = rme::tfs_rust::FindDataRoot(server / "world" / "map750.otbm");
+	REQUIRE(shipped);
+	CHECK(client.getItemCatalogSource(*shipped) == expected);
+	const auto mine = rme::tfs_rust::FindDataRoot(own / "world" / "mine.otbm");
+	REQUIRE(mine);
+	CHECK(client.getItemCatalogSource(*mine).overlays == std::vector<fs::path>{changes, own / "item_changes.ron", editor});
+
+	client.setConfigType("dat_otb");
+	CHECK(client.getItemCatalogSource(*shipped) == ItemCatalogSource{});
 }
 
 TEST_CASE("changes_are_put_on_top_in_order", "[dat_ron]") {

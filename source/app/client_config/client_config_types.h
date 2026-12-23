@@ -12,21 +12,22 @@
 
 namespace rme::app::client_config {
 
-    enum class DataSourceKind : uint8_t {
-        Otb = 0,
-        Srv = 1,
-        Dat = 2,
-        Proto = 3,
-    };
+	enum class DataSourceKind : uint8_t {
+		Otb = 0,
+		Srv = 1,
+		Dat = 2,
+		Proto = 3,
+		Ron = 4,
+	};
 
-    enum class FieldVisualState : uint8_t {
-        None = 0,
-        GuidedPulsing = 1,
-        UnsavedPulsing = 2,
-        SavedGreen = 3,
-    };
+	enum class FieldVisualState : uint8_t {
+		None = 0,
+		GuidedPulsing = 1,
+		UnsavedPulsing = 2,
+		SavedGreen = 3,
+	};
 
-    /// Pure POD mirror of ClientAssetDetectionResult free of any wxWidgets headers.
+	/// Pure POD mirror of ClientAssetDetectionResult free of any wxWidgets headers.
     struct DetectedClientAssets {
         std::optional<std::string> metadataFileName;
         std::optional<std::string> spritesFileName;
@@ -39,9 +40,36 @@ namespace rme::app::client_config {
         std::vector<std::string> warnings;
     };
 
-    /// Isolated transactional draft representing one ClientVersion in the UI.
-    /// Global ClientVersion objects are never mutated until Apply or Save.
-    struct ClientConfigDraft {
+	/// What an items.ron client has different from the others, kept while the user tries another source.
+	struct ItemSourceSettings {
+		uint32_t version = 0;
+		std::string name;
+		std::string baseTemplate;
+		std::string dataDirectory;
+		bool dataDirUserOverwritten = false;
+		uint32_t otbId = 0;
+		uint32_t otbMajor = 0;
+		std::vector<int> otbmVersions;
+		std::string itemsDbPath;
+		bool itemsDbUserOverwritten = false;
+	};
+
+	/// The picture files of a client and how to read them, kept while the user tries PROTO.
+	struct ClientFileSettings {
+		uint32_t version = 0;
+		std::string metadataFile;
+		std::string spritesFile;
+		uint32_t datSignature = 0;
+		uint32_t sprSignature = 0;
+		bool transparency = false;
+		bool extended = false;
+		bool frameDurations = false;
+		bool frameGroups = false;
+	};
+
+	/// Isolated transactional draft representing one ClientVersion in the UI.
+	/// Global ClientVersion objects are never mutated until Apply or Save.
+	struct ClientConfigDraft {
         uint64_t draftId = 0;
         std::string originalName;
         bool existedInRegistry = false;
@@ -67,8 +95,13 @@ namespace rme::app::client_config {
         uint32_t otbMajor = 0;
         std::vector<int> otbmVersions; // 1-based OTBM versions (1..5)
 
-        uint32_t datSignature = 0;
-        uint32_t sprSignature = 0;
+		uint32_t rulesVersion = 0; // items.ron clients: which item changes apply, 0 = none
+		std::vector<std::string> serverMaps; // items.ron clients: names of the maps this client opens
+		std::optional<ItemSourceSettings> otherSourceSettings;
+		std::optional<ClientFileSettings> filesBeforeProto;
+
+		uint32_t datSignature = 0;
+		uint32_t sprSignature = 0;
 
         bool transparency = false;
         bool extended = false;
@@ -140,8 +173,9 @@ namespace rme::app::client_config {
         std::string metadataFile;
         std::string spritesFile;
         std::string itemsDbFile;
-        ItemDefinitionMode definitionMode = ItemDefinitionMode::DatOtb;
-        DatFormat datFormat = DAT_FORMAT_UNKNOWN;
+		uint32_t rulesVersion = 0;
+		ItemDefinitionMode definitionMode = ItemDefinitionMode::DatOtb;
+		DatFormat datFormat = DAT_FORMAT_UNKNOWN;
         bool transparency = false;
         bool extended = false;
         bool frameDurations = false;

@@ -17,9 +17,11 @@ namespace rme::app::client_config {
     [[nodiscard]] DataSourceKind ToDataSourceKind(ItemDefinitionMode mode) noexcept;
     [[nodiscard]] ItemDefinitionMode ToItemDefinitionMode(DataSourceKind kind, bool preserveProtobufOtb = false) noexcept;
     [[nodiscard]] const char* GetDataSourceBadge(ItemDefinitionMode mode) noexcept;
+	/// True when the client may use an items.otb found in its client or data folder.
+	[[nodiscard]] bool FindsItemsOtb(DataSourceKind source, bool preserveProtobufOtb) noexcept;
 
-    [[nodiscard]] std::string StripDataPrefix(std::string_view raw);
-    [[nodiscard]] std::string
+	[[nodiscard]] std::string StripDataPrefix(std::string_view raw);
+	[[nodiscard]] std::string
     NormalizeDataDirForStorage(std::string_view raw, const std::filesystem::path& dataRootDir, const std::filesystem::path& appDir);
     [[nodiscard]] std::string SanitizeAssetFilename(std::string_view raw, std::string_view fallback);
     [[nodiscard]] std::string SanitizeAssetRelativePath(std::string_view raw, std::string_view clientRootDir, std::string_view fallback);
@@ -32,8 +34,12 @@ namespace rme::app::client_config {
     [[nodiscard]] std::vector<int> ParseOtbmVersions(std::string_view raw);
     [[nodiscard]] std::string FormatOtbmVersions(std::span<const int> versions);
 
-    [[nodiscard]] std::string ToNativePathString(const std::filesystem::path& p);
-    [[nodiscard]] std::string MakeRelativeIfInsideDir(const std::filesystem::path& p, const std::filesystem::path& baseDir);
+	/// Map names separated by commas, without ".otbm".
+	[[nodiscard]] std::vector<std::string> ParseServerMaps(std::string_view raw);
+	[[nodiscard]] std::string FormatServerMaps(std::span<const std::string> maps);
+
+	[[nodiscard]] std::string ToNativePathString(const std::filesystem::path& p);
+	[[nodiscard]] std::string MakeRelativeIfInsideDir(const std::filesystem::path& p, const std::filesystem::path& baseDir);
 
     /// Pure path & asset resolution logic (zero wxWidgets dependencies).
     [[nodiscard]] ClientAssetResolveResult ResolveClientAssets(const ClientAssetResolveRequest& request);
@@ -65,8 +71,20 @@ namespace rme::app::client_config {
         std::span<const VersionComboEntry> entries, std::string_view baseTemplate, uint32_t version, bool isPlaceholderNew
     ) noexcept;
 
-    /// Updates `draft.definitionMode` for `nextSource`, rebuilds combo options, and preserves unmatched existing `draft.version`.
-    [[nodiscard]] VersionComboResolution
+	/// The template with this name, else the best one for this version. Templates of items.ron clients are for such clients only.
+	[[nodiscard]] const ClientConfigDraft* FindTemplate(
+		std::span<const ClientConfigDraft> templates,
+		std::string_view templateName,
+		uint32_t version,
+		DataSourceKind source
+	) noexcept;
+
+	/// Copies the settings of a template; `draft.baseTemplate` still names the one before. An items.ron client keeps its OTB numbers, because its maps are always items 2.7.
+	void ApplyTemplate(ClientConfigDraft& draft, const ClientConfigDraft& tpl);
+
+	/// Updates `draft.definitionMode` for `nextSource`, rebuilds combo options, and preserves unmatched existing `draft.version`.
+	/// To or from RON it applies the template shown for the version, or brings back what the user had there before.
+	[[nodiscard]] VersionComboResolution
     ResolveDataSourceSwitch(std::span<const ClientConfigDraft> templates, ClientConfigDraft& draft, DataSourceKind nextSource);
 
     /// Returns true when switching, adding, duplicating, or committing drafts is allowed (blocked during active detection).

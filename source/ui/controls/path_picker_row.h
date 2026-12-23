@@ -21,9 +21,10 @@ namespace rme::ui::controls {
         void SetPath(const wxString& path);
         void Clear();
         void SetHint(const wxString& placeholder);
-        void SetEditableAndEnabled(bool enabled);
+		void SetFileFilter(const wxString& fileFilter);
+		void SetEditableAndEnabled(bool enabled);
 
-        void SetFallbackDirHint(std::function<wxString()> hintFn);
+		void SetFallbackDirHint(std::function<wxString()> hintFn);
 
         [[nodiscard]] wxTextCtrl* TextCtrl() const noexcept
         {

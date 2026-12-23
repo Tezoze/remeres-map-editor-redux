@@ -12,7 +12,7 @@
 
 ## 2. When to Use It
 Do:
-- Edit `ClientConfigDraft` / `PreferenceDraft` snapshots in UI dialogs and commit to `ClientVersion` / `g_settings` only on `Apply`/`Save` (`Application::Unload()` auto-saves `ClientVersion::saveVersions()`).
+- Edit `ClientConfigDraft` / `PreferenceDraft` snapshots in UI dialogs and commit to `ClientVersion` / `g_settings` only on `Apply`/`Save`. Both write `saved_clients.toml` at once. Nothing writes it at exit, so an editor window that was open longer cannot put old clients back. The one exception is `loadVersions`: clients found only in the working folder are saved beside the program.
 - Keep domain resolvers (`client_asset_resolver`, `preferences_model`, `overlay_defaults.h`) free of `<wx/...>` so Catch2 suites link without wxWidgets.
 - Implement `RefreshTheme()` on custom-painted controls and read colors via `Theme::Get(Theme::Role::...)` + `FromDIP(...)`; create children of `SectionBox` with `sec->Host()` (`wxStaticBox*`).
 Don't:
@@ -22,7 +22,7 @@ Don't:
 ```cpp
 auto sec = std::make_unique<rme::ui::controls::SectionBox>(parent, "Identity", 125);
 auto* seg = new rme::ui::controls::SegmentedControl(sec->Host());
-seg->AddItem("OTB"); seg->AddItem("SRV"); seg->AddItem("DAT"); seg->AddItem("PROTO");
+seg->AddItem("OTB"); seg->AddItem("SRV"); seg->AddItem("DAT"); seg->AddItem("PROTO"); seg->AddItem("RON");
 sec->AddFormRow("Item Data Source:", seg, false);
 auto* root = new wxBoxSizer(wxVERTICAL);
 root->Add(sec->Sizer(), wxSizerFlags().Expand());

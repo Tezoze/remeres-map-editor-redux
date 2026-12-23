@@ -103,16 +103,19 @@ namespace rme::ui::dialogs {
         m_sourceSeg->AddItem("SRV", true);
         m_sourceSeg->AddItem("DAT", true);
         m_sourceSeg->AddItem("PROTO", true);
-        m_sourceSeg->SetCurrentIndex(0, false);
-        m_highlight->RegisterDefaultBase(m_sourceSeg, Theme::Role::Surface, HighlightStyle::StaticLabelText);
-        m_identitySec->AddFormRow(
-            "Item Data Source:", m_sourceSeg, false,
-            "Select item definitions format: OTB (Tibia.dat/.spr + items.otb), SRV (items.otb/.xml server-only), DAT (.dat/.spr only), or "
-            "PROTO (Tibia 11+ catalog/appearances)."
-        );
+		m_sourceSeg->AddItem("RON", true);
+		m_sourceSeg->SetCurrentIndex(0, false);
+		m_highlight->RegisterDefaultBase(m_sourceSeg, Theme::Role::Surface, HighlightStyle::StaticLabelText);
+		m_identitySec->AddFormRow(
+			"Item Data Source:",
+			m_sourceSeg,
+			false,
+			"Select item definitions format: OTB (Tibia.dat/.spr + items.otb), SRV (items.otb/.xml server-only), DAT (.dat/.spr only), "
+			"PROTO (Tibia 11+ catalog/appearances), or RON (.dat/.spr + items.ron of a TFS-RUST server)."
+		);
 
-        auto* verRow = new wxBoxSizer(wxHORIZONTAL);
-        m_versionHighlightFrame = new wxPanel(idHost, wxID_ANY);
+		auto* verRow = new wxBoxSizer(wxHORIZONTAL);
+		m_versionHighlightFrame = new wxPanel(idHost, wxID_ANY);
         m_versionHighlightFrame->SetBackgroundColour(idHost->GetBackgroundColour());
         m_versionChoice = new wxChoice(m_versionHighlightFrame, wxID_ANY);
         m_versionChoice->SetMinSize(FromDIP(wxSize(185, 28)));
@@ -191,16 +194,42 @@ namespace rme::ui::dialogs {
             "Path to client Tibia.spr sprite archive (or catalog-content.json for Tibia 11+ PROTO assets)."
         );
 
-        m_itemsDbRow = new PathPickerRow(filesHost, false, "Items database (*.otb)|*.otb|All files (*.*)|*.*");
-        m_itemsDbRow->SetFallbackDirHint(clientDirHint);
-        m_highlight->RegisterDefaultBase(m_itemsDbRow->TextCtrl());
-        m_filesSec->AddFormRow(
-            "Items Database:", m_itemsDbRow, true, "Path to server items.otb mapping file linking server item IDs to client sprite IDs."
-        );
+		m_itemsDbRow = new PathPickerRow(filesHost, false);
+		m_itemsDbRow->SetFallbackDirHint(clientDirHint);
+		m_highlight->RegisterDefaultBase(m_itemsDbRow->TextCtrl());
+		m_filesSec->AddFormRow(
+			"Items Database:",
+			m_itemsDbRow,
+			true,
+			"Items file of the server. items.otb links server item IDs to client sprite IDs. items.ron is used for new maps and for "
+			"maps outside a server folder; a map inside one brings its own."
+		);
 
-        root->Add(m_filesSec->Sizer(), wxSizerFlags().Expand().Border(wxRIGHT, FromDIP(4)).Border(wxBOTTOM, FromDIP(8)));
+		m_rulesVersionEdit = new wxTextCtrl(filesHost, wxID_ANY);
+		m_rulesVersionEdit->SetMinSize(FromDIP(wxSize(110, 28)));
+		m_filesSec->AddFormRow(
+			"Rules Version:",
+			m_rulesVersionEdit,
+			false,
+			"The mechanicsVersion of your server: 740, 800 or 860. Its item changes are put on top of items.ron. 0 means items.ron alone."
+		);
+		m_serverMapsEdit = new wxTextCtrl(filesHost, wxID_ANY);
+		m_serverMapsEdit->SetMinSize(wxSize(-1, FromDIP(28)));
+		m_filesSec->AddFormRow(
+			"Opens These Maps:",
+			m_serverMapsEdit,
+			true,
+			"Names of the server maps to open with this client, separated by commas (e.g. forgotten, my town)."
+		);
+		for (wxTextCtrl* edit : {m_rulesVersionEdit, m_serverMapsEdit}) {
+			edit->SetBackgroundColour(Theme::Get(Theme::Role::Background));
+			edit->SetForegroundColour(Theme::Get(Theme::Role::Text));
+			m_highlight->RegisterDefaultBase(edit);
+		}
 
-        // Section 3 & 4: Compatibility + Signatures side-by-side
+		root->Add(m_filesSec->Sizer(), wxSizerFlags().Expand().Border(wxRIGHT, FromDIP(4)).Border(wxBOTTOM, FromDIP(8)));
+
+		// Section 3 & 4: Compatibility + Signatures side-by-side
         m_pairRowSizer = new wxBoxSizer(wxHORIZONTAL);
 
         m_compatSec = std::make_unique<SectionBox>(this, "Compatibility", 104, SectionBox::LabelAlign::Left);
@@ -336,8 +365,10 @@ namespace rme::ui::dialogs {
             }
         });
 
-        m_otbIdEdit->Bind(wxEVT_TEXT, [this](wxCommandEvent&) { MarkFieldEdited(m_otbIdEdit, "otbId"); });
-        m_otbMajorEdit->Bind(wxEVT_TEXT, [this](wxCommandEvent&) { MarkFieldEdited(m_otbMajorEdit, "otbMajor"); });
+		m_rulesVersionEdit->Bind(wxEVT_TEXT, [this](wxCommandEvent&) { MarkFieldEdited(m_rulesVersionEdit, "rulesVersion"); });
+		m_serverMapsEdit->Bind(wxEVT_TEXT, [this](wxCommandEvent&) { MarkFieldEdited(m_serverMapsEdit, "serverMaps"); });
+		m_otbIdEdit->Bind(wxEVT_TEXT, [this](wxCommandEvent&) { MarkFieldEdited(m_otbIdEdit, "otbId"); });
+		m_otbMajorEdit->Bind(wxEVT_TEXT, [this](wxCommandEvent&) { MarkFieldEdited(m_otbMajorEdit, "otbMajor"); });
         m_otbmEdit->Bind(wxEVT_TEXT, [this](wxCommandEvent&) { MarkFieldEdited(m_otbmEdit, "otbm"); });
         m_datSigEdit->Bind(wxEVT_TEXT, [this](wxCommandEvent&) { MarkFieldEdited(m_datSigEdit, "datSig"); });
         m_sprSigEdit->Bind(wxEVT_TEXT, [this](wxCommandEvent&) { MarkFieldEdited(m_sprSigEdit, "sprSig"); });
@@ -415,23 +446,26 @@ namespace rme::ui::dialogs {
 
     void ClientDetailPanel::UpdateDataSourceControls(DataSourceKind source)
     {
-        const bool isDat = (source == DataSourceKind::Dat);
         const bool isProto = (source == DataSourceKind::Proto);
-        const bool preserveProtoOtb = m_currentDraft && m_currentDraft->definitionMode == ItemDefinitionMode::ProtobufOtb;
-        const bool noOtb = isDat || (isProto && !preserveProtoOtb);
+		const bool isRon = source == DataSourceKind::Ron;
+		const bool preserveProtoOtb = m_currentDraft && m_currentDraft->definitionMode == ItemDefinitionMode::ProtobufOtb;
+		const bool hasItemsFile = isRon || FindsItemsOtb(source, preserveProtoOtb);
 
-        m_itemsDbRow->SetEditableAndEnabled(!noOtb);
-        if (noOtb) {
-            m_itemsDbRow->Clear();
-            m_itemsDbRow->SetHint("");
-        } else {
-            m_itemsDbRow->SetHint("");
-        }
-        if (m_filesSec) {
-            m_filesSec->SetRowVisible(m_itemsDbRow, !noOtb);
-        }
+		m_itemsDbRow->SetEditableAndEnabled(hasItemsFile);
+		if (!hasItemsFile) {
+			m_itemsDbRow->Clear();
+		}
+		m_itemsDbRow->SetHint(isRon ? "Optional: items.ron of your server" : "");
+		m_itemsDbRow->SetFileFilter(
+			isRon ? "Item list (*.ron)|*.ron|All files (*.*)|*.*" : "Items database (*.otb)|*.otb|All files (*.*)|*.*"
+		);
+		if (m_filesSec) {
+			m_filesSec->SetRowVisible(m_itemsDbRow, hasItemsFile);
+			m_filesSec->SetRowVisible(m_rulesVersionEdit, isRon);
+			m_filesSec->SetRowVisible(m_serverMapsEdit, isRon);
+		}
 
-        m_datSigEdit->Enable(!isProto);
+		m_datSigEdit->Enable(!isProto);
         m_sprSigEdit->Enable(!isProto);
         if (isProto) {
             m_metadataFileRow->SetHint("assets/appearances.dat");
@@ -456,27 +490,79 @@ namespace rme::ui::dialogs {
         return idx < 0 ? wxNOT_FOUND : idx;
     }
 
-    void ClientDetailPanel::OnDataSourceChanged()
-    {
-        if (!m_currentDraft || m_updatingForm) {
+	DataSourceKind ClientDetailPanel::CurrentSource() const {
+		return static_cast<DataSourceKind>(std::clamp(m_sourceSeg->GetCurrentIndex(), 0, static_cast<int>(DataSourceKind::Ron)));
+	}
+
+	void ClientDetailPanel::ShowDraft() {
+		UpdateParserBadge(m_currentDraft->version, m_currentDraft->isProtobuf());
+		m_nameEdit->ChangeValue(Utf8ToWx(m_currentDraft->name));
+		m_descEdit->ChangeValue(Utf8ToWx(m_currentDraft->description));
+
+		ClientAssetResolveRequest req;
+		req.rawClientPath = m_currentDraft->clientPath;
+		req.rawDataDir = m_currentDraft->dataDirUserOverwritten ? m_currentDraft->dataDirectory : std::string();
+		req.fallbackDataDir = m_currentDraft->dataDirectory;
+		req.fallbackMetadataFile = m_currentDraft->metadataFile;
+		req.fallbackSpritesFile = m_currentDraft->spritesFile;
+		req.clientVersion = m_currentDraft->version;
+		req.dataSource = ToDataSourceKind(m_currentDraft->definitionMode);
+		req.preserveProtobufOtb = (m_currentDraft->definitionMode == ItemDefinitionMode::ProtobufOtb);
+		req.appDir = WxPathToFs(FileSystem::GetExecDirectory());
+		req.dataRootDir = WxPathToFs(FileSystem::GetDataDirectory());
+		const auto res = ResolveClientAssets(req);
+
+		m_clientPathRow->SetPath(Utf8ToWx(
+			m_currentDraft->clientPath.empty() ? std::string()
+											   : (!res.resolvedClientPath.empty() ? res.resolvedClientPath : m_currentDraft->clientPath)
+		));
+		m_dataDirRow->SetPath(Utf8ToWx(!res.resolvedDataDir.empty() ? res.resolvedDataDir : m_currentDraft->dataDirectory));
+		m_metadataFileRow->SetPath(Utf8ToWx(!res.resolvedMetadataFile.empty() ? res.resolvedMetadataFile : m_currentDraft->metadataFile));
+		m_spritesFileRow->SetPath(Utf8ToWx(!res.resolvedSpritesFile.empty() ? res.resolvedSpritesFile : m_currentDraft->spritesFile));
+		if (!m_currentDraft->itemsDbPath.empty()) {
+			m_itemsDbRow->SetPath(Utf8ToWx(m_currentDraft->itemsDbPath));
+			m_autoItemsDbFromClientPath = IsAutoItemsDbFromClientPath(*m_currentDraft, res);
+		} else {
+			m_itemsDbRow->SetPath(Utf8ToWx(res.resolvedItemsDb));
+			m_autoItemsDbFromClientPath = res.itemsDbFromClientPath;
+		}
+
+		ShowMapSettings();
+		m_datSigEdit->ChangeValue(Utf8ToWx(FormatHex8(m_currentDraft->datSignature)));
+		m_sprSigEdit->ChangeValue(Utf8ToWx(FormatHex8(m_currentDraft->sprSignature)));
+
+		m_transparencyChk->SetValue(m_currentDraft->transparency);
+		m_extendedChk->SetValue(m_currentDraft->extended);
+		m_frameDurationsChk->SetValue(m_currentDraft->frameDurations);
+		m_frameGroupsChk->SetValue(m_currentDraft->frameGroups);
+	}
+
+	void ClientDetailPanel::ShowMapSettings() {
+		m_otbIdEdit->ChangeValue(wxstr(std::to_string(m_currentDraft->otbId)));
+		m_otbMajorEdit->ChangeValue(wxstr(std::to_string(m_currentDraft->otbMajor)));
+		m_otbmEdit->ChangeValue(Utf8ToWx(FormatOtbmVersions(m_currentDraft->otbmVersions)));
+		m_rulesVersionEdit->ChangeValue(wxstr(std::to_string(m_currentDraft->rulesVersion)));
+		m_serverMapsEdit->ChangeValue(Utf8ToWx(FormatServerMaps(m_currentDraft->serverMaps)));
+	}
+
+	void ClientDetailPanel::CommitMapSettingsToDraft() {
+		m_currentDraft->otbId = ParseUInt(m_otbIdEdit->GetValue());
+		m_currentDraft->otbMajor = ParseUInt(m_otbMajorEdit->GetValue());
+		m_currentDraft->otbmVersions = ParseOtbmVersions(nstr(m_otbmEdit->GetValue()));
+		m_currentDraft->rulesVersion = ParseUInt(m_rulesVersionEdit->GetValue());
+		m_currentDraft->serverMaps = ParseServerMaps(nstr(m_serverMapsEdit->GetValue()));
+	}
+
+	void ClientDetailPanel::OnDataSourceChanged() {
+		if (!m_currentDraft || m_updatingForm) {
             return;
         }
-        InvalidatePendingDetection();
-        const auto kind = static_cast<DataSourceKind>(std::clamp(m_sourceSeg->GetCurrentIndex(), 0, 3));
-        const std::vector<ClientConfigDraft> templates = m_templatesProvider ? m_templatesProvider() : std::vector<ClientConfigDraft> {};
-        VersionComboResolution resolution = ResolveDataSourceSwitch(templates, *m_currentDraft, kind);
-
-        UpdateDataSourceControls(kind);
-        if (kind == DataSourceKind::Proto) {
-            m_updatingForm = true;
-            m_datSigEdit->ChangeValue("00000000");
-            m_sprSigEdit->ChangeValue("00000000");
-            m_transparencyChk->SetValue(true);
-            m_extendedChk->SetValue(true);
-            m_frameDurationsChk->SetValue(true);
-            m_frameGroupsChk->SetValue(true);
-            m_updatingForm = false;
-        }
+		CommitUiToDraft();
+		InvalidatePendingDetection();
+		const auto kind = CurrentSource();
+		const std::vector<ClientConfigDraft> templates = m_templatesProvider ? m_templatesProvider() : std::vector<ClientConfigDraft>{};
+		VersionComboResolution resolution = ResolveDataSourceSwitch(templates, *m_currentDraft, kind);
+		UpdateDataSourceControls(kind);
 
         m_updatingForm = true;
         ApplyVersionEntries(std::move(resolution.entries));
@@ -486,10 +572,10 @@ namespace rme::ui::dialogs {
         } else {
             m_lastNonCustomVersionSelection = wxNOT_FOUND;
         }
-        m_updatingForm = false;
+		ShowDraft();
+		m_updatingForm = false;
 
-        UpdateParserBadge(m_currentDraft->version, m_currentDraft->isProtobuf());
-        MarkFieldEdited(m_sourceSeg, "dataSource");
+		MarkFieldEdited(m_sourceSeg, "dataSource");
         if (m_currentDraft->isNewWorkflow && m_currentDraft->version == 0) {
             m_currentDraft->fieldStates["version"] = FieldVisualState::GuidedPulsing;
             m_highlight->SetState(m_versionHighlightFrame, FieldVisualState::GuidedPulsing);
@@ -497,9 +583,9 @@ namespace rme::ui::dialogs {
                 m_onStatus("Step 1: Select Client Version to continue", StatusSeverity::Warning);
             }
         }
-    }
+	}
 
-    void ClientDetailPanel::OnVersionChoiceChanged()
+	void ClientDetailPanel::OnVersionChoiceChanged()
     {
         if (!m_currentDraft || m_updatingForm) {
             return;
@@ -510,10 +596,10 @@ namespace rme::ui::dialogs {
             return;
         }
         const VersionComboEntry entry = m_versionEntries[sel];
-        const auto kind = static_cast<DataSourceKind>(std::clamp(m_sourceSeg->GetCurrentIndex(), 0, 3));
+		const auto kind = CurrentSource();
 
-        if (entry.isCustomAction) {
-            CustomVersionDialog dlg(this);
+		if (entry.isCustomAction) {
+			CustomVersionDialog dlg(this);
             if (dlg.ShowModal() == wxID_OK) {
                 const std::string custName = nstr(dlg.GetVersionName());
                 const uint32_t custVer = dlg.GetVersionNumber().value_or(0u);
@@ -541,12 +627,10 @@ namespace rme::ui::dialogs {
                 m_currentDraft->baseTemplate.clear();
                 m_currentDraft->isNewWorkflow = false;
                 m_currentDraft->dirty = true;
-                m_otbIdEdit->ChangeValue(wxstr(std::to_string(m_currentDraft->otbId)));
-                m_otbMajorEdit->ChangeValue(wxstr(std::to_string(m_currentDraft->otbMajor)));
-                m_otbmEdit->ChangeValue(Utf8ToWx(FormatOtbmVersions(m_currentDraft->otbmVersions)));
-                m_updatingForm = false;
+				ShowMapSettings();
+				m_updatingForm = false;
 
-                UpdateParserBadge(custVer, m_currentDraft->isProtobuf());
+				UpdateParserBadge(custVer, m_currentDraft->isProtobuf());
                 SetExtendedSectionsVisible(true);
                 m_highlight->SetState(m_versionHighlightFrame, FieldVisualState::None);
                 m_highlight->SetState(m_clientPathRow->TextCtrl(), FieldVisualState::GuidedPulsing);
@@ -573,9 +657,9 @@ namespace rme::ui::dialogs {
                 m_updatingForm = false;
             }
             return;
-        }
+		}
 
-        m_lastNonCustomVersionSelection = sel;
+		m_lastNonCustomVersionSelection = sel;
 
         if (entry.isPlaceholder || entry.version == 0) {
             UpdateParserBadge(0, m_currentDraft->isProtobuf());
@@ -587,44 +671,21 @@ namespace rme::ui::dialogs {
         }
 
         m_currentDraft->version = entry.version;
-        m_currentDraft->baseTemplate = entry.templateName;
         UpdateParserBadge(entry.version, m_currentDraft->isProtobuf());
         SetExtendedSectionsVisible(true);
 
         if (m_templatesProvider) {
             const auto templates = m_templatesProvider();
-            const ClientConfigDraft* matchedTemplate = nullptr;
-            if (!entry.templateName.empty()) {
-                for (const auto& tpl : templates) {
-                    if (tpl.name == entry.templateName) {
-                        matchedTemplate = &tpl;
-                        break;
-                    }
-                }
-            }
-            if (!matchedTemplate) {
-                for (const auto& tpl : templates) {
-                    if (tpl.version == entry.version && ToDataSourceKind(tpl.definitionMode) == kind) {
-                        matchedTemplate = &tpl;
-                        break;
-                    }
-                }
-            }
-            if (!matchedTemplate) {
-                for (const auto& tpl : templates) {
-                    if (tpl.version == entry.version) {
-                        matchedTemplate = &tpl;
-                        break;
-                    }
-                }
-            }
-            if (matchedTemplate) {
-                ApplyTemplateToDraft(*matchedTemplate);
-            }
-        }
+			const ClientConfigDraft* matchedTemplate = FindTemplate(templates, entry.templateName, entry.version, kind);
+			if (matchedTemplate) {
+				ApplyTemplateToDraft(*matchedTemplate);
+			}
+		}
 
-        if (m_currentDraft->isNewWorkflow) {
-            m_currentDraft->isNewWorkflow = false;
+		m_currentDraft->baseTemplate = entry.templateName;
+
+		if (m_currentDraft->isNewWorkflow) {
+			m_currentDraft->isNewWorkflow = false;
             m_highlight->SetState(m_versionHighlightFrame, FieldVisualState::None);
             m_highlight->SetState(m_clientPathRow->TextCtrl(), FieldVisualState::GuidedPulsing);
             m_highlight->SetState(m_clientPathRow->BrowseButton(), FieldVisualState::GuidedPulsing);
@@ -633,11 +694,11 @@ namespace rme::ui::dialogs {
             if (m_onStatus) {
                 m_onStatus("Step 2: Select Client Path to auto-detect files", StatusSeverity::Warning);
             }
-        } else {
-            MarkFieldEdited(m_versionHighlightFrame, "version");
-        }
+		} else {
+			MarkFieldEdited(m_versionHighlightFrame, "version");
+		}
 
-        m_currentDraft->dirty = true;
+		m_currentDraft->dirty = true;
         if (m_onDraftMutated) {
             m_onDraftMutated();
         }
@@ -650,73 +711,11 @@ namespace rme::ui::dialogs {
         }
         m_updatingForm = true;
 
-        const bool hasDefaultPlaceholder = m_currentDraft->name.empty() || m_currentDraft->name == "New Client"
-            || m_currentDraft->name.starts_with("New Client ") || m_currentDraft->name.starts_with("Tibia ");
-        if (hasDefaultPlaceholder) {
-            m_currentDraft->name = tpl.name.starts_with("Tibia ") ? tpl.name : ("Tibia " + tpl.name);
-            m_nameEdit->ChangeValue(Utf8ToWx(m_currentDraft->name));
-        }
-        if (m_currentDraft->description.empty() || m_currentDraft->description == "New Client") {
-            m_currentDraft->description = tpl.description;
-            m_descEdit->ChangeValue(Utf8ToWx(m_currentDraft->description));
-        }
-
-        m_currentDraft->otbId = tpl.otbId;
-        m_currentDraft->otbMajor = tpl.otbMajor;
-        m_currentDraft->otbmVersions = tpl.otbmVersions;
-        m_currentDraft->datSignature = tpl.datSignature;
-        m_currentDraft->sprSignature = tpl.sprSignature;
-        m_currentDraft->transparency = tpl.transparency;
-        m_currentDraft->extended = tpl.extended;
-        m_currentDraft->frameDurations = tpl.frameDurations;
-        m_currentDraft->frameGroups = tpl.frameGroups;
-        if (!m_currentDraft->dataDirUserOverwritten) {
-            m_currentDraft->dataDirectory = tpl.dataDirectory;
-        }
-        m_currentDraft->metadataFile = tpl.metadataFile;
-        m_currentDraft->spritesFile = tpl.spritesFile;
-
-        ClientAssetResolveRequest req;
-        req.rawClientPath = nstr(m_clientPathRow->GetPath());
-        req.rawDataDir = m_currentDraft->dataDirUserOverwritten ? nstr(m_dataDirRow->GetPath()) : std::string();
-        req.fallbackDataDir = m_currentDraft->dataDirectory;
-        req.fallbackMetadataFile = m_currentDraft->metadataFile;
-        req.fallbackSpritesFile = m_currentDraft->spritesFile;
-        req.clientVersion = m_currentDraft->version;
-        req.dataSource = ToDataSourceKind(m_currentDraft->definitionMode);
-        req.preserveProtobufOtb = (m_currentDraft->definitionMode == ItemDefinitionMode::ProtobufOtb);
-        req.appDir = WxPathToFs(FileSystem::GetExecDirectory());
-        req.dataRootDir = WxPathToFs(FileSystem::GetDataDirectory());
-        const auto res = ResolveClientAssets(req);
-
-        if (!m_currentDraft->dataDirUserOverwritten && !res.resolvedDataDir.empty()) {
-            m_dataDirRow->SetPath(Utf8ToWx(res.resolvedDataDir));
-        }
-        if (!res.resolvedMetadataFile.empty()) {
-            m_metadataFileRow->SetPath(Utf8ToWx(res.resolvedMetadataFile));
-        }
-        if (!res.resolvedSpritesFile.empty()) {
-            m_spritesFileRow->SetPath(Utf8ToWx(res.resolvedSpritesFile));
-        }
-        if (!m_currentDraft->itemsDbUserOverwritten) {
-            m_itemsDbRow->SetPath(Utf8ToWx(res.resolvedItemsDb));
-            m_autoItemsDbFromClientPath = res.itemsDbFromClientPath;
-            m_currentDraft->itemsDbPath = res.itemsDbFromClientPath ? res.resolvedItemsDb : std::string();
-        }
-
-        m_otbIdEdit->ChangeValue(wxstr(std::to_string(m_currentDraft->otbId)));
-        m_otbMajorEdit->ChangeValue(wxstr(std::to_string(m_currentDraft->otbMajor)));
-        m_otbmEdit->ChangeValue(Utf8ToWx(FormatOtbmVersions(m_currentDraft->otbmVersions)));
-        m_datSigEdit->ChangeValue(Utf8ToWx(FormatHex8(m_currentDraft->datSignature)));
-        m_sprSigEdit->ChangeValue(Utf8ToWx(FormatHex8(m_currentDraft->sprSignature)));
-
-        m_transparencyChk->SetValue(m_currentDraft->transparency);
-        m_extendedChk->SetValue(m_currentDraft->extended);
-        m_frameDurationsChk->SetValue(m_currentDraft->frameDurations);
-        m_frameGroupsChk->SetValue(m_currentDraft->frameGroups);
-
-        m_updatingForm = false;
-    }
+		CommitUiToDraft();
+		ApplyTemplate(*m_currentDraft, tpl);
+		ShowDraft();
+		m_updatingForm = false;
+	}
 
     void ClientDetailPanel::OnDataDirectoryCommitted()
     {
@@ -735,15 +734,14 @@ namespace rme::ui::dialogs {
         const bool wasPendingDetection = m_pendingDetection;
         InvalidatePendingDetection();
 
-        const auto kind = static_cast<DataSourceKind>(std::clamp(m_sourceSeg->GetCurrentIndex(), 0, 3));
-        const bool preserveProtoOtb = (m_currentDraft->definitionMode == ItemDefinitionMode::ProtobufOtb);
-        const bool noOtb = (kind == DataSourceKind::Dat) || (kind == DataSourceKind::Proto && !preserveProtoOtb);
+		const auto kind = CurrentSource();
+		const bool preserveProtoOtb = (m_currentDraft->definitionMode == ItemDefinitionMode::ProtobufOtb);
 
-        m_currentDraft->dataDirectory = nextDataDir;
+		m_currentDraft->dataDirectory = nextDataDir;
 
-        if (!noOtb && !m_currentDraft->itemsDbUserOverwritten) {
-            const std::filesystem::path clientPath = WxPathToFs(m_clientPathRow->GetPath().Trim(true).Trim(false));
-            std::error_code ec;
+		if (FindsItemsOtb(kind, preserveProtoOtb) && !m_currentDraft->itemsDbUserOverwritten) {
+			const std::filesystem::path clientPath = WxPathToFs(m_clientPathRow->GetPath().Trim(true).Trim(false));
+			std::error_code ec;
             const bool hasClientItemsOtb = !clientPath.empty() && std::filesystem::exists(clientPath / "items.otb", ec);
             if (!hasClientItemsOtb) {
                 ClientAssetResolveRequest req;
@@ -762,12 +760,12 @@ namespace rme::ui::dialogs {
                     MarkFieldEdited(m_itemsDbRow->TextCtrl(), "itemsDb");
                 }
             }
-        }
+		}
 
-        if (wasPendingDetection) {
-            RunAsyncDetection();
-        }
-    }
+		if (wasPendingDetection) {
+			RunAsyncDetection();
+		}
+	}
 
     void ClientDetailPanel::RunAsyncDetection()
     {
@@ -1001,50 +999,10 @@ namespace rme::ui::dialogs {
         }
         m_lastNonCustomVersionSelection = vIdx;
 
-        UpdateParserBadge(draft->version, draft->isProtobuf());
-        m_nameEdit->ChangeValue(Utf8ToWx(draft->name));
-        m_descEdit->ChangeValue(Utf8ToWx(draft->description));
+		ShowDraft();
+		m_setDefaultChk->SetValue(draft->isDefault);
 
-        ClientAssetResolveRequest req;
-        req.rawClientPath = draft->clientPath;
-        req.rawDataDir = draft->dataDirUserOverwritten ? draft->dataDirectory : std::string();
-        req.fallbackDataDir = draft->dataDirectory;
-        req.fallbackMetadataFile = draft->metadataFile;
-        req.fallbackSpritesFile = draft->spritesFile;
-        req.clientVersion = draft->version;
-        req.dataSource = kind;
-        req.preserveProtobufOtb = (draft->definitionMode == ItemDefinitionMode::ProtobufOtb);
-        req.appDir = WxPathToFs(FileSystem::GetExecDirectory());
-        req.dataRootDir = WxPathToFs(FileSystem::GetDataDirectory());
-        const auto res = ResolveClientAssets(req);
-
-        m_clientPathRow->SetPath(Utf8ToWx(
-            draft->clientPath.empty() ? std::string() : (!res.resolvedClientPath.empty() ? res.resolvedClientPath : draft->clientPath)
-        ));
-        m_dataDirRow->SetPath(Utf8ToWx(!res.resolvedDataDir.empty() ? res.resolvedDataDir : draft->dataDirectory));
-        m_metadataFileRow->SetPath(Utf8ToWx(!res.resolvedMetadataFile.empty() ? res.resolvedMetadataFile : draft->metadataFile));
-        m_spritesFileRow->SetPath(Utf8ToWx(!res.resolvedSpritesFile.empty() ? res.resolvedSpritesFile : draft->spritesFile));
-        if (!draft->itemsDbPath.empty()) {
-            m_itemsDbRow->SetPath(Utf8ToWx(draft->itemsDbPath));
-            m_autoItemsDbFromClientPath = IsAutoItemsDbFromClientPath(*draft, res);
-        } else {
-            m_itemsDbRow->SetPath(Utf8ToWx(res.resolvedItemsDb));
-            m_autoItemsDbFromClientPath = res.itemsDbFromClientPath;
-        }
-
-        m_otbIdEdit->ChangeValue(wxstr(std::to_string(draft->otbId)));
-        m_otbMajorEdit->ChangeValue(wxstr(std::to_string(draft->otbMajor)));
-        m_otbmEdit->ChangeValue(Utf8ToWx(FormatOtbmVersions(draft->otbmVersions)));
-        m_datSigEdit->ChangeValue(Utf8ToWx(FormatHex8(draft->datSignature)));
-        m_sprSigEdit->ChangeValue(Utf8ToWx(FormatHex8(draft->sprSignature)));
-
-        m_transparencyChk->SetValue(draft->transparency);
-        m_extendedChk->SetValue(draft->extended);
-        m_frameDurationsChk->SetValue(draft->frameDurations);
-        m_frameGroupsChk->SetValue(draft->frameGroups);
-        m_setDefaultChk->SetValue(draft->isDefault);
-
-        m_updatingForm = false;
+		m_updatingForm = false;
         SyncHighlightsFromDraft();
 
         if (m_onStatus) {
@@ -1090,8 +1048,10 @@ namespace rme::ui::dialogs {
         m_otbIdEdit->ChangeValue(draft->otbId > 0 ? wxstr(std::to_string(draft->otbId)) : wxString());
         m_otbMajorEdit->ChangeValue(draft->otbMajor > 0 ? wxstr(std::to_string(draft->otbMajor)) : wxString());
         m_otbmEdit->ChangeValue(Utf8ToWx(FormatOtbmVersions(draft->otbmVersions)));
-        m_datSigEdit->ChangeValue(draft->datSignature > 0 ? Utf8ToWx(FormatHex8(draft->datSignature)) : wxString());
-        m_sprSigEdit->ChangeValue(draft->sprSignature > 0 ? Utf8ToWx(FormatHex8(draft->sprSignature)) : wxString());
+		m_rulesVersionEdit->ChangeValue(wxstr(std::to_string(draft->rulesVersion)));
+		m_serverMapsEdit->ChangeValue(Utf8ToWx(FormatServerMaps(draft->serverMaps)));
+		m_datSigEdit->ChangeValue(draft->datSignature > 0 ? Utf8ToWx(FormatHex8(draft->datSignature)) : wxString());
+		m_sprSigEdit->ChangeValue(draft->sprSignature > 0 ? Utf8ToWx(FormatHex8(draft->sprSignature)) : wxString());
 
         m_transparencyChk->SetValue(draft->transparency);
         m_extendedChk->SetValue(draft->extended);
@@ -1116,10 +1076,6 @@ namespace rme::ui::dialogs {
         if (!m_currentDraft) {
             return;
         }
-        const auto kind = static_cast<DataSourceKind>(std::clamp(m_sourceSeg->GetCurrentIndex(), 0, 3));
-        const bool preserveProtoOtb = (m_currentDraft->definitionMode == ItemDefinitionMode::ProtobufOtb);
-        m_currentDraft->definitionMode = ToItemDefinitionMode(kind, preserveProtoOtb);
-
         const int sel = m_versionChoice->GetSelection();
         if (sel >= 0 && sel < static_cast<int>(m_versionEntries.size())) {
             const auto& entry = m_versionEntries[sel];
@@ -1147,19 +1103,17 @@ namespace rme::ui::dialogs {
             m_currentDraft->clientPath
         );
 
-        m_currentDraft->otbId = ParseUInt(m_otbIdEdit->GetValue());
-        m_currentDraft->otbMajor = ParseUInt(m_otbMajorEdit->GetValue());
-        m_currentDraft->otbmVersions = ParseOtbmVersions(nstr(m_otbmEdit->GetValue()));
+		CommitMapSettingsToDraft();
 
-        if (m_currentDraft->isProtobuf()) {
-            m_currentDraft->datSignature = 0;
+		if (m_currentDraft->isProtobuf()) {
+			m_currentDraft->datSignature = 0;
             m_currentDraft->sprSignature = 0;
-        } else {
-            m_currentDraft->datSignature = ParseHex32(nstr(m_datSigEdit->GetValue())).value_or(0u);
+		} else {
+			m_currentDraft->datSignature = ParseHex32(nstr(m_datSigEdit->GetValue())).value_or(0u);
             m_currentDraft->sprSignature = ParseHex32(nstr(m_sprSigEdit->GetValue())).value_or(0u);
-        }
+		}
 
-        m_currentDraft->transparency = m_transparencyChk->GetValue();
+		m_currentDraft->transparency = m_transparencyChk->GetValue();
         m_currentDraft->extended = m_extendedChk->GetValue();
         m_currentDraft->frameDurations = m_frameDurationsChk->GetValue();
         m_currentDraft->frameGroups = m_frameGroupsChk->GetValue();
@@ -1187,8 +1141,10 @@ namespace rme::ui::dialogs {
         m_otbIdEdit->ChangeValue(wxEmptyString);
         m_otbMajorEdit->ChangeValue(wxEmptyString);
         m_otbmEdit->ChangeValue(wxEmptyString);
-        m_datSigEdit->ChangeValue(wxEmptyString);
-        m_sprSigEdit->ChangeValue(wxEmptyString);
+		m_rulesVersionEdit->ChangeValue(wxEmptyString);
+		m_serverMapsEdit->ChangeValue(wxEmptyString);
+		m_datSigEdit->ChangeValue(wxEmptyString);
+		m_sprSigEdit->ChangeValue(wxEmptyString);
         m_transparencyChk->SetValue(false);
         m_extendedChk->SetValue(false);
         m_frameDurationsChk->SetValue(false);
@@ -1197,7 +1153,8 @@ namespace rme::ui::dialogs {
         m_sourceSeg->SetCurrentIndex(0, false);
 
         SetExtendedSectionsVisible(true);
-        Enable(false);
+		UpdateDataSourceControls(DataSourceKind::Otb);
+		Enable(false);
         m_updatingForm = false;
 
         if (m_onStatus) {
@@ -1308,8 +1265,10 @@ namespace rme::ui::dialogs {
         applyState("metadataFile", m_metadataFileRow->TextCtrl());
         applyState("spritesFile", m_spritesFileRow->TextCtrl());
         applyState("itemsDb", m_itemsDbRow->TextCtrl());
-        applyState("otbId", m_otbIdEdit);
-        applyState("otbMajor", m_otbMajorEdit);
+		applyState("rulesVersion", m_rulesVersionEdit);
+		applyState("serverMaps", m_serverMapsEdit);
+		applyState("otbId", m_otbIdEdit);
+		applyState("otbMajor", m_otbMajorEdit);
         applyState("otbm", m_otbmEdit);
         applyState("datSig", m_datSigEdit);
         applyState("sprSig", m_sprSigEdit);

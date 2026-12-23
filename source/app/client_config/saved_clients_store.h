@@ -32,8 +32,10 @@ namespace rme::app::client_config {
         uint32_t otbId = 0;
         uint32_t otbMajor = 0;
         std::vector<int> otbmVersions; // 1..5
-        uint32_t datSignature = 0;
-        uint32_t sprSignature = 0;
+		uint32_t rulesVersion = 0;
+		std::vector<std::string> serverMaps;
+		uint32_t datSignature = 0;
+		uint32_t sprSignature = 0;
         bool transparency = false;
         bool extended = false;
         bool frameDurations = false;
@@ -44,26 +46,29 @@ namespace rme::app::client_config {
     struct SavedClientsLoadResult {
         bool ok = false;
         std::vector<ClientProfileRecord> profiles;
-    };
+		bool saved = true; // false: could not be written beside the program
+	};
 
-    struct LegacyMigrationResult {
-        std::vector<ClientProfileRecord> migratedProfiles;
+	struct LegacyMigrationResult {
+		std::vector<ClientProfileRecord> migratedProfiles;
         bool removedLegacyClientsKey = false;
-    };
+	};
 
-    [[nodiscard]] std::vector<ClientProfileRecord> ParseCatalogFromToml(std::istream& in, std::string_view sourceLabel = "clients.toml");
+	[[nodiscard]] std::vector<ClientProfileRecord> ParseCatalogFromToml(std::istream& in, std::string_view sourceLabel = "clients.toml");
     [[nodiscard]] std::vector<ClientProfileRecord> LoadCatalogFromFile(const std::filesystem::path& path);
 
     [[nodiscard]] std::vector<ClientProfileRecord>
     ParseSavedClientsFromToml(std::istream& in, std::string_view sourceLabel = "saved_clients.toml");
     [[nodiscard]] SavedClientsLoadResult LoadSavedClientsFromFile(const std::filesystem::path& path);
+	/// Loads the file that was found. If it is not the program's own file, its clients are also saved there.
+	[[nodiscard]] SavedClientsLoadResult LoadSavedClients(const std::filesystem::path& found, const std::filesystem::path& own);
 
-    struct SavedFileBackup {
-        bool existed = false;
+	struct SavedFileBackup {
+		bool existed = false;
         std::string contents;
-    };
+	};
 
-    /// Captures the on-disk state of `path` prior to writing; returns std::nullopt if reading an existing file fails.
+	/// Captures the on-disk state of `path` prior to writing; returns std::nullopt if reading an existing file fails.
     [[nodiscard]] std::optional<SavedFileBackup> CaptureSavedFileBackup(const std::filesystem::path& path);
 
     /// Restores a previously captured backup atomically, or removes `path` if it did not exist prior to saving.

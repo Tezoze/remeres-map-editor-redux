@@ -114,7 +114,9 @@ bool VersionManager::LoadVersion(ClientVersionID version, wxString& error, std::
 ItemCatalogSource VersionManager::ItemCatalogForReload(const ClientVersion& client_version) const {
 	// The loaded list may be the one beside a map. It stays, unless the client was given another one since.
 	const bool same_settings = loaded_asset_snapshot && loaded_asset_snapshot->definitionMode == client_version.getItemDefinitionMode()
-		&& loaded_asset_snapshot->itemsDbFile == client_version.getItemsDbFile();
+		&& loaded_asset_snapshot->itemsDbFile == client_version.getItemsDbFile()
+		&& loaded_asset_snapshot->rulesVersion == client_version.getRulesVersion()
+		&& loaded_asset_snapshot->dataDirectory == client_version.getDataDirectory();
 	return same_settings ? loaded_item_catalog : client_version.getItemCatalogSource();
 }
 
@@ -312,22 +314,23 @@ bool VersionManager::CommitPreparedVersion(PreparedVersionLoad& prepared, wxStri
 	g_loading.DestroyLoadBar();
 	g_gui.LoadPerspective();
     if (const ClientVersion* loaded = getLoadedVersion()) {
-        loaded_asset_snapshot = rme::app::client_config::LoadedClientAssetSnapshot {
-            .versionId = loaded->getID(),
-            .clientPath = nstr(loaded->getClientPath().GetFullPath()),
-            .dataDirectory = loaded->getDataDirectory(),
-            .metadataFile = loaded->getMetadataFile(),
-            .spritesFile = loaded->getSpritesFile(),
-            .itemsDbFile = loaded->getItemsDbFile(),
-            .definitionMode = loaded->getItemDefinitionMode(),
-            .datFormat = loaded->getDatFormat(),
-            .transparency = loaded->isTransparent(),
-            .extended = loaded->isExtended(),
-            .frameDurations = loaded->hasFrameDurations(),
-            .frameGroups = loaded->hasFrameGroups(),
-        };
-    }
-    return true;
+		loaded_asset_snapshot = rme::app::client_config::LoadedClientAssetSnapshot{
+			.versionId = loaded->getID(),
+			.clientPath = nstr(loaded->getClientPath().GetFullPath()),
+			.dataDirectory = loaded->getDataDirectory(),
+			.metadataFile = loaded->getMetadataFile(),
+			.spritesFile = loaded->getSpritesFile(),
+			.itemsDbFile = loaded->getItemsDbFile(),
+			.rulesVersion = loaded->getRulesVersion(),
+			.definitionMode = loaded->getItemDefinitionMode(),
+			.datFormat = loaded->getDatFormat(),
+			.transparency = loaded->isTransparent(),
+			.extended = loaded->isExtended(),
+			.frameDurations = loaded->hasFrameDurations(),
+			.frameGroups = loaded->hasFrameGroups(),
+		};
+	}
+	return true;
 }
 
 void VersionManager::FailDataLoad() {

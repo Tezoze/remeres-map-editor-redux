@@ -375,7 +375,6 @@ void Application::Unload() {
 	g_version.UnloadVersion(true);
 	g_hotkeys.SaveHotkeys();
 	g_gui.root->SaveRecentFiles();
-	ClientVersion::saveVersions();
 	ClientVersion::unloadVersions();
 	g_settings.save(true);
 

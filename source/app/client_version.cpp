@@ -24,6 +24,7 @@
 
 #include "app/settings.h"
 #include "io/filehandle.h"
+#include "io/tfs_rust_data.h"
 
 #include "ui/gui.h"
 
@@ -72,8 +73,10 @@ namespace {
         cv->setMetadataFile(rec.metadataFile);
         cv->setSpritesFile(rec.spritesFile);
         cv->setItemsDbFile(rec.itemsDbFile);
-        cv->setTransparent(rec.transparency);
-        cv->setExtended(rec.extended);
+		cv->setRulesVersion(rec.rulesVersion);
+		cv->setServerMaps(rec.serverMaps);
+		cv->setTransparent(rec.transparency);
+		cv->setExtended(rec.extended);
         cv->setFrameDurations(rec.frameDurations);
         cv->setFrameGroups(rec.frameGroups);
         cv->setVisible(true);
@@ -99,8 +102,10 @@ namespace {
         rec.metadataFile = cv.getMetadataFile();
         rec.spritesFile = cv.getSpritesFile();
         rec.itemsDbFile = cv.getItemsDbFile();
-        rec.dataDirectory = cv.getDataDirectory();
-        rec.datSignature = cv.getDatSignature();
+		rec.rulesVersion = cv.getRulesVersion();
+		rec.serverMaps = cv.getServerMaps();
+		rec.dataDirectory = cv.getDataDirectory();
+		rec.datSignature = cv.getDatSignature();
         rec.sprSignature = cv.getSprSignature();
         rec.transparency = cv.isTransparent();
         rec.extended = cv.isExtended();
@@ -179,18 +184,22 @@ void ClientVersion::loadVersions()
     std::vector<rme::app::client_config::ClientProfileRecord> savedRecords;
 
     if (!savedPath.empty() && std::filesystem::exists(savedPath, ec)) {
-        const auto loadRes = rme::app::client_config::LoadSavedClientsFromFile(savedPath);
-        if (loadRes.ok) {
-            savedRecords = std::move(loadRes.profiles);
-            if (g_settings.getTable().contains("clients")) {
+		const auto ownPath = FileSystem::GetSavedClientsSavePath();
+		auto loadRes = rme::app::client_config::LoadSavedClients(savedPath, ownPath);
+		if (!loadRes.saved) {
+			spdlog::error("Failed to write saved_clients.toml: {}", FileSystem::PathToUtf8(ownPath));
+		}
+		if (loadRes.ok) {
+			savedRecords = std::move(loadRes.profiles);
+			if (g_settings.getTable().contains("clients")) {
                 g_settings.getTable().erase("clients");
                 g_settings.save();
             }
-        } else {
-            spdlog::error("Failed to parse saved_clients.toml; preserving legacy config.toml entries.");
-        }
-    } else if (g_settings.getTable().contains("clients")) {
-        toml::table scratch;
+		} else {
+			spdlog::error("Failed to parse saved_clients.toml; preserving legacy config.toml entries.");
+		}
+	} else if (g_settings.getTable().contains("clients")) {
+		toml::table scratch;
         if (const auto* legacyArr = g_settings.getTable()["clients"].as_array()) {
             scratch.insert_or_assign("clients", *legacyArr);
         }
@@ -204,9 +213,9 @@ void ClientVersion::loadVersions()
         } else {
             wxLogError("Failed to migrate clients to saved_clients.toml; preserving legacy config.toml entries.");
         }
-    }
+	}
 
-    for (const auto& rec : savedRecords) {
+	for (const auto& rec : savedRecords) {
         auto cv = BuildClientVersionFromRecord(rec);
         ClientVersion* rawPtr = cv.get();
         client_versions.push_back(std::move(cv));
@@ -554,7 +563,35 @@ ItemCatalogSource ClientVersion::getItemCatalogSource() const {
 		return {};
 	}
 	const wxString data_folder = getDataPath().GetPath(wxPATH_GET_VOLUME | wxPATH_GET_SEPARATOR);
-	return {.items_ron = std::filesystem::path(getItemsOtbPath(data_folder).GetFullPath().ToStdWstring()), .overlays = {}};
+	const std::filesystem::path items_ron(getItemsOtbPath(data_folder).GetFullPath().ToStdWstring());
+	ItemCatalogSource source{.items_ron = items_ron, .overlays = {}};
+	if (const std::filesystem::path items_folder = items_ron.parent_path(); items_folder.filename() == "items") {
+		const std::filesystem::path root = items_folder.parent_path();
+		source.overlays = rme::tfs_rust::ItemOverlays({.root = root, .layer = root}, rules_version);
+	}
+	addEditorItemChanges(source);
+	return source;
+}
+
+ItemCatalogSource ClientVersion::getItemCatalogSource(const rme::tfs_rust::DataRoot& data) const {
+	if (item_definition_mode != ItemDefinitionMode::DatRon) {
+		return {};
+	}
+	ItemCatalogSource source{
+		.items_ron = data.root / "items" / "items.ron",
+		.overlays = rme::tfs_rust::ItemOverlays(data, rules_version),
+	};
+	addEditorItemChanges(source);
+	return source;
+}
+
+void ClientVersion::addEditorItemChanges(ItemCatalogSource& source) const {
+	std::error_code ec;
+	std::filesystem::path changes(getDataPath().GetPath(wxPATH_GET_VOLUME | wxPATH_GET_SEPARATOR).ToStdWstring());
+	changes /= "item_changes.ron";
+	if (std::filesystem::is_regular_file(changes, ec)) {
+		source.overlays.push_back(std::move(changes));
+	}
 }
 
 bool ClientVersion::hasValidPaths()
@@ -758,8 +795,10 @@ void ClientVersion::backup()
     backup_data.metadata_file = metadata_file;
     backup_data.sprites_file = sprites_file;
     backup_data.items_db_file = items_db_file;
-    backup_data.is_transparent = is_transparent;
-    backup_data.is_extended = is_extended;
+	backup_data.rules_version = rules_version;
+	backup_data.server_maps = server_maps;
+	backup_data.is_transparent = is_transparent;
+	backup_data.is_extended = is_extended;
     backup_data.has_frame_durations = has_frame_durations;
     backup_data.has_frame_groups = has_frame_groups;
     backup_data.client_path = client_path;
@@ -780,8 +819,10 @@ void ClientVersion::restore()
     metadata_file = backup_data.metadata_file;
     sprites_file = backup_data.sprites_file;
     items_db_file = backup_data.items_db_file;
-    is_transparent = backup_data.is_transparent;
-    is_extended = backup_data.is_extended;
+	rules_version = backup_data.rules_version;
+	server_maps = backup_data.server_maps;
+	is_transparent = backup_data.is_transparent;
+	is_extended = backup_data.is_extended;
     has_frame_durations = backup_data.has_frame_durations;
     has_frame_groups = backup_data.has_frame_groups;
     client_path = backup_data.client_path;
@@ -805,6 +846,8 @@ std::unique_ptr<ClientVersion> ClientVersion::clone() const
     new_cv->metadata_file = metadata_file;
     new_cv->sprites_file = sprites_file;
     new_cv->items_db_file = items_db_file;
+	new_cv->rules_version = rules_version;
+	new_cv->server_maps = server_maps;
 	new_cv->map_versions_supported = map_versions_supported;
 	new_cv->data_versions = data_versions;
 	new_cv->client_path = client_path;

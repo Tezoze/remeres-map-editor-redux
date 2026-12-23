@@ -520,3 +520,322 @@ TEST_CASE("ResolveDataSourceSwitch preserves unmatched existing version and comp
     REQUIRE(FindVersionSelectionIndex(protoEntries, "15.25", 1530u, false) == 0);
     REQUIRE(FindVersionSelectionIndex(protoEntries, "", 1525u, false) == 0);
 }
+
+TEST_CASE("ron_needs_no_items_otb", "[client_config]") {
+	ScopedTempDir temp;
+	const auto client = temp.root / "client";
+	const auto dataRoot = temp.root / "app" / "data";
+	TouchFile(client / "Tibia.dat");
+	TouchFile(client / "Tibia.spr");
+	TouchFile(dataRoot / "tfs-772" / "materials.xml");
+
+	CHECK(ToDataSourceKind(ItemDefinitionMode::DatRon) == DataSourceKind::Ron);
+	CHECK(ToItemDefinitionMode(DataSourceKind::Ron) == ItemDefinitionMode::DatRon);
+	CHECK(std::string_view(GetDataSourceBadge(ItemDefinitionMode::DatRon)) == "RON");
+
+	ClientAssetResolveRequest request;
+	request.rawClientPath = client.string();
+	request.fallbackDataDir = "tfs-772";
+	request.clientVersion = 772;
+	request.dataSource = DataSourceKind::Ron;
+	request.appDir = temp.root / "app";
+	request.dataRootDir = dataRoot;
+
+	const auto check_no_items_file = [&] {
+		const auto result = ResolveClientAssets(request);
+		CHECK(result.valid);
+		CHECK_FALSE(result.isError);
+		CHECK_FALSE(result.resolvedMetadataFile.empty());
+		CHECK_FALSE(result.resolvedSpritesFile.empty());
+		CHECK(result.resolvedItemsDb.empty());
+		CHECK_FALSE(result.itemsDbFromClientPath);
+	};
+	check_no_items_file();
+
+	// An items.otb that happens to lie there holds other ids.
+	TouchFile(client / "items.otb");
+	TouchFile(dataRoot / "tfs-772" / "items.otb");
+	check_no_items_file();
+	request.rawClientPath.clear();
+	CHECK(ResolveClientAssets(request).resolvedItemsDb.empty());
+}
+
+TEST_CASE("ron_rules_version_needs_a_reload", "[client_config]") {
+	LoadedClientAssetSnapshot loaded;
+	loaded.definitionMode = ItemDefinitionMode::DatRon;
+	loaded.rulesVersion = 740;
+	ClientConfigDraft draft;
+	draft.definitionMode = ItemDefinitionMode::DatRon;
+	draft.rulesVersion = 740;
+	draft.serverMaps = {"map750"};
+	CHECK_FALSE(DidLoadedAssetsChange(loaded, draft));
+	draft.rulesVersion = 860;
+	CHECK(DidLoadedAssetsChange(loaded, draft));
+
+	// Other clients do not use the number.
+	loaded.definitionMode = draft.definitionMode = ItemDefinitionMode::DatOtb;
+	CHECK_FALSE(DidLoadedAssetsChange(loaded, draft));
+}
+
+TEST_CASE("server_maps_are_names_separated_by_commas", "[client_config]") {
+	using Names = std::vector<std::string>;
+	CHECK(ParseServerMaps("forgotten") == Names{"forgotten"});
+	CHECK(ParseServerMaps(" map750 , my town.otbm,, map750,Old.OTBM ") == Names{"map750", "my town", "Old"});
+	CHECK(ParseServerMaps(" , ").empty());
+	CHECK(FormatServerMaps(Names{"map750", "my town"}) == "map750, my town");
+	CHECK(FormatServerMaps(Names{}).empty());
+}
+
+namespace {
+
+	std::vector<ClientConfigDraft> TemplatesWithRon() {
+		ClientConfigDraft otb;
+		otb.name = "7.6";
+		otb.version = 760;
+		otb.definitionMode = ItemDefinitionMode::DatOtb;
+		otb.otbMajor = 1;
+		otb.otbId = 3;
+		otb.otbmVersions = {1};
+		otb.dataDirectory = "760";
+
+		ClientConfigDraft ron = otb;
+		ron.name = "TFS-RUST 7.55";
+		ron.version = 755;
+		ron.definitionMode = ItemDefinitionMode::DatRon;
+		ron.otbMajor = 2;
+		ron.otbId = 7;
+		ron.otbmVersions = {3};
+		ron.dataDirectory = "tfs-755";
+		ron.rulesVersion = 740;
+		ron.serverMaps = {"map750"};
+		return {otb, ron};
+	}
+
+} // namespace
+
+TEST_CASE("switching_to_ron_and_back_keeps_the_other_settings", "[client_config]") {
+	const auto templates = TemplatesWithRon();
+	ClientConfigDraft draft = templates[0];
+	draft.itemsDbPath = "custom/items.otb";
+	draft.itemsDbUserOverwritten = true;
+
+	// A TFS-RUST map is always written as items 2.7, OTBM 3.
+	(void)ResolveDataSourceSwitch(templates, draft, DataSourceKind::Ron);
+	CHECK(draft.definitionMode == ItemDefinitionMode::DatRon);
+	CHECK(draft.otbMajor == 2);
+	CHECK(draft.otbId == 7);
+	CHECK(draft.otbmVersions == std::vector<int>{3});
+	CHECK(draft.itemsDbPath.empty());
+	CHECK_FALSE(draft.itemsDbUserOverwritten);
+	draft.itemsDbPath = "server/data/items/items.ron";
+	draft.itemsDbUserOverwritten = true;
+
+	(void)ResolveDataSourceSwitch(templates, draft, DataSourceKind::Dat);
+	(void)ResolveDataSourceSwitch(templates, draft, DataSourceKind::Otb);
+	CHECK(draft.otbMajor == 1);
+	CHECK(draft.otbId == 3);
+	CHECK(draft.otbmVersions == std::vector<int>{1});
+	CHECK(draft.itemsDbPath == "custom/items.otb");
+	CHECK(draft.itemsDbUserOverwritten);
+
+	(void)ResolveDataSourceSwitch(templates, draft, DataSourceKind::Ron);
+	CHECK(draft.itemsDbPath == "server/data/items/items.ron");
+	CHECK(draft.otbMajor == 2);
+}
+
+TEST_CASE("switching_the_source_takes_the_template_shown_for_the_version", "[client_config]") {
+	auto templates = TemplatesWithRon();
+	ClientConfigDraft otb = templates[0];
+	otb.name = "7.55";
+	otb.version = 755;
+	otb.dataDirectory = "755";
+	otb.metadataFile = "Tibia.dat";
+	otb.spritesFile = "Tibia.spr";
+	otb.datSignature = 0x437B2B8F;
+	otb.sprSignature = 0x434F9CDE;
+	templates.push_back(otb);
+	templates[1].metadataFile = "Tibia.dat";
+	templates[1].spritesFile = "Tibia.spr";
+	templates[1].datSignature = otb.datSignature;
+	templates[1].sprSignature = otb.sprSignature;
+	const ClientConfigDraft& ron = templates[1];
+
+	ClientConfigDraft draft;
+	draft.version = 755;
+	draft.name = "New Client";
+	ApplyTemplate(draft, otb);
+	draft.baseTemplate = otb.name;
+	REQUIRE(draft.name == "Tibia 7.55");
+
+	const auto check_ron = [&] {
+		CHECK(draft.name == "TFS-RUST 7.55");
+		CHECK(draft.baseTemplate == "TFS-RUST 7.55");
+		CHECK(draft.dataDirectory == "tfs-755");
+		CHECK(draft.rulesVersion == 740);
+		CHECK(draft.serverMaps == std::vector<std::string>{"map750"});
+		CHECK(draft.otbMajor == 2);
+		CHECK(draft.datSignature == ron.datSignature);
+	};
+	const auto check_otb = [&] {
+		CHECK(draft.name == "Tibia 7.55");
+		CHECK(draft.baseTemplate == "7.55");
+		CHECK(draft.dataDirectory == "755");
+		CHECK(draft.otbMajor == 1);
+		CHECK(draft.otbId == 3);
+		CHECK(draft.otbmVersions == std::vector<int>{1});
+	};
+
+	SECTION("version first, then the source, and back") {
+		const auto shown = ResolveDataSourceSwitch(templates, draft, DataSourceKind::Ron);
+		CHECK(shown.entries[static_cast<size_t>(shown.selectedIndex)].templateName == "TFS-RUST 7.55");
+		check_ron();
+		(void)ResolveDataSourceSwitch(templates, draft, DataSourceKind::Otb);
+		check_otb();
+	}
+	SECTION("a RON client becomes an OTB client") {
+		draft = ron;
+		draft.baseTemplate = ron.name;
+		(void)ResolveDataSourceSwitch(templates, draft, DataSourceKind::Otb);
+		check_otb();
+	}
+	SECTION("what was typed in stays") {
+		draft.name = "Tibia at home";
+		draft.dataDirectory = "mine";
+		draft.dataDirUserOverwritten = true;
+		draft.metadataFile = "other.dat";
+		draft.datSignature = 0x12345678;
+		draft.transparency = true;
+		(void)ResolveDataSourceSwitch(templates, draft, DataSourceKind::Ron);
+		CHECK(draft.name == "Tibia at home");
+		CHECK(draft.dataDirectory == "mine");
+		CHECK(draft.metadataFile == "other.dat");
+		CHECK(draft.datSignature == 0x12345678);
+		CHECK(draft.transparency);
+		CHECK(draft.rulesVersion == 740);
+
+		draft.rulesVersion = 860;
+		draft.serverMaps = {"my town"};
+		draft.dataDirectory = "mine-ron";
+		draft.name = "Home";
+		(void)ResolveDataSourceSwitch(templates, draft, DataSourceKind::Otb);
+		CHECK(draft.name == "Home");
+		CHECK(draft.dataDirectory == "mine");
+		(void)ResolveDataSourceSwitch(templates, draft, DataSourceKind::Ron);
+		CHECK(draft.name == "Home");
+		CHECK(draft.dataDirectory == "mine-ron");
+		CHECK(draft.rulesVersion == 860);
+		CHECK(draft.serverMaps == std::vector<std::string>{"my town"});
+	}
+	SECTION("another version chosen in between") {
+		(void)ResolveDataSourceSwitch(templates, draft, DataSourceKind::Ron);
+		draft.version = 760;
+		(void)ResolveDataSourceSwitch(templates, draft, DataSourceKind::Otb);
+		CHECK(draft.version == 760);
+		CHECK(draft.name == "Tibia 7.6");
+		CHECK(draft.baseTemplate == "7.6");
+		CHECK(draft.dataDirectory == "760");
+	}
+}
+
+TEST_CASE("trying_proto_keeps_signatures_and_features", "[client_config]") {
+	const auto templates = TemplatesWithRon();
+	for (const auto source : {DataSourceKind::Otb, DataSourceKind::Dat, DataSourceKind::Ron}) {
+		CAPTURE(static_cast<int>(source));
+		ClientConfigDraft draft = templates[source == DataSourceKind::Ron ? 1 : 0];
+		draft.definitionMode = ToItemDefinitionMode(source);
+		draft.metadataFile = "Tibia.dat";
+		draft.spritesFile = "Tibia.spr";
+		draft.datSignature = 0x439D5A33;
+		draft.sprSignature = 0x439852BE;
+		draft.extended = true;
+
+		const auto check_kept = [&] {
+			CHECK(draft.metadataFile == "Tibia.dat");
+			CHECK(draft.spritesFile == "Tibia.spr");
+			CHECK(draft.datSignature == 0x439D5A33);
+			CHECK(draft.sprSignature == 0x439852BE);
+			CHECK_FALSE(draft.transparency);
+			CHECK(draft.extended);
+			CHECK_FALSE(draft.frameDurations);
+			CHECK_FALSE(draft.frameGroups);
+		};
+		for (const auto back : {source, DataSourceKind::Ron, DataSourceKind::Otb, source}) {
+			(void)ResolveDataSourceSwitch(templates, draft, DataSourceKind::Proto);
+			CHECK(draft.datSignature == 0);
+			CHECK(draft.sprSignature == 0);
+			CHECK(draft.transparency);
+			CHECK(draft.frameGroups);
+			draft.metadataFile = "appearances.dat";
+			draft.spritesFile = "catalog-content.json";
+			(void)ResolveDataSourceSwitch(templates, draft, back);
+			check_kept();
+		}
+	}
+}
+
+TEST_CASE("template_never_changes_the_map_numbers_of_a_ron_client", "[client_config]") {
+	const auto templates = TemplatesWithRon();
+	ClientConfigDraft draft;
+	draft.definitionMode = ItemDefinitionMode::DatRon;
+	draft.otbMajor = 2;
+	draft.otbId = 7;
+	draft.otbmVersions = {3};
+
+	ApplyTemplate(draft, templates[0]);
+	CHECK(draft.otbMajor == 2);
+	CHECK(draft.otbId == 7);
+	CHECK(draft.otbmVersions == std::vector<int>{3});
+	CHECK(draft.dataDirectory == "760");
+	CHECK(draft.name == "Tibia 7.6");
+
+	ApplyTemplate(draft, templates[1]);
+	CHECK(draft.otbMajor == 2);
+	CHECK(draft.otbId == 7);
+	CHECK(draft.rulesVersion == 740);
+	CHECK(draft.serverMaps == std::vector<std::string>{"map750"});
+	CHECK(draft.dataDirectory == "tfs-755");
+	CHECK(draft.name == "TFS-RUST 7.55");
+
+	// The name of the template before is replaced too.
+	ClientConfigDraft renamed = templates[1];
+	renamed.name = renamed.baseTemplate = "TFS-RUST 7.72";
+	ApplyTemplate(renamed, templates[1]);
+	CHECK(renamed.name == "TFS-RUST 7.55");
+	renamed.name = "TFS-RUST at home";
+	ApplyTemplate(renamed, templates[1]);
+	CHECK(renamed.name == "TFS-RUST at home");
+
+	// Other clients take the numbers of the template, and a name of their own stays.
+	ClientConfigDraft otb;
+	otb.name = "My client";
+	otb.dataDirectory = "mine";
+	otb.dataDirUserOverwritten = true;
+	ApplyTemplate(otb, templates[0]);
+	CHECK(otb.otbMajor == 1);
+	CHECK(otb.otbId == 3);
+	CHECK(otb.name == "My client");
+	CHECK(otb.dataDirectory == "mine");
+}
+
+TEST_CASE("ron_templates_are_offered_to_ron_clients_only", "[client_config]") {
+	const auto templates = TemplatesWithRon();
+	const auto names = [&](DataSourceKind source) {
+		std::vector<std::string> result;
+		for (const auto& entry : BuildVersionComboEntries(templates, source, false)) {
+			if (!entry.isCustomAction) {
+				result.push_back(entry.templateName);
+			}
+		}
+		return result;
+	};
+	CHECK(names(DataSourceKind::Ron) == std::vector<std::string>{"TFS-RUST 7.55"});
+	CHECK(names(DataSourceKind::Otb) == std::vector<std::string>{"7.6"});
+	// No template has this source, so those of other sources are offered.
+	CHECK(names(DataSourceKind::Srv) == std::vector<std::string>{"7.6"});
+
+	CHECK(FindTemplate(templates, "TFS-RUST 7.55", 755, DataSourceKind::Ron) == &templates[1]);
+	CHECK(FindTemplate(templates, "", 755, DataSourceKind::Ron) == &templates[1]);
+	CHECK(FindTemplate(templates, "", 760, DataSourceKind::Ron) == &templates[0]);
+	CHECK(FindTemplate(templates, "", 755, DataSourceKind::Otb) == nullptr);
+	CHECK(FindTemplate(templates, "", 760, DataSourceKind::Dat) == &templates[0]);
+}
