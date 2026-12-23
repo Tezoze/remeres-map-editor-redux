@@ -49,7 +49,7 @@ void CopyOperations::copy(Editor& editor, CopyBuffer& buffer, int floor) {
 		for (auto* item : tile_selection) {
 			++item_count;
 			// Copy items to copybuffer
-			copied_tile->addItem(item->deepCopy());
+			TileOperations::addTakenItem(*copied_tile, item->deepCopy(), item == tile->ground.get(), editor.map);
 		}
 
 		if (tile->creature && tile->creature->isSelected()) {
@@ -104,13 +104,7 @@ void CopyOperations::cut(Editor& editor, CopyBuffer& buffer, int floor) {
 			newtile->setZoneIds({});
 		}
 
-		auto tile_selection = TileOperations::popSelectedItems(newtile.get());
-
-		for (auto& item : tile_selection) {
-			item_count++;
-			// Add items to copybuffer
-			copied_tile->addItem(std::move(item));
-		}
+		item_count += static_cast<int>(TileOperations::moveSelectedItems(*newtile, *copied_tile, editor.map));
 
 		if (newtile->creature && newtile->creature->isSelected()) {
 			copied_tile->creature = std::move(newtile->creature);

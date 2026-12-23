@@ -90,21 +90,26 @@ Item::~Item() {
 std::unique_ptr<Item> Item::deepCopy() const {
 	std::unique_ptr<Item> copy = Create(id, subtype);
 	if (copy) {
-		copy->selected = selected;
-		if (invalidOtbmData) {
-			copy->invalidOtbmData = std::make_unique<InvalidOTBMItemData>(*invalidOtbmData);
-		}
-		if (attributes) {
-			copy->attributes = new ItemAttributeMap(*attributes);
-		}
+		copyCommonTo(*copy);
 	}
 	return copy;
+}
+
+void Item::copyCommonTo(Item& copy) const {
+	copy.selected = selected;
+	if (invalidOtbmData) {
+		copy.invalidOtbmData = std::make_unique<InvalidOTBMItemData>(*invalidOtbmData);
+	}
+	if (attributes) {
+		copy.attributes = new ItemAttributeMap(*attributes);
+	}
 }
 
 uint32_t Item::memsize() const {
 	uint32_t mem = sizeof(*this);
 	if (invalidOtbmData) {
 		mem += static_cast<uint32_t>(invalidOtbmData->rawInlineBytes.capacity());
+		mem += static_cast<uint32_t>(invalidOtbmData->rawTail.capacity());
 		if (invalidOtbmData->rawNode) {
 			std::vector<const PreservedOTBMNode*> stack { &*invalidOtbmData->rawNode };
 			while (!stack.empty()) {
@@ -127,6 +132,26 @@ GameSprite* Item::getSprite() const {
 
 void Item::setSubtype(uint16_t n) {
 	subtype = n;
+	if (isCountAbsent()) {
+		invalidOtbmData->countAbsent = false;
+		if (*invalidOtbmData == InvalidOTBMItemData{}) {
+			invalidOtbmData.reset();
+		}
+	}
+}
+
+void Item::setCountAbsent() {
+	if (!invalidOtbmData) {
+		invalidOtbmData = std::make_unique<InvalidOTBMItemData>();
+	}
+	invalidOtbmData->countAbsent = true;
+}
+
+void Item::setRawTail(std::vector<uint8_t> bytes) {
+	if (!invalidOtbmData) {
+		invalidOtbmData = std::make_unique<InvalidOTBMItemData>();
+	}
+	invalidOtbmData->rawTail = std::move(bytes);
 }
 
 bool Item::hasSubtype() const {

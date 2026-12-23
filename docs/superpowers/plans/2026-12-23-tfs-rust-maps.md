@@ -421,10 +421,10 @@ Rules for `TfsRust` only:
 - An unresolved inline item that is not the ground is written as an item node with its id. As raw bytes it could land behind a child node, where the server no longer reads tile attributes.
 - `forEachChild` returns at once when the node is closed, and `capturePreserved` rewinds first. Today a failed container swallows the items behind it.
 
-- [ ] **Step 1: Write the failing tests:** build a map, load it, save it, `CompareOtbm` returns nothing. Fixtures: F3 door values 24; 25 with 26; 25 alone; 27; 28; key 23 followed by a text. F4 chest 2546, box 2543 and body 2550 with 15 children, two levels, one child with text and key number. F5 grounds 2555 and 2556 with contents, with and without an action id. F6 an ordinary bag with contents. F9 fluid without count, with 0, with 1; splash; 100 coins; rune 3155 with count 2, alone and with an action id. F10 teleport 1949 with a target and with 0,0,0; ground 516 without. F11 depot number, house door number. F12 text with Latin-1 bytes and line breaks. F13 order 2156, 441 with the border files loaded. F16 an unknown attribute 99 behind an action id. Then `copy_keeps_everything` (for each: `Tile` deep copy, select, move, cut, paste onto an empty tile, undo, redo) and `standard_map_is_unchanged` (attribute 24 in a standard map behaves as today).
-- [ ] **Step 2: Run `test_tfs_rust_items` and see it fail.**
-- [ ] **Step 3: Implement.** Merge the two copies of `readAttribute` (`BinaryNode`, `FastOTBMStream`) into one template first, so the lists cannot drift apart.
-- [ ] **Step 4: Run and see them pass, with all older tests.**
+- [x] **Step 1: Write the failing tests:** build a map, load it, save it, `CompareOtbm` returns nothing. Fixtures: F3 door values 24; 25 with 26; 25 alone; 27; 28; key 23 followed by a text. F4 chest 2546, box 2543 and body 2550 with 15 children, two levels, one child with text and key number. F5 grounds 2555 and 2556 with contents, with and without an action id. F6 an ordinary bag with contents. F9 fluid without count, with 0, with 1; splash; 100 coins; rune 3155 with count 2, alone and with an action id. F10 teleport 1949 with a target and with 0,0,0; ground 516 without. F11 depot number, house door number. F12 text with Latin-1 bytes and line breaks. F13 order 2156, 441 with the border files loaded. F16 an unknown attribute 99 behind an action id. Then `copy_keeps_everything` (for each: `Tile` deep copy, select, move, cut, paste onto an empty tile, undo, redo) and `standard_map_is_unchanged` (attribute 24 in a standard map behaves as today).
+- [x] **Step 2: Run `test_tfs_rust_items` and see it fail.**
+- [x] **Step 3: Implement.** Merge the two copies of `readAttribute` (`BinaryNode`, `FastOTBMStream`) into one template first, so the lists cannot drift apart.
+- [x] **Step 4: Run and see them pass, with all older tests.**
 
 ### Task 11: Spawns own their creatures
 

@@ -115,7 +115,9 @@ void SplashPropertiesWindow::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
 		const int selection = splash_type_field->GetSelection();
 		if (selection != wxNOT_FOUND) {
 			int new_type = static_cast<int>(reinterpret_cast<intptr_t>(splash_type_field->GetClientData(selection)));
-			edit_item->setSubtype(new_type);
+			if (new_type != edit_item->getSubtype()) {
+				edit_item->setSubtype(new_type);
+			}
 		}
 		edit_item->setUniqueID(new_uid);
 		edit_item->setActionID(new_aid);

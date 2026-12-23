@@ -8,7 +8,8 @@
 #include "game/complexitem.h"
 
 void PropertyApplier::applyItemProperties(Item* item, int count, int uid, int aid, int tier) {
-	if (item->isStackable() || item->isCharged()) {
+	// Setting an equal count would give one to an item that has none in the file.
+	if ((item->isStackable() || item->isCharged()) && count != item->getSubtype()) {
 		item->setSubtype(count);
 	}
 	item->setUniqueID(uid);
@@ -21,5 +22,7 @@ void PropertyApplier::applyDoorProperties(Door* door, uint8_t door_id) {
 }
 
 void PropertyApplier::applyTeleportProperties(Teleport* teleport, const Position& dest) {
-	teleport->setDestination(dest);
+	if (dest != teleport->getDestination()) {
+		teleport->setDestination(dest);
+	}
 }

@@ -25,16 +25,16 @@ public:
 	// Reading (Legacy BinaryNode)
 	static std::unique_ptr<Item> createFromStream(const IOMap& maphandle, BinaryNode* stream);
 	static bool unserializeItemNode(const IOMap& maphandle, BinaryNode* node, Item& item, int depth = 0);
-	static bool unserializeAttributes(const IOMap& maphandle, BinaryNode* stream, Item& item);
-	static bool readAttribute(const IOMap& maphandle, OTBM_ItemAttribute attr, BinaryNode* stream, Item& item);
 
 	// Reading (Fast zero-copy)
 	static std::unique_ptr<Item> createFromStream(const IOMap& maphandle, FastOTBMStream& stream);
+	// For an item with a node of its own. On a TFS-RUST map anything with child nodes becomes a Container.
+	static std::unique_ptr<Item> createFromNode(const IOMap& maphandle, FastOTBMNode& node);
 	static bool unserializeItemNode(const IOMap& maphandle, FastOTBMNode& node, Item& item, int depth = 0);
-	static bool unserializeAttributes(const IOMap& maphandle, FastOTBMStream& stream, Item& item);
-	static bool readAttribute(const IOMap& maphandle, OTBM_ItemAttribute attr, FastOTBMStream& stream, Item& item);
 
 	// Writing
+	// Does the item lose something when only its id is written?
+	static bool needsNode(const IOMap& maphandle, const Item& item);
 	static bool serializeItemNode(const IOMap& maphandle, NodeFileWriteHandle& f, const Item& item);
 	static void serializeItemCompact(const IOMap& /*maphandle*/, NodeFileWriteHandle& f, const Item& item);
 	static void serializeItemAttributes(const IOMap& maphandle, NodeFileWriteHandle& f, const Item& item);

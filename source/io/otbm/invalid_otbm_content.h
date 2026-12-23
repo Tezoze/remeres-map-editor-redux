@@ -42,6 +42,9 @@ struct InvalidOTBMItemData {
 	InvalidOTBMItemKind kind = InvalidOTBMItemKind::None;
 	std::vector<uint8_t> rawInlineBytes;
 	std::optional<PreservedOTBMNode> rawNode;
+	// Only on TFS-RUST maps. Attributes the item cannot hold and what follows an unknown one; written after all others.
+	std::vector<uint8_t> rawTail;
+	bool countAbsent = false; // the file has no count, which is not the same as 0
 
 	bool operator==(const InvalidOTBMItemData&) const = default;
 

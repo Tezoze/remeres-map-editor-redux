@@ -150,6 +150,8 @@ public: // Functions
 	void addItem(std::unique_ptr<Item> item);
 	void setGroundFast(std::unique_ptr<Item> item);
 	void addChildItemFast(std::unique_ptr<Item> item);
+	// Puts the item on top without sorting. Like the two above, it leaves TileOperations::update to the caller.
+	void appendFromFile(std::unique_ptr<Item> item);
 	void reserveItems(size_t count) {
 		items.reserve(count);
 	}

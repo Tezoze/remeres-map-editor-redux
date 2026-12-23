@@ -21,7 +21,7 @@ if (tile->ground) {
 		tile->ground->setID(*base);
 	}
 }
-rme::io::otbm::ApplyOtbmTileItemPlacement(*tile, rme::io::otbm::OtbmItemSlot::ChildNode, std::move(item));
+rme::io::otbm::ApplyOtbmTileItemPlacement(*tile, rme::io::otbm::OtbmItemSlot::ChildNode, std::move(item), iomap.version.dialect);
 TileOperations::update(tile); // Or once after batched item placement.
 ```
 
@@ -29,3 +29,4 @@ TileOperations::update(tile); // Or once after batched item placement.
 - **Legacy Maps (`4.2.0` & Duplicate `101 + 364`):** `ChildNode` `364` on an empty tile or over simple matching `101` (`!isComplex && !isInvalid`) promotes directly to `tile->ground = 364`; `AID`/`UID` grounds keep children intact.
 - **Standalone Void Borders (`<optional id="2"/>`, `371..382`) & `3189`:** Keep `BorderBaseGroundId == 0`, stay in `tile->items` (`tile->ground == nullptr` on void), and preserve OTB `ITEM_GROUP_GROUND` for `UnreachableCleaner`.
 - **Randomize Guard:** `SelectionOperations::randomizeSelection` and `MapProcessor::randomizeMap` skip tiles where `tile->ground->borderBaseGroundId() != 0`.
+- **TFS-RUST maps:** Only the first item of a tile can become its ground. All others are appended in file order, nothing is sorted, and no duplicate is healed (see `tfs-rust-items.md`).

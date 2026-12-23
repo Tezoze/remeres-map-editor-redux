@@ -849,7 +849,7 @@ bool EditorPersistence::importMap(
 
 		if (offset != Position(0, 0, 0)) {
 			for (auto& item : import_tile->items) {
-				if (Teleport* teleport = dynamic_cast<Teleport*>(item.get())) {
+				if (Teleport* teleport = dynamic_cast<Teleport*>(item.get()); teleport && teleport->isDestinationSet()) {
 					teleport->setDestination(teleport->getDestination() + offset);
 				}
 			}

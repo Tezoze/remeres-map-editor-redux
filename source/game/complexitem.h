@@ -22,6 +22,8 @@
 #include "game/item.h"
 #include "game/outfit.h"
 
+#include <optional>
+
 #pragma pack(1)
 
 struct OTBM_TeleportDestination {
@@ -62,12 +64,19 @@ public:
 	}
 	double getWeight() const;
 	uint32_t memsize() const override;
+	[[nodiscard]] bool carriesValues() const override;
 
 	virtual bool unserializeItemNode_OTBM(const IOMap& maphandle, BinaryNode* node);
 	virtual bool serializeItemNode_OTBM(const IOMap& maphandle, NodeFileWriteHandle& f) const;
 
+	// A TFS-RUST map can put items into anything. From now on copies keep them, also when the item list has no container for the id.
+	void keepContents() {
+		keepsContents = true;
+	}
+
 protected:
 	std::vector<std::unique_ptr<Item>> contents;
+	bool keepsContents = false;
 };
 
 class Teleport : public Item {
@@ -84,31 +93,36 @@ public:
 	}
 
 	int32_t getX() const {
-		return destination.x;
+		return getDestination().x;
 	}
 	int32_t getY() const {
-		return destination.y;
+		return getDestination().y;
 	}
 	int32_t getZ() const {
-		return destination.z;
+		return getDestination().z;
 	}
 
 	Position getDestination() const {
-		return destination;
+		return destination.value_or(Position());
 	}
 	void setDestination(const Position& position) {
 		destination = position;
 	}
 
 	bool hasDestination() const {
-		return destination != Position();
+		return getDestination() != Position();
 	}
+	// Also true for 0,0,0. A teleport of a TFS-RUST map can have no destination at all.
+	[[nodiscard]] bool isDestinationSet() const {
+		return destination.has_value();
+	}
+	[[nodiscard]] bool carriesValues() const override;
 
 protected:
 	// We could've made this public and skip the functions, but that would
 	// make the handling of aid/uid/text different from handling teleports,
 	// which would be weird.
-	Position destination;
+	std::optional<Position> destination;
 };
 
 class Door : public Item {
@@ -129,6 +143,7 @@ public:
 
 	DoorType getDoorType() const;
 	bool isRealDoor() const;
+	[[nodiscard]] bool carriesValues() const override;
 
 protected:
 	uint8_t doorId;
@@ -153,6 +168,7 @@ public:
 	void setDepotID(uint8_t id) {
 		depotId = id;
 	}
+	[[nodiscard]] bool carriesValues() const override;
 
 protected:
 	uint8_t depotId;

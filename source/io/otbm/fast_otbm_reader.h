@@ -1,14 +1,15 @@
 #ifndef RME_FAST_OTBM_READER_H_
 #define RME_FAST_OTBM_READER_H_
 
+#include "io/otbm/invalid_otbm_content.h"
+#include "io/otbm/otbm_types.h"
 #include <bit>
+#include <concepts>
 #include <cstdint>
 #include <cstring>
 #include <string>
 #include <string_view>
 #include <vector>
-#include "io/otbm/otbm_types.h"
-#include "io/otbm/invalid_otbm_content.h"
 
 enum OTBM_SpecialChar : uint8_t {
 	OTBM_NODE_START = 0xFE,
@@ -154,6 +155,10 @@ public:
 	template <typename Func>
 		requires std::invocable<Func, FastOTBMNode&>
 	bool forEachChild(Func&& func) {
+		// Behind a closed node come its siblings.
+		if (closed) {
+			return true;
+		}
 		stream.skipRemainingProps();
 
 		while (stream.p < stream.end && *stream.p == OTBM_NODE_START) {
@@ -182,7 +187,10 @@ public:
 		return false;
 	}
 
-	// Preserves this node and its children into a PreservedOTBMNode
+	// Call it before the children are read.
+	[[nodiscard]] bool hasChildNodes() const noexcept;
+
+	// Preserves this node and its children into a PreservedOTBMNode, however much of it was read before
 	PreservedOTBMNode capturePreserved();
 };
 

@@ -102,20 +102,20 @@ std::vector<uint8_t> FastOTBMStream::readRemainingRawProps() {
 	return raw;
 }
 
+bool FastOTBMNode::hasChildNodes() const noexcept {
+	FastOTBMStream ahead = stream;
+	ahead.skipRemainingProps();
+	return ahead.p < ahead.end && *ahead.p == OTBM_NODE_START;
+}
+
 PreservedOTBMNode FastOTBMNode::capturePreserved() {
+	stream.p = nodeStart;
+	closed = false;
+
 	PreservedOTBMNode preserved;
 	preserved.rawPayload.push_back(type);
-
-	// Read all props from the beginning of the node if available, otherwise from stream.p
-	FastOTBMStream propStream(nodeStart ? nodeStart : stream.p, stream.end);
-	while (propStream.hasMoreProps()) {
-		uint8_t b = 0;
-		if (propStream.getByte(b)) {
-			preserved.rawPayload.push_back(b);
-		} else {
-			break;
-		}
-	}
+	const std::vector<uint8_t> props = stream.readRemainingRawProps();
+	preserved.rawPayload.insert(preserved.rawPayload.end(), props.begin(), props.end());
 
 	forEachChild([&](FastOTBMNode& child) {
 		preserved.children.push_back(child.capturePreserved());

@@ -218,9 +218,18 @@ namespace TileOperations {
 		}
 		src->extra.reset();
 
+		const bool server_map = target_map && target_map->isTfsRust();
+		const bool keep_order = server_map && dest->items.empty();
 		dest->items.reserve(dest->items.size() + src->items.size());
 		for (auto& item : src->items) {
-			dest->addItem(std::move(item));
+			if (keep_order) {
+				dest->appendFromFile(std::move(item));
+			} else if (server_map) {
+				// addItem would let a second ground replace the first.
+				dest->addChildItemFast(std::move(item));
+			} else {
+				dest->addItem(std::move(item));
+			}
 		}
 		src->items.clear();
 		TileOperations::update(dest);
@@ -368,6 +377,28 @@ namespace TileOperations {
 
 		TileOperations::update(tile);
 		return pop_items;
+	}
+
+	size_t moveSelectedItems(Tile& from, Tile& to, const BaseMap& map) {
+		const bool with_ground = from.ground && from.ground->isSelected();
+		auto taken = popSelectedItems(&from);
+		for (size_t i = 0; i < taken.size(); ++i) {
+			addTakenItem(to, std::move(taken[i]), with_ground && i == 0, map);
+		}
+		return taken.size();
+	}
+
+	void addTakenItem(Tile& to, std::unique_ptr<Item> item, bool was_ground, const BaseMap& map) {
+		if (!map.isTfsRust()) {
+			to.addItem(std::move(item));
+			return;
+		}
+		if (was_ground) {
+			to.setGroundFast(std::move(item));
+		} else {
+			to.appendFromFile(std::move(item));
+		}
+		TileOperations::update(&to);
 	}
 
 	std::unique_ptr<Item> removeItem(Tile* tile, const Item* item) {

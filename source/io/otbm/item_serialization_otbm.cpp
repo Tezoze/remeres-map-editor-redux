@@ -12,25 +12,408 @@
 #include "io/otbm/fast_otbm_reader.h"
 #include <spdlog/spdlog.h>
 
-std::unique_ptr<Item> ItemSerializationOTBM::createFromStream(const IOMap& maphandle, BinaryNode* stream) {
-	uint16_t _id;
-	if (!stream->getU16(_id)) {
-		return nullptr;
+#include <algorithm>
+#include <array>
+#include <limits>
+#include <optional>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+namespace {
+
+	// The numbers only a TFS-RUST map has. They are written in this order.
+	const std::array<std::pair<uint8_t, const std::string*>, 6> kServerNumbers{{
+		{OTBM_ATTR_KEY_NUMBER, &Item::ATTR_KEY_NUMBER},
+		{OTBM_ATTR_KEYHOLE_NUMBER, &Item::ATTR_KEYHOLE_NUMBER},
+		{OTBM_ATTR_DOOR_QUEST_NUMBER, &Item::ATTR_DOOR_QUEST_NUMBER},
+		{OTBM_ATTR_DOOR_QUEST_VALUE, &Item::ATTR_DOOR_QUEST_VALUE},
+		{OTBM_ATTR_DOOR_LEVEL, &Item::ATTR_DOOR_LEVEL},
+		{OTBM_ATTR_CHEST_QUEST_NUMBER, &Item::ATTR_CHEST_QUEST_NUMBER},
+	}};
+
+	const std::string* serverNumberKey(uint8_t attribute) {
+		const auto found = std::ranges::find(kServerNumbers, attribute, &std::pair<uint8_t, const std::string*>::first);
+		return found == kServerNumbers.end() ? nullptr : found->second;
 	}
 
-	uint8_t _count = 0;
-	const auto iType = g_item_definitions.get(_id);
-	if (maphandle.version.otbm == MAP_OTBM_1) {
-		if (!iType) {
+	bool canHoldCount(const Item& item) {
+		return item.isStackable() || item.isSplash() || item.isFluidContainer();
+	}
+
+	template <typename Stream>
+	std::unique_ptr<Item> createStandardItem(const IOMap& maphandle, Stream& stream) {
+		uint16_t _id;
+		if (!stream.getU16(_id)) {
 			return nullptr;
 		}
-		if (iType.hasFlag(ItemFlag::Stackable) || iType.isSplash() || iType.isFluidContainer()) {
-			if (!stream->getU8(_count)) {
+
+		uint8_t _count = 0;
+		const auto iType = g_item_definitions.get(_id);
+		if (maphandle.version.otbm == MAP_OTBM_1) {
+			if (!iType) {
 				return nullptr;
+			}
+			if (iType.hasFlag(ItemFlag::Stackable) || iType.isSplash() || iType.isFluidContainer()) {
+				if (!stream.getU8(_count)) {
+					return nullptr;
+				}
+			}
+		}
+		return Item::Create(_id, _count);
+	}
+
+	template <typename Stream>
+	bool readAttribute(const IOMap& maphandle, uint8_t attr, Stream& stream, Item& item) {
+		if (const std::string* key = maphandle.version.dialect == MapDialect::TfsRust ? serverNumberKey(attr) : nullptr) {
+			uint16_t number;
+			if (!stream.getU16(number)) {
+				return false;
+			}
+			item.setAttribute(*key, static_cast<int32_t>(number));
+			return true;
+		}
+
+		switch (attr) {
+			case OTBM_ATTR_COUNT: {
+				uint8_t subtype;
+				if (!stream.getU8(subtype)) {
+					return false;
+				}
+				item.setSubtype(subtype);
+				break;
+			}
+			case OTBM_ATTR_ACTION_ID: {
+				uint16_t aid;
+				if (!stream.getU16(aid)) {
+					return false;
+				}
+				item.setActionID(aid);
+				break;
+			}
+			case OTBM_ATTR_UNIQUE_ID: {
+				uint16_t uid;
+				if (!stream.getU16(uid)) {
+					return false;
+				}
+				item.setUniqueID(uid);
+				break;
+			}
+			case OTBM_ATTR_CHARGES: {
+				uint16_t charges;
+				if (!stream.getU16(charges)) {
+					return false;
+				}
+				item.setSubtype(charges);
+				break;
+			}
+			case OTBM_ATTR_TEXT: {
+				std::string text;
+				if (!stream.getString(text)) {
+					return false;
+				}
+				item.setText(text);
+				break;
+			}
+			case OTBM_ATTR_DESC: {
+				std::string desc;
+				if (!stream.getString(desc)) {
+					return false;
+				}
+				item.setDescription(desc);
+				break;
+			}
+			case OTBM_ATTR_TIER: {
+				uint8_t tier;
+				if (!stream.getU8(tier)) {
+					return false;
+				}
+				item.setTier(static_cast<uint16_t>(tier));
+				break;
+			}
+			case OTBM_ATTR_TELE_DEST: {
+				if (auto tele = item.asTeleport()) {
+					uint16_t x, y;
+					uint8_t z;
+					if (!stream.getU16(x) || !stream.getU16(y) || !stream.getU8(z)) {
+						return false;
+					}
+					tele->setDestination(Position(x, y, z));
+				} else {
+					return stream.skip(5);
+				}
+				break;
+			}
+			case OTBM_ATTR_HOUSEDOORID: {
+				if (auto door = item.asDoor()) {
+					uint8_t id;
+					if (!stream.getU8(id)) {
+						return false;
+					}
+					door->setDoorID(id);
+				} else {
+					return stream.skip(1);
+				}
+				break;
+			}
+			case OTBM_ATTR_DEPOT_ID: {
+				if (auto depot = item.asDepot()) {
+					uint16_t id;
+					if (!stream.getU16(id)) {
+						return false;
+					}
+					if (id > 255) {
+						spdlog::error("ItemSerializationOTBM: Depot ID too large: {}", id);
+						return false;
+					}
+					depot->setDepotID(static_cast<uint8_t>(id));
+				} else {
+					return stream.skip(2);
+				}
+				break;
+			}
+			case OTBM_ATTR_PODIUMOUTFIT: {
+				if (auto podium = item.asPodium()) {
+					uint8_t flags;
+					uint8_t direction;
+					if (!stream.getU8(flags) || !stream.getU8(direction)) {
+						return false;
+					}
+
+					uint16_t lookType, lookMount;
+					uint8_t lookHead, lookBody, lookLegs, lookFeet, lookAddon;
+					uint8_t lookMountHead, lookMountBody, lookMountLegs, lookMountFeet;
+
+					if (!stream.getU16(lookType) || !stream.getU8(lookHead) || !stream.getU8(lookBody) || !stream.getU8(lookLegs)
+						|| !stream.getU8(lookFeet) || !stream.getU8(lookAddon) || !stream.getU16(lookMount) || !stream.getU8(lookMountHead)
+						|| !stream.getU8(lookMountBody) || !stream.getU8(lookMountLegs) || !stream.getU8(lookMountFeet)) {
+						return false;
+					}
+
+					Outfit newOutfit;
+					newOutfit.lookType = lookType;
+					newOutfit.lookHead = lookHead;
+					newOutfit.lookBody = lookBody;
+					newOutfit.lookLegs = lookLegs;
+					newOutfit.lookFeet = lookFeet;
+					newOutfit.lookAddon = lookAddon;
+					newOutfit.lookMount = lookMount;
+					newOutfit.lookMountHead = lookMountHead;
+					newOutfit.lookMountBody = lookMountBody;
+					newOutfit.lookMountLegs = lookMountLegs;
+					newOutfit.lookMountFeet = lookMountFeet;
+
+					podium->setShowOutfit((flags & PODIUM_SHOW_OUTFIT) != 0);
+					podium->setShowMount((flags & PODIUM_SHOW_MOUNT) != 0);
+					podium->setShowPlatform((flags & PODIUM_SHOW_PLATFORM) != 0);
+					podium->setDirection(direction);
+					podium->setOutfit(newOutfit);
+				} else {
+					return stream.skip(15);
+				}
+				break;
+			}
+			default:
+				return false;
+		}
+		return true;
+	}
+
+	template <typename Stream>
+	bool readAttributes(const IOMap& maphandle, Stream& stream, Item& item) {
+		uint8_t attribute;
+		while (stream.getU8(attribute)) {
+			if (attribute == OTBM_ATTR_ATTRIBUTE_MAP) {
+				bool read;
+				if constexpr (std::is_same_v<Stream, BinaryNode>) {
+					read = item.unserializeAttributeMap(maphandle, &stream);
+				} else {
+					read = item.unserializeAttributeMap(maphandle, stream);
+				}
+				if (!read) {
+					spdlog::warn("Failed to read attribute map for item id={} ('{}')", item.getID(), item.getName());
+					return false;
+				}
+				const int32_t* serverIdAttr = item.getIntegerAttribute("serverId");
+				if (serverIdAttr && *serverIdAttr > 0) {
+					item.setID(static_cast<ServerItemId>(*serverIdAttr));
+				}
+			} else if (!readAttribute(maphandle, attribute, stream, item)) {
+				// Unrecognized or junk byte (e.g. trailing subtype written by some map editors).
+				// Stop reading attributes but don't fail: keep the item as-is.
+				break;
+			}
+		}
+		return true;
+	}
+
+	std::unique_ptr<Item> createServerItem(uint16_t id, bool has_contents) {
+		if (id == 0) {
+			return nullptr;
+		}
+		std::unique_ptr<Item> item = has_contents ? std::make_unique<Container>(id) : Item::Create(id, 0);
+		if (Container* container = item->asContainer()) {
+			container->keepContents();
+		}
+		if (canHoldCount(*item)) {
+			// The server takes a stack without count as one piece.
+			item->setSubtype(item->isStackable() ? 1 : 0);
+			item->setCountAbsent();
+		}
+		return item;
+	}
+
+	/// The length of an attribute that the server knows but this item has no place for.
+	std::optional<size_t> lengthWithoutPlace(uint8_t attribute, FastOTBMStream value, const Item& item) {
+		switch (attribute) {
+			case OTBM_ATTR_COUNT:
+				return canHoldCount(item) ? std::nullopt : std::optional<size_t>(1);
+			case OTBM_ATTR_TELE_DEST:
+				return item.asTeleport() ? std::nullopt : std::optional<size_t>(5);
+			case OTBM_ATTR_HOUSEDOORID: {
+				const Door* door = item.asDoor();
+				return door && door->isRealDoor() ? std::nullopt : std::optional<size_t>(1);
+			}
+			case OTBM_ATTR_DEPOT_ID: {
+				uint16_t number = 0;
+				const bool fits = item.asDepot() && value.getU16(number) && number <= std::numeric_limits<uint8_t>::max();
+				return fits ? std::nullopt : std::optional<size_t>(2);
+			}
+			default:
+				return std::nullopt;
+		}
+	}
+
+	bool isServerAttribute(uint8_t attribute) {
+		switch (attribute) {
+			case OTBM_ATTR_ACTION_ID:
+			case OTBM_ATTR_UNIQUE_ID:
+			case OTBM_ATTR_TEXT:
+			case OTBM_ATTR_DESC:
+			case OTBM_ATTR_TELE_DEST:
+			case OTBM_ATTR_DEPOT_ID:
+			case OTBM_ATTR_HOUSEDOORID:
+			case OTBM_ATTR_COUNT:
+				return true;
+			default:
+				return serverNumberKey(attribute) != nullptr;
+		}
+	}
+
+	/// Reads the attributes of an item of a TFS-RUST map. What the item cannot take over is kept as bytes.
+	void readServerAttributes(const IOMap& maphandle, FastOTBMStream& stream, Item& item) {
+		std::vector<uint8_t> tail;
+		const auto keep = [&tail](FastOTBMStream part) {
+			const std::vector<uint8_t> bytes = part.readRemainingRawProps();
+			tail.insert(tail.end(), bytes.begin(), bytes.end());
+		};
+		while (stream.hasMoreProps()) {
+			const uint8_t* const start = stream.p;
+			const uint8_t attribute = stream.readByte();
+			if (const auto length = lengthWithoutPlace(attribute, stream, item); length && stream.skip(*length)) {
+				keep(FastOTBMStream(start, stream.p));
+				continue;
+			}
+			if (isServerAttribute(attribute) && readAttribute(maphandle, attribute, stream, item)) {
+				continue;
+			}
+			keep(FastOTBMStream(start, stream.end));
+			break;
+		}
+		if (!tail.empty()) {
+			item.setRawTail(std::move(tail));
+		}
+	}
+
+	void writeIds(NodeFileWriteHandle& f, const Item& item) {
+		uint16_t actionId = item.getActionID();
+		if (actionId > 0) {
+			f.addU8(OTBM_ATTR_ACTION_ID);
+			f.addU16(actionId);
+		}
+
+		uint16_t uniqueId = item.getUniqueID();
+		if (uniqueId > 0) {
+			f.addU8(OTBM_ATTR_UNIQUE_ID);
+			f.addU16(uniqueId);
+		}
+	}
+
+	void writeTexts(NodeFileWriteHandle& f, const Item& item) {
+		std::string text(item.getText());
+		if (!text.empty()) {
+			if (text.size() <= 0xFFFF) {
+				f.addU8(OTBM_ATTR_TEXT);
+				f.addString(text);
+			} else {
+				spdlog::warn(
+					"ItemSerializationOTBM: Item '{}' text length ({}) exceeds 65535 bytes, omitting native OTBM_ATTR_TEXT tag",
+					item.getName(),
+					text.size()
+				);
+			}
+		}
+
+		std::string description(item.getDescription());
+		if (!description.empty()) {
+			if (description.size() <= 0xFFFF) {
+				f.addU8(OTBM_ATTR_DESC);
+				f.addString(description);
+			} else {
+				spdlog::warn(
+					"ItemSerializationOTBM: Item '{}' description length ({}) exceeds 65535 bytes, omitting native OTBM_ATTR_DESC tag",
+					item.getName(),
+					description.size()
+				);
 			}
 		}
 	}
-	return Item::Create(_id, _count);
+
+	void writeDestination(NodeFileWriteHandle& f, const Teleport& teleport) {
+		const Position destination = teleport.getDestination();
+		f.addU8(OTBM_ATTR_TELE_DEST);
+		f.addU16(destination.x);
+		f.addU16(destination.y);
+		f.addU8(destination.z);
+	}
+
+	void writeDoorOrDepotNumber(NodeFileWriteHandle& f, const Item& item) {
+		if (const Door* door = item.asDoor(); door && door->getDoorID() != 0) {
+			f.addU8(OTBM_ATTR_HOUSEDOORID);
+			f.addU8(door->getDoorID());
+		} else if (const Depot* depot = item.asDepot(); depot && depot->getDepotID() != 0) {
+			f.addU8(OTBM_ATTR_DEPOT_ID);
+			f.addU16(depot->getDepotID());
+		}
+	}
+
+	/// Writes only what the server reads: it takes an item without any of its attributes when it does not know one of them.
+	void writeServerAttributes(NodeFileWriteHandle& f, const Item& item) {
+		if (canHoldCount(item) && !item.isCountAbsent()) {
+			f.addU8(OTBM_ATTR_COUNT);
+			f.addU8(item.getSubtype());
+		}
+		writeIds(f, item);
+		for (const auto& [attribute, key] : kServerNumbers) {
+			if (const int32_t* number = item.getIntegerAttribute(*key)) {
+				f.addU8(attribute);
+				f.addU16(static_cast<uint16_t>(*number));
+			}
+		}
+		writeTexts(f, item);
+		if (const Teleport* teleport = item.asTeleport(); teleport && teleport->isDestinationSet()) {
+			writeDestination(f, *teleport);
+		}
+		writeDoorOrDepotNumber(f, item);
+		if (const auto tail = item.getRawTail(); !tail.empty()) {
+			f.addRAW(tail.data(), tail.size());
+		}
+	}
+
+} // namespace
+
+std::unique_ptr<Item> ItemSerializationOTBM::createFromStream(const IOMap& maphandle, BinaryNode* stream) {
+	return createStandardItem(maphandle, *stream);
 }
 
 bool ItemSerializationOTBM::unserializeItemNode(const IOMap& maphandle, BinaryNode* node, Item& item, int depth) {
@@ -38,7 +421,7 @@ bool ItemSerializationOTBM::unserializeItemNode(const IOMap& maphandle, BinaryNo
 		return false;
 	}
 
-	if (!unserializeAttributes(maphandle, node, item)) {
+	if (!readAttributes(maphandle, *node, item)) {
 		return false;
 	}
 
@@ -70,190 +453,20 @@ bool ItemSerializationOTBM::unserializeItemNode(const IOMap& maphandle, BinaryNo
 	return true;
 }
 
-bool ItemSerializationOTBM::unserializeAttributes(const IOMap& maphandle, BinaryNode* stream, Item& item) {
-	uint8_t attribute;
-	while (stream->getU8(attribute)) {
-		if (attribute == OTBM_ATTR_ATTRIBUTE_MAP) {
-			if (!item.unserializeAttributeMap(maphandle, stream)) {
-				spdlog::warn("Failed to read attribute map for item id={} ('{}')", item.getID(), item.getName());
-				return false;
-			}
-			const int32_t* serverIdAttr = item.getIntegerAttribute("serverId");
-			if (serverIdAttr && *serverIdAttr > 0) {
-				item.setID(static_cast<ServerItemId>(*serverIdAttr));
-			}
-		} else if (!readAttribute(maphandle, static_cast<OTBM_ItemAttribute>(attribute), stream, item)) {
-			// Unrecognized or junk byte (e.g. trailing subtype written by some map editors).
-			// Stop reading attributes but don't fail â€” keep the item as-is.
-			break;
-		}
-	}
-	return true;
-}
-
-bool ItemSerializationOTBM::readAttribute(const IOMap& maphandle, OTBM_ItemAttribute attr, BinaryNode* stream, Item& item) {
-	switch (attr) {
-		case OTBM_ATTR_COUNT: {
-			uint8_t subtype;
-			if (!stream->getU8(subtype)) {
-				return false;
-			}
-			item.setSubtype(subtype);
-			break;
-		}
-		case OTBM_ATTR_ACTION_ID: {
-			uint16_t aid;
-			if (!stream->getU16(aid)) {
-				return false;
-			}
-			item.setActionID(aid);
-			break;
-		}
-		case OTBM_ATTR_UNIQUE_ID: {
-			uint16_t uid;
-			if (!stream->getU16(uid)) {
-				return false;
-			}
-			item.setUniqueID(uid);
-			break;
-		}
-		case OTBM_ATTR_CHARGES: {
-			uint16_t charges;
-			if (!stream->getU16(charges)) {
-				return false;
-			}
-			item.setSubtype(charges);
-			break;
-		}
-		case OTBM_ATTR_TEXT: {
-			std::string text;
-			if (!stream->getString(text)) {
-				return false;
-			}
-			item.setText(text);
-			break;
-		}
-		case OTBM_ATTR_DESC: {
-			std::string desc;
-			if (!stream->getString(desc)) {
-				return false;
-			}
-			item.setDescription(desc);
-			break;
-		}
-		case OTBM_ATTR_TIER: {
-			uint8_t tier;
-			if (!stream->getU8(tier)) {
-				return false;
-			}
-			item.setTier(static_cast<uint16_t>(tier));
-			break;
-		}
-		case OTBM_ATTR_TELE_DEST: {
-			if (auto tele = item.asTeleport()) {
-				uint16_t x, y;
-				uint8_t z;
-				if (!stream->getU16(x) || !stream->getU16(y) || !stream->getU8(z)) {
-					return false;
-				}
-				tele->setDestination(Position(x, y, z));
-			} else {
-				return stream->skip(5);
-			}
-			break;
-		}
-		case OTBM_ATTR_HOUSEDOORID: {
-			if (auto door = item.asDoor()) {
-				uint8_t id;
-				if (!stream->getU8(id)) {
-					return false;
-				}
-				door->setDoorID(id);
-			} else {
-				return stream->skip(1);
-			}
-			break;
-		}
-		case OTBM_ATTR_DEPOT_ID: {
-			if (auto depot = item.asDepot()) {
-				uint16_t id;
-				if (!stream->getU16(id)) {
-					return false;
-				}
-				if (id > 255) {
-					spdlog::error("ItemSerializationOTBM: Depot ID too large: {}", id);
-					return false;
-				}
-				depot->setDepotID(static_cast<uint8_t>(id));
-			} else {
-				return stream->skip(2);
-			}
-			break;
-		}
-		case OTBM_ATTR_PODIUMOUTFIT: {
-			if (auto podium = item.asPodium()) {
-				uint8_t flags;
-				uint8_t direction;
-				if (!stream->getU8(flags) || !stream->getU8(direction)) {
-					return false;
-				}
-
-				uint16_t lookType, lookMount;
-				uint8_t lookHead, lookBody, lookLegs, lookFeet, lookAddon;
-				uint8_t lookMountHead, lookMountBody, lookMountLegs, lookMountFeet;
-
-				if (!stream->getU16(lookType) || !stream->getU8(lookHead) || !stream->getU8(lookBody) || !stream->getU8(lookLegs) || !stream->getU8(lookFeet) || !stream->getU8(lookAddon) || !stream->getU16(lookMount) || !stream->getU8(lookMountHead) || !stream->getU8(lookMountBody) || !stream->getU8(lookMountLegs) || !stream->getU8(lookMountFeet)) {
-					return false;
-				}
-
-				Outfit newOutfit;
-				newOutfit.lookType = lookType;
-				newOutfit.lookHead = lookHead;
-				newOutfit.lookBody = lookBody;
-				newOutfit.lookLegs = lookLegs;
-				newOutfit.lookFeet = lookFeet;
-				newOutfit.lookAddon = lookAddon;
-				newOutfit.lookMount = lookMount;
-				newOutfit.lookMountHead = lookMountHead;
-				newOutfit.lookMountBody = lookMountBody;
-				newOutfit.lookMountLegs = lookMountLegs;
-				newOutfit.lookMountFeet = lookMountFeet;
-
-				podium->setShowOutfit((flags & PODIUM_SHOW_OUTFIT) != 0);
-				podium->setShowMount((flags & PODIUM_SHOW_MOUNT) != 0);
-				podium->setShowPlatform((flags & PODIUM_SHOW_PLATFORM) != 0);
-				podium->setDirection(direction);
-				podium->setOutfit(newOutfit);
-			} else {
-				return stream->skip(15);
-			}
-			break;
-		}
-		default:
-			return false;
-	}
-	return true;
-}
-
 std::unique_ptr<Item> ItemSerializationOTBM::createFromStream(const IOMap& maphandle, FastOTBMStream& stream) {
-	uint16_t _id;
-	if (!stream.getU16(_id)) {
-		return nullptr;
+	if (maphandle.version.dialect == MapDialect::TfsRust) {
+		uint16_t id;
+		return stream.getU16(id) ? createServerItem(id, false) : nullptr;
 	}
+	return createStandardItem(maphandle, stream);
+}
 
-	uint8_t _count = 0;
-	const auto iType = g_item_definitions.get(_id);
-	if (maphandle.version.otbm == MAP_OTBM_1) {
-		if (!iType) {
-			return nullptr;
-		}
-		if (iType.hasFlag(ItemFlag::Stackable) || iType.isSplash() || iType.isFluidContainer()) {
-			if (!stream.getU8(_count)) {
-				return nullptr;
-			}
-		}
+std::unique_ptr<Item> ItemSerializationOTBM::createFromNode(const IOMap& maphandle, FastOTBMNode& node) {
+	if (maphandle.version.dialect == MapDialect::TfsRust) {
+		uint16_t id;
+		return node.stream.getU16(id) ? createServerItem(id, node.hasChildNodes()) : nullptr;
 	}
-	return Item::Create(_id, _count);
+	return createStandardItem(maphandle, node.stream);
 }
 
 bool ItemSerializationOTBM::unserializeItemNode(const IOMap& maphandle, FastOTBMNode& node, Item& item, int depth) {
@@ -261,7 +474,9 @@ bool ItemSerializationOTBM::unserializeItemNode(const IOMap& maphandle, FastOTBM
 		return false;
 	}
 
-	if (!unserializeAttributes(maphandle, node.stream, item)) {
+	if (maphandle.version.dialect == MapDialect::TfsRust) {
+		readServerAttributes(maphandle, node.stream, item);
+	} else if (!readAttributes(maphandle, node.stream, item)) {
 		return false;
 	}
 
@@ -276,7 +491,7 @@ bool ItemSerializationOTBM::unserializeItemNode(const IOMap& maphandle, FastOTBM
 				return;
 			}
 
-			auto childItem = createFromStream(maphandle, child.stream);
+			auto childItem = createFromNode(maphandle, child);
 			if (!childItem) {
 				ok = false;
 				return;
@@ -296,167 +511,11 @@ bool ItemSerializationOTBM::unserializeItemNode(const IOMap& maphandle, FastOTBM
 	return true;
 }
 
-bool ItemSerializationOTBM::unserializeAttributes(const IOMap& maphandle, FastOTBMStream& stream, Item& item) {
-	uint8_t attribute;
-	while (stream.getU8(attribute)) {
-		if (attribute == OTBM_ATTR_ATTRIBUTE_MAP) {
-			if (!item.unserializeAttributeMap(maphandle, stream)) {
-				spdlog::warn("Failed to read attribute map for item id={} ('{}')", item.getID(), item.getName());
-				return false;
-			}
-			const int32_t* serverIdAttr = item.getIntegerAttribute("serverId");
-			if (serverIdAttr && *serverIdAttr > 0) {
-				item.setID(static_cast<ServerItemId>(*serverIdAttr));
-			}
-		} else if (!readAttribute(maphandle, static_cast<OTBM_ItemAttribute>(attribute), stream, item)) {
-			break;
-		}
+bool ItemSerializationOTBM::needsNode(const IOMap& maphandle, const Item& item) {
+	if (maphandle.version.dialect == MapDialect::TfsRust) {
+		return item.carriesValues() || (canHoldCount(item) && !item.isCountAbsent());
 	}
-	return true;
-}
-
-bool ItemSerializationOTBM::readAttribute(const IOMap& maphandle, OTBM_ItemAttribute attr, FastOTBMStream& stream, Item& item) {
-	switch (attr) {
-		case OTBM_ATTR_COUNT: {
-			uint8_t subtype;
-			if (!stream.getU8(subtype)) {
-				return false;
-			}
-			item.setSubtype(subtype);
-			break;
-		}
-		case OTBM_ATTR_ACTION_ID: {
-			uint16_t aid;
-			if (!stream.getU16(aid)) {
-				return false;
-			}
-			item.setActionID(aid);
-			break;
-		}
-		case OTBM_ATTR_UNIQUE_ID: {
-			uint16_t uid;
-			if (!stream.getU16(uid)) {
-				return false;
-			}
-			item.setUniqueID(uid);
-			break;
-		}
-		case OTBM_ATTR_CHARGES: {
-			uint16_t charges;
-			if (!stream.getU16(charges)) {
-				return false;
-			}
-			item.setSubtype(charges);
-			break;
-		}
-		case OTBM_ATTR_TEXT: {
-			std::string text;
-			if (!stream.getString(text)) {
-				return false;
-			}
-			item.setText(text);
-			break;
-		}
-		case OTBM_ATTR_DESC: {
-			std::string desc;
-			if (!stream.getString(desc)) {
-				return false;
-			}
-			item.setDescription(desc);
-			break;
-		}
-		case OTBM_ATTR_TIER: {
-			uint8_t tier;
-			if (!stream.getU8(tier)) {
-				return false;
-			}
-			item.setTier(static_cast<uint16_t>(tier));
-			break;
-		}
-		case OTBM_ATTR_TELE_DEST: {
-			if (auto tele = item.asTeleport()) {
-				uint16_t x, y;
-				uint8_t z;
-				if (!stream.getU16(x) || !stream.getU16(y) || !stream.getU8(z)) {
-					return false;
-				}
-				tele->setDestination(Position(x, y, z));
-			} else {
-				return stream.skip(5);
-			}
-			break;
-		}
-		case OTBM_ATTR_HOUSEDOORID: {
-			if (auto door = item.asDoor()) {
-				uint8_t id;
-				if (!stream.getU8(id)) {
-					return false;
-				}
-				door->setDoorID(id);
-			} else {
-				return stream.skip(1);
-			}
-			break;
-		}
-		case OTBM_ATTR_DEPOT_ID: {
-			if (auto depot = item.asDepot()) {
-				uint16_t id;
-				if (!stream.getU16(id)) {
-					return false;
-				}
-				if (id > 255) {
-					spdlog::error("ItemSerializationOTBM: Depot ID too large: {}", id);
-					return false;
-				}
-				depot->setDepotID(static_cast<uint8_t>(id));
-			} else {
-				return stream.skip(2);
-			}
-			break;
-		}
-		case OTBM_ATTR_PODIUMOUTFIT: {
-			if (auto podium = item.asPodium()) {
-				uint8_t flags;
-				uint8_t direction;
-				if (!stream.getU8(flags) || !stream.getU8(direction)) {
-					return false;
-				}
-
-				uint16_t lookType, lookMount;
-				uint8_t lookHead, lookBody, lookLegs, lookFeet, lookAddon;
-				uint8_t lookMountHead, lookMountBody, lookMountLegs, lookMountFeet;
-
-				if (!stream.getU16(lookType) || !stream.getU8(lookHead) || !stream.getU8(lookBody) || !stream.getU8(lookLegs) || !stream.getU8(lookFeet) || !stream.getU8(lookAddon) || !stream.getU16(lookMount) || !stream.getU8(lookMountHead) || !stream.getU8(lookMountBody) || !stream.getU8(lookMountLegs) || !stream.getU8(lookMountFeet)) {
-					return false;
-				}
-
-				Outfit newOutfit;
-				newOutfit.lookType = lookType;
-				newOutfit.lookHead = lookHead;
-				newOutfit.lookBody = lookBody;
-				newOutfit.lookLegs = lookLegs;
-				newOutfit.lookFeet = lookFeet;
-				newOutfit.lookAddon = lookAddon;
-				newOutfit.lookMount = lookMount;
-				newOutfit.lookMountHead = lookMountHead;
-				newOutfit.lookMountBody = lookMountBody;
-				newOutfit.lookMountLegs = lookMountLegs;
-				newOutfit.lookMountFeet = lookMountFeet;
-
-				podium->setShowOutfit((flags & PODIUM_SHOW_OUTFIT) != 0);
-				podium->setShowMount((flags & PODIUM_SHOW_MOUNT) != 0);
-				podium->setShowPlatform((flags & PODIUM_SHOW_PLATFORM) != 0);
-				podium->setDirection(direction);
-				podium->setOutfit(newOutfit);
-			} else {
-				return stream.skip(15);
-			}
-			break;
-		}
-		default:
-			return false;
-	}
-	return true;
+	return item.isComplex();
 }
 
 bool ItemSerializationOTBM::serializeItemNode(const IOMap& maphandle, NodeFileWriteHandle& f, const Item& item) {
@@ -486,6 +545,11 @@ void ItemSerializationOTBM::serializeItemCompact(const IOMap& /*maphandle*/, Nod
 }
 
 void ItemSerializationOTBM::serializeItemAttributes(const IOMap& maphandle, NodeFileWriteHandle& f, const Item& item) {
+	if (maphandle.version.dialect == MapDialect::TfsRust) {
+		writeServerAttributes(f, item);
+		return;
+	}
+
 	if (maphandle.version.otbm >= MAP_OTBM_2) {
 		const auto iType = item.getDefinition();
 		if (iType.hasFlag(ItemFlag::Stackable) || iType.isSplash() || iType.isFluidContainer()) {
@@ -511,37 +575,8 @@ void ItemSerializationOTBM::serializeItemAttributes(const IOMap& maphandle, Node
 		f.addU16(item.getSubtype());
 	}
 
-	uint16_t actionId = item.getActionID();
-	if (actionId > 0) {
-		f.addU8(OTBM_ATTR_ACTION_ID);
-		f.addU16(actionId);
-	}
-
-	uint16_t uniqueId = item.getUniqueID();
-	if (uniqueId > 0) {
-		f.addU8(OTBM_ATTR_UNIQUE_ID);
-		f.addU16(uniqueId);
-	}
-
-	std::string text(item.getText());
-	if (!text.empty()) {
-		if (text.size() <= 0xFFFF) {
-			f.addU8(OTBM_ATTR_TEXT);
-			f.addString(text);
-		} else {
-			spdlog::warn("ItemSerializationOTBM: Item '{}' text length ({}) exceeds 65535 bytes, omitting native OTBM_ATTR_TEXT tag", item.getName(), text.size());
-		}
-	}
-
-	std::string description(item.getDescription());
-	if (!description.empty()) {
-		if (description.size() <= 0xFFFF) {
-			f.addU8(OTBM_ATTR_DESC);
-			f.addString(description);
-		} else {
-			spdlog::warn("ItemSerializationOTBM: Item '{}' description length ({}) exceeds 65535 bytes, omitting native OTBM_ATTR_DESC tag", item.getName(), description.size());
-		}
-	}
+	writeIds(f, item);
+	writeTexts(f, item);
 
 	// OTBM 5 only supports classic attributes in BasicItem::readAttr
 	if (maphandle.version.otbm != MAP_OTBM_5) {
@@ -557,21 +592,9 @@ void ItemSerializationOTBM::serializeItemAttributes(const IOMap& maphandle, Node
 	}
 
 	// Specific attributes
+	writeDoorOrDepotNumber(f, item);
 	if (auto tele = item.asTeleport()) {
-		f.addU8(OTBM_ATTR_TELE_DEST);
-		f.addU16(tele->getDestination().x);
-		f.addU16(tele->getDestination().y);
-		f.addU8(tele->getDestination().z);
-	} else if (auto door = item.asDoor()) {
-		if (door->getDoorID() != 0) {
-			f.addU8(OTBM_ATTR_HOUSEDOORID);
-			f.addU8(door->getDoorID());
-		}
-	} else if (auto depot = item.asDepot()) {
-		if (depot->getDepotID() != 0) {
-			f.addU8(OTBM_ATTR_DEPOT_ID);
-			f.addU16(depot->getDepotID());
-		}
+		writeDestination(f, *tele);
 	} else if (auto podium = item.asPodium()) {
 		if (maphandle.version.otbm != MAP_OTBM_5) {
 			uint8_t flags = 0;

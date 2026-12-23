@@ -120,6 +120,14 @@ namespace {
 		return serverId != 0 ? Item::Create(serverId) : nullptr;
 	}
 
+	void addUnplacedItem(Tile& tile, std::unique_ptr<Item> item, bool server_map) {
+		if (server_map) {
+			tile.appendFromFile(std::move(item));
+		} else {
+			tile.addChildItemFast(std::move(item));
+		}
+	}
+
 	bool shouldTreatInlineItemAsGround(const Tile& tile) {
 		return !tile.hasGround() && tile.items.empty();
 	}
@@ -141,6 +149,7 @@ void TileSerializationOTBM::readTileArea(
 		return;
 	}
 
+	const bool server_map = iomap.version.dialect == MapDialect::TfsRust;
 	mapNode.forEachChild([&](FastOTBMNode& tileNode) {
 		const uint8_t tile_type = tileNode.type;
 		if (tile_type != OTBM_TILE && tile_type != OTBM_HOUSETILE) {
@@ -206,7 +215,12 @@ void TileSerializationOTBM::readTileArea(
 						++out_inline_items.not_ground;
 					}
 					if (hasResolvedDefinition(item)) {
-						rme::io::otbm::ApplyOtbmTileItemPlacement(*tile, rme::io::otbm::OtbmItemSlot::TileAttribute, std::move(item));
+						rme::io::otbm::ApplyOtbmTileItemPlacement(
+							*tile,
+							rme::io::otbm::OtbmItemSlot::TileAttribute,
+							std::move(item),
+							iomap.version.dialect
+						);
 					} else {
 						FastOTBMStream rawStream(itemStart, itemEnd);
 						std::vector<uint8_t> rawItemBytes = rawStream.readRemainingRawProps();
@@ -217,14 +231,17 @@ void TileSerializationOTBM::readTileArea(
 							item = createInvalidPlaceholder(serverId);
 						}
 						if (item) {
-							item->setInvalidOTBMData(InvalidOTBMItemData {
-								.kind = treatAsGround ? InvalidOTBMItemKind::MissingGround : InvalidOTBMItemKind::MissingItem,
-								.rawInlineBytes = rawItemBytes,
-							});
+							item->setInvalidOTBMData(
+								InvalidOTBMItemData{
+									.kind = treatAsGround ? InvalidOTBMItemKind::MissingGround : InvalidOTBMItemKind::MissingItem,
+									// Raw bytes of a tile must stand before its child nodes, and here items can come first.
+									.rawInlineBytes = server_map ? std::vector<uint8_t>() : rawItemBytes,
+								}
+							);
 							if (treatAsGround) {
 								tile->setGroundFast(std::move(item));
 							} else {
-								tile->addChildItemFast(std::move(item));
+								addUnplacedItem(*tile, std::move(item), server_map);
 							}
 						} else if (!rawItemBytes.empty()) {
 							tile->addOpaqueTileAttribute(OpaqueTileAttributeRecord {
@@ -249,7 +266,7 @@ void TileSerializationOTBM::readTileArea(
 		tileNode.forEachChild([&](FastOTBMNode& itemNode) {
 			const uint8_t item_type = itemNode.type;
 			if (item_type == OTBM_ITEM) {
-				auto item = ItemSerializationOTBM::createFromStream(iomap, itemNode.stream);
+				auto item = ItemSerializationOTBM::createFromNode(iomap, itemNode);
 				if (!hasResolvedDefinition(item)) {
 					PreservedOTBMNode rawNode = itemNode.capturePreserved();
 					const uint16_t serverId = item ? item->getID() : decodeServerIdFromNodePayload(rawNode);
@@ -261,7 +278,7 @@ void TileSerializationOTBM::readTileArea(
 							.kind = InvalidOTBMItemKind::MissingItem,
 							.rawNode = std::move(rawNode),
 						});
-						tile->addChildItemFast(std::move(item));
+						addUnplacedItem(*tile, std::move(item), server_map);
 					} else if (!rawNode.empty()) {
 						tile->addOpaqueChildNode(std::move(rawNode));
 					}
@@ -274,9 +291,14 @@ void TileSerializationOTBM::readTileArea(
 							.kind = InvalidOTBMItemKind::MissingItem,
 							.rawNode = itemNode.capturePreserved(),
 						});
-						tile->addChildItemFast(std::move(item));
+						addUnplacedItem(*tile, std::move(item), server_map);
 					} else {
-						rme::io::otbm::ApplyOtbmTileItemPlacement(*tile, rme::io::otbm::OtbmItemSlot::ChildNode, std::move(item));
+						rme::io::otbm::ApplyOtbmTileItemPlacement(
+							*tile,
+							rme::io::otbm::OtbmItemSlot::ChildNode,
+							std::move(item),
+							iomap.version.dialect
+						);
 					}
 				}
 			} else if (item_type == OTBM_TILE_ZONE && iomap.version.otbm == MAP_OTBM_5 && readTileZones(itemNode, *tile)) {
@@ -401,7 +423,7 @@ void TileSerializationOTBM::serializeTile(const IOMapOTBM& iomap, const Tile* sa
 				writeRawInlineBytes(f, invalidData->rawInlineBytes);
 			} else if (invalidData && invalidData->hasRawNode()) {
 				writePreservedNode(f, *invalidData->rawNode);
-			} else if (ground->isComplex()) {
+			} else if (ItemSerializationOTBM::needsNode(iomap, *ground)) {
 				ItemSerializationOTBM::serializeItemNode(iomap, f, *ground);
 			} else {
 				f.addU8(OTBM_ATTR_ITEM);

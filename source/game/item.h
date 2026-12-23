@@ -18,15 +18,17 @@
 #ifndef RME_ITEM_H_
 #define RME_ITEM_H_
 
+#include "brushes/doodad/doodad_brush.h"
+#include "brushes/raw/raw_brush.h"
+#include "game/item_attributes.h"
+#include "io/iomap_otbm.h"
+#include "io/otbm/invalid_otbm_content.h"
 #include "item_definitions/core/item_definition_store.h"
 #include <memory>
 #include <optional>
+#include <span>
 #include <string_view>
-#include "io/iomap_otbm.h"
-#include "io/otbm/invalid_otbm_content.h"
-#include "game/item_attributes.h"
-#include "brushes/doodad/doodad_brush.h"
-#include "brushes/raw/raw_brush.h"
+#include <vector>
 
 class Creature;
 class Border;
@@ -116,6 +118,13 @@ public:
 	inline static const std::string ATTR_TEXT = "text";
 	inline static const std::string ATTR_DESC = "desc";
 	inline static const std::string ATTR_TIER = "tier";
+	// Numbers of a TFS-RUST map, with the names the server uses in its scripts
+	inline static const std::string ATTR_KEY_NUMBER = "keynumber";
+	inline static const std::string ATTR_KEYHOLE_NUMBER = "keyholenumber";
+	inline static const std::string ATTR_DOOR_QUEST_NUMBER = "doorquestnumber";
+	inline static const std::string ATTR_DOOR_QUEST_VALUE = "doorquestvalue";
+	inline static const std::string ATTR_DOOR_LEVEL = "doorlevel";
+	inline static const std::string ATTR_CHEST_QUEST_NUMBER = "chestquestnumber";
 
 	// Factory member to create item of right type based on type
 	static std::unique_ptr<Item> Create(ServerItemId _type, std::optional<uint16_t> _subtype = std::nullopt);
@@ -247,7 +256,7 @@ public:
 		return g_item_definitions.typeExists(id);
 	}
 	[[nodiscard]] bool isInvalidOTBMItem() const {
-		return invalidOtbmData != nullptr;
+		return invalidOtbmData && invalidOtbmData->kind != InvalidOTBMItemKind::None;
 	}
 	[[nodiscard]] const InvalidOTBMItemData* getInvalidOTBMData() const {
 		return invalidOtbmData.get();
@@ -258,6 +267,16 @@ public:
 	void clearInvalidOTBMData() {
 		invalidOtbmData.reset();
 	}
+	// Bytes and a missing count that go back into the file; see InvalidOTBMItemData.
+	[[nodiscard]] std::span<const uint8_t> getRawTail() const {
+		return invalidOtbmData ? std::span<const uint8_t>(invalidOtbmData->rawTail) : std::span<const uint8_t>();
+	}
+	void setRawTail(std::vector<uint8_t> bytes);
+	[[nodiscard]] bool isCountAbsent() const {
+		return invalidOtbmData && invalidOtbmData->countAbsent;
+	}
+	// Until the next setSubtype.
+	void setCountAbsent();
 	[[nodiscard]] InvalidOTBMItemMarkerColor invalidOTBMMarkerColor() const {
 		return invalidOtbmData ? invalidOtbmData->markerColor() : InvalidOTBMItemMarkerColor::None;
 	}
@@ -493,7 +512,7 @@ public:
 		if (const auto definition = getDefinition()) {
 			return definition.name();
 		}
-		if (invalidOtbmData) {
+		if (isInvalidOTBMItem()) {
 			return "Invalid Item";
 		}
 		return {};
@@ -501,7 +520,7 @@ public:
 	const std::string getFullName() const {
 		const auto definition = getDefinition();
 		if (!definition) {
-			return invalidOtbmData ? std::string("Invalid Item") : std::string();
+			return isInvalidOTBMItem() ? std::string("Invalid Item") : std::string();
 		}
 		return std::string(definition.name()) + std::string(definition.editorSuffix());
 	}
@@ -524,6 +543,11 @@ public:
 	virtual bool isComplex() const {
 		return attributes && attributes->size();
 	} // If this item requires full save (not compact)
+
+	// Does it have anything beyond its id and count that would be lost with it?
+	[[nodiscard]] virtual bool carriesValues() const {
+		return hasAttributes() || !getRawTail().empty();
+	}
 
 	// Weight
 	bool hasWeight() {
@@ -558,6 +582,9 @@ public:
 	std::string_view getDescription() const;
 
 protected:
+	// What deepCopy takes over for every kind of item.
+	void copyCommonTo(Item& copy) const;
+
 	ServerItemId id; // the same id as in ItemDefinitionStore
 	// Subtype is either fluid type, count, subtype or charges
 	uint16_t subtype;

@@ -371,6 +371,12 @@ void Tile::addChildItemFast(std::unique_ptr<Item> item) {
 	items.insert(it, std::move(item));
 }
 
+void Tile::appendFromFile(std::unique_ptr<Item> item) {
+	if (item) {
+		items.push_back(std::move(item));
+	}
+}
+
 uint8_t Tile::getMiniMapColor() const {
 	if (minimapColor != INVALID_MINIMAP_COLOR) {
 		return minimapColor;

@@ -195,13 +195,7 @@ void SelectionOperations::moveSelection(Editor& editor, Position offset) {
 
 		std::unique_ptr<Tile> tmp_storage_tile = editor.map.allocator(tile->getLocation());
 
-		// Get all the selected items from the NEW source tile and iterate through them
-		// This transfers ownership to the temporary tile
-		auto tile_selection = TileOperations::popSelectedItems(new_src_tile.get());
-		for (auto& item : tile_selection) {
-			// Add the copied item to the new destination tile,
-			tmp_storage_tile->addItem(std::move(item));
-		}
+		TileOperations::moveSelectedItems(*new_src_tile, *tmp_storage_tile, editor.map);
 		// Move spawns
 		if (new_src_tile->spawn && new_src_tile->spawn->isSelected()) {
 			tmp_storage_tile->spawn = std::move(new_src_tile->spawn);

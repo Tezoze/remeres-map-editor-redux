@@ -1,0 +1,34 @@
+# Items of a TFS-RUST Map
+
+## 1. Pattern & Key Files
+- `source/io/otbm/item_serialization_otbm.cpp`: `readServerAttributes` and `writeServerAttributes`. What the editor has no place for goes into `InvalidOTBMItemData::rawTail` and is written back last.
+- `source/game/item.h`: `carriesValues()`, `getRawTail()`, `isCountAbsent()` and the keys `ATTR_KEY_NUMBER` to `ATTR_CHEST_QUEST_NUMBER` (OTBM attributes 23 to 28).
+- `source/game/complexitem.h`: `Container::keepContents`, `Teleport::isDestinationSet`.
+- `source/map/tile_operations.h`: `moveSelectedItems`, `addTakenItem` and `merge` keep the order of the file.
+- `tests/test_tfs_rust_items.cpp`: one small map for every case, loaded, saved, moved, cut, pasted and undone.
+
+## 2. When to Use It
+Do:
+- Ask `carriesValues()` before an item is dropped or replaced. `isComplex()` knows only the attribute map.
+- Ask `asContainer()` for contents. On these maps a chest or a hole in the ground is a `Container` when it holds something.
+- Add a fixture to the test when the server learns a new attribute.
+Don't:
+- Don't use `Tile::addItem` for items taken off another tile: it sorts, and a second ground replaces the first.
+- Don't call `setSubtype` or `setDestination` with an unchanged value: that writes a value the file did not have.
+- Don't write an attribute the server does not know. It then takes the item without any of its attributes.
+
+## 3. Minimal Usage
+```cpp
+item->setAttribute(Item::ATTR_DOOR_LEVEL, 25); // written because it is there, also when it is 0
+item->eraseAttribute(Item::ATTR_DOOR_LEVEL); // no longer written
+
+const size_t moved = TileOperations::moveSelectedItems(*source, *empty_tile, editor.map);
+```
+
+## 4. Invariants & Pitfalls
+- All of this asks `version.dialect` or `BaseMap::isTfsRust()`. Standard maps are read and written as before.
+- `isInvalidOTBMItem()` is about unreadable items only. An item with a raw tail is drawn and edited like any other.
+- An unknown attribute has no known length, so everything behind it is kept with it.
+- An action id, unique id, door or depot number of 0 and an empty text are not written. They mean the same as a missing one.
+- An item whose id is not in the item list is written back as the bytes it was read from; attributes set on it are lost.
+- Attributes 23 and 24 are file names in the header of a Canary map. Never list both meanings in one `switch`.

@@ -486,3 +486,9 @@ set_target_properties(map_diff PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED 
 target_include_directories(map_diff PRIVATE source)
 rme_add_catch2_test(test_map_diff tests/test_map_diff.cpp ${RME_MAP_DIFF_SOURCES})
 target_include_directories(test_map_diff PRIVATE tests tools)
+
+# --- Full-editor tests that the items of a TFS-RUST map come back as they were ---
+rme_add_full_editor_test(test_tfs_rust_items tests/test_tfs_rust_items.cpp ${RME_MAP_DIFF_SOURCES})
+target_include_directories(test_tfs_rust_items PRIVATE tests tools)
+target_link_libraries(test_tfs_rust_items PRIVATE Catch2::Catch2WithMain)
+add_test(NAME test_tfs_rust_items COMMAND test_tfs_rust_items)

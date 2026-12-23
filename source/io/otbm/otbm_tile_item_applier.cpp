@@ -9,8 +9,14 @@
 
 namespace rme::io::otbm {
 
-	void ApplyOtbmTileItemPlacement(Tile& tile, OtbmItemSlot slot, std::unique_ptr<Item> item) {
+	void ApplyOtbmTileItemPlacement(Tile& tile, OtbmItemSlot slot, std::unique_ptr<Item> item, MapDialect dialect) {
 		if (!item) {
+			return;
+		}
+
+		// Only the first item of a tile can be its ground: the ground is written first.
+		if (dialect == MapDialect::TfsRust && (tile.hasGround() || !tile.items.empty())) {
+			tile.appendFromFile(std::move(item));
 			return;
 		}
 

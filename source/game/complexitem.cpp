@@ -35,8 +35,14 @@ Container::~Container() {
 
 std::unique_ptr<Item> Container::deepCopy() const {
 	std::unique_ptr<Item> copy = Item::deepCopy();
+	if (keepsContents && !contents.empty() && copy && !copy->asContainer()) {
+		copy = std::make_unique<Container>(id);
+		copy->setSubtype(subtype);
+		copyCommonTo(*copy);
+	}
 	Container* copyContainer = dynamic_cast<Container*>(copy.get());
 	if (copyContainer) {
+		copyContainer->keepsContents = keepsContents;
 		copyContainer->contents.reserve(contents.size());
 		for (const auto& item : contents) {
 			copyContainer->contents.push_back(item->deepCopy());
@@ -71,10 +77,12 @@ uint32_t Container::memsize() const {
 	return size;
 }
 
+bool Container::carriesValues() const {
+	return Item::carriesValues() || !contents.empty();
+}
+
 // Teleport
-Teleport::Teleport(const ServerItemId type) :
-	Item(type, 0),
-	destination(0, 0, 0) {
+Teleport::Teleport(const ServerItemId type) : Item(type, 0) {
 	////
 }
 
@@ -84,6 +92,10 @@ std::unique_ptr<Item> Teleport::deepCopy() const {
 		teleport_copy->destination = destination;
 	}
 	return copy;
+}
+
+bool Teleport::carriesValues() const {
+	return Item::carriesValues() || isDestinationSet();
 }
 
 // Door
@@ -135,6 +147,10 @@ DoorType Door::getDoorType() const {
 	return wb->getDoorTypeFromID(id);
 }
 
+bool Door::carriesValues() const {
+	return Item::carriesValues() || getDoorID() != 0;
+}
+
 // Depot
 Depot::Depot(const ServerItemId type) :
 	Item(type, 0),
@@ -148,6 +164,10 @@ std::unique_ptr<Item> Depot::deepCopy() const {
 		copy_depot->depotId = depotId;
 	}
 	return copy;
+}
+
+bool Depot::carriesValues() const {
+	return Item::carriesValues() || depotId != 0;
 }
 
 // Podium

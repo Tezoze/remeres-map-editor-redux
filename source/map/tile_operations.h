@@ -39,6 +39,11 @@ namespace TileOperations {
 	void markSelectionChanged(Tile* tile);
 
 	std::vector<std::unique_ptr<Item>> popSelectedItems(Tile* tile);
+	/// Moves the selected items onto an empty tile and returns how many there were.
+	size_t moveSelectedItems(Tile& from, Tile& to, const BaseMap& map);
+	/// Adds an item of another tile of `map`. Add the ground first and the others from bottom to top:
+	/// on a TFS-RUST map they keep that order.
+	void addTakenItem(Tile& to, std::unique_ptr<Item> item, bool was_ground, const BaseMap& map);
 	// Removes exactly `item` (the ground or one stacked item) from the tile and returns it.
 	// Derived tile state is recalculated. Returns nullptr when the item is not on the tile.
 	std::unique_ptr<Item> removeItem(Tile* tile, const Item* item);
