@@ -6,6 +6,7 @@
 #include "map/tile_operations.h"
 #include "app/main.h"
 #include "ui/tile_properties/tile_properties_panel.h"
+#include "ui/dialog_helper.h"
 #include "editor/editor.h"
 #include "map/map.h"
 #include "map/tile.h"
@@ -95,6 +96,9 @@ TilePropertiesPanel::TilePropertiesPanel(wxWindow* parent) :
 
 	placeholder_text = new wxStaticText(right_panel, wxID_ANY, "Select an item to view properties");
 	right_sizer->Add(placeholder_text, wxSizerFlags(1).Center().Border(wxALL, 10));
+
+	saved_as_read_text = new wxStaticText(right_panel, wxID_ANY, kSavedAsReadNote);
+	right_sizer->Add(saved_as_read_text, wxSizerFlags(1).Center().Border(wxALL, 10));
 	right_panel->SetSizer(right_sizer);
 
 	splitter->SplitVertically(left_panel, right_panel, FromDIP(250));
@@ -138,7 +142,9 @@ void TilePropertiesPanel::SelectItem(Item* item) {
 void TilePropertiesPanel::OnItemSelected(Item* item) {
 	HideAllPropertyPanels(); // Use centralized hiding
 
-	if (item) {
+	if (item && item->isSavedAsRead()) {
+		saved_as_read_text->Show();
+	} else if (item) {
 		if (item->asDepot()) {
 			depot_property_panel->SetItem(item, current_tile, current_map);
 			depot_property_panel->Show();
@@ -194,6 +200,7 @@ void TilePropertiesPanel::HideAllPropertyPanels() {
 	spawn_property_panel->Hide();
 	creature_property_panel->Hide();
 	placeholder_text->Hide();
+	saved_as_read_text->Hide();
 }
 
 void TilePropertiesPanel::UpdateFromEditor(Editor* editor) {

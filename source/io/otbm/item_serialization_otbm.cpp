@@ -263,24 +263,60 @@ namespace {
 		return item;
 	}
 
-	/// The length of an attribute that the server knows but this item has no place for.
-	std::optional<size_t> lengthWithoutPlace(uint8_t attribute, FastOTBMStream value, const Item& item) {
+	/// The length of the attributes that only some kinds of items have a place for.
+	std::optional<size_t> lengthOfSpecialValue(uint8_t attribute) {
 		switch (attribute) {
 			case OTBM_ATTR_COUNT:
-				return canHoldCount(item) ? std::nullopt : std::optional<size_t>(1);
+			case OTBM_ATTR_HOUSEDOORID:
+				return 1;
+			case OTBM_ATTR_DEPOT_ID:
+				return 2;
 			case OTBM_ATTR_TELE_DEST:
-				return item.asTeleport() ? std::nullopt : std::optional<size_t>(5);
+				return 5;
+			default:
+				return std::nullopt;
+		}
+	}
+
+	/// Can the item take over the value of such an attribute?
+	bool hasPlaceFor(uint8_t attribute, FastOTBMStream value, const Item& item) {
+		switch (attribute) {
+			case OTBM_ATTR_COUNT:
+				return canHoldCount(item);
+			case OTBM_ATTR_TELE_DEST:
+				return item.asTeleport() != nullptr;
 			case OTBM_ATTR_HOUSEDOORID: {
 				const Door* door = item.asDoor();
-				return door && door->isRealDoor() ? std::nullopt : std::optional<size_t>(1);
+				return door && door->isRealDoor();
 			}
 			case OTBM_ATTR_DEPOT_ID: {
 				uint16_t number = 0;
-				const bool fits = item.asDepot() && value.getU16(number) && number <= std::numeric_limits<uint8_t>::max();
-				return fits ? std::nullopt : std::optional<size_t>(2);
+				return item.asDepot() && value.getU16(number) && number <= std::numeric_limits<uint8_t>::max();
 			}
 			default:
-				return std::nullopt;
+				return false;
+		}
+	}
+
+	/// Does the item have a value of its own for such an attribute, which is then written?
+	bool writesOwnValue(uint8_t attribute, const Item& item) {
+		switch (attribute) {
+			case OTBM_ATTR_COUNT:
+				return canHoldCount(item) && !item.isCountAbsent();
+			case OTBM_ATTR_TELE_DEST: {
+				const Teleport* teleport = item.asTeleport();
+				return teleport && teleport->isDestinationSet();
+			}
+			case OTBM_ATTR_HOUSEDOORID: {
+				const Door* door = item.asDoor();
+				return door && door->getDoorID() != 0;
+			}
+			case OTBM_ATTR_DEPOT_ID: {
+				const Depot* depot = item.asDepot();
+				return depot && depot->getDepotID() != 0;
+			}
+			default:
+				return false;
 		}
 	}
 
@@ -310,8 +346,13 @@ namespace {
 		while (stream.hasMoreProps()) {
 			const uint8_t* const start = stream.p;
 			const uint8_t attribute = stream.readByte();
-			if (const auto length = lengthWithoutPlace(attribute, stream, item); length && stream.skip(*length)) {
+			const auto length = lengthOfSpecialValue(attribute);
+			if (length && !hasPlaceFor(attribute, stream, item) && stream.skip(*length)) {
 				keep(FastOTBMStream(start, stream.p));
+				if (Depot* depot = item.asDepot(); depot && attribute == OTBM_ATTR_DEPOT_ID) {
+					// The server takes the last number, so an earlier one must not replace this one.
+					depot->setDepotID(0);
+				}
 				continue;
 			}
 			if (isServerAttribute(attribute) && readAttribute(maphandle, attribute, stream, item)) {
@@ -378,18 +419,34 @@ namespace {
 	}
 
 	void writeDoorOrDepotNumber(NodeFileWriteHandle& f, const Item& item) {
-		if (const Door* door = item.asDoor(); door && door->getDoorID() != 0) {
+		if (writesOwnValue(OTBM_ATTR_HOUSEDOORID, item)) {
 			f.addU8(OTBM_ATTR_HOUSEDOORID);
-			f.addU8(door->getDoorID());
-		} else if (const Depot* depot = item.asDepot(); depot && depot->getDepotID() != 0) {
+			f.addU8(item.asDoor()->getDoorID());
+		} else if (writesOwnValue(OTBM_ATTR_DEPOT_ID, item)) {
 			f.addU8(OTBM_ATTR_DEPOT_ID);
-			f.addU16(depot->getDepotID());
+			f.addU16(item.asDepot()->getDepotID());
+		}
+	}
+
+	/// Leaves out what the item has a value of its own for: the server would take the kept one, because it comes last.
+	void writeRawTail(NodeFileWriteHandle& f, const Item& item) {
+		auto tail = item.getRawTail();
+		while (!tail.empty()) {
+			const auto length = lengthOfSpecialValue(tail.front());
+			if (!length || tail.size() < 1 + *length) {
+				f.addRAW(tail.data(), tail.size());
+				return;
+			}
+			if (!writesOwnValue(tail.front(), item)) {
+				f.addRAW(tail.data(), 1 + *length);
+			}
+			tail = tail.subspan(1 + *length);
 		}
 	}
 
 	/// Writes only what the server reads: it takes an item without any of its attributes when it does not know one of them.
 	void writeServerAttributes(NodeFileWriteHandle& f, const Item& item) {
-		if (canHoldCount(item) && !item.isCountAbsent()) {
+		if (writesOwnValue(OTBM_ATTR_COUNT, item)) {
 			f.addU8(OTBM_ATTR_COUNT);
 			f.addU8(item.getSubtype());
 		}
@@ -401,13 +458,11 @@ namespace {
 			}
 		}
 		writeTexts(f, item);
-		if (const Teleport* teleport = item.asTeleport(); teleport && teleport->isDestinationSet()) {
-			writeDestination(f, *teleport);
+		if (writesOwnValue(OTBM_ATTR_TELE_DEST, item)) {
+			writeDestination(f, *item.asTeleport());
 		}
 		writeDoorOrDepotNumber(f, item);
-		if (const auto tail = item.getRawTail(); !tail.empty()) {
-			f.addRAW(tail.data(), tail.size());
-		}
+		writeRawTail(f, item);
 	}
 
 } // namespace

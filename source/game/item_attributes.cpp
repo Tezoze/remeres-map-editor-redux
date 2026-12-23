@@ -28,12 +28,6 @@ ItemAttributes::ItemAttributes() :
 	////
 }
 
-ItemAttributes::ItemAttributes(const ItemAttributes& o) {
-	if (o.attributes) {
-		attributes = new ItemAttributeMap(*o.attributes);
-	}
-}
-
 ItemAttributes::~ItemAttributes() {
 	clearAllAttributes();
 }

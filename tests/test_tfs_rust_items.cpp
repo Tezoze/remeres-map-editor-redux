@@ -7,10 +7,13 @@
 #include "game/complexitem.h"
 #include "io/iomap_otbm.h"
 #include "item_definitions/core/item_definition_store.h"
+#include "lua/lua_api_item.h"
 #include "map/map.h"
 #include "map/tile.h"
 #include "map/tile_operations.h"
+#include "ui/dialog_helper.h"
 #include "ui/properties/property_applier.h"
+#include "support/dialog_answers.h"
 #include "support/server_items.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -21,6 +24,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <type_traits>
 
 Application& wxGetApp() {
 	static Application* application = nullptr;
@@ -189,6 +193,57 @@ TEST_CASE("text_that_ends_too_early_is_kept", "[tfs_rust_items]") {
 	CHECK(std::ranges::equal(item->getRawTail(), text));
 }
 
+TEST_CASE("set_values_replace_kept_bytes", "[tfs_rust_items]") {
+	ItemsFixture files;
+	const Bytes unknown{kNobodyKnows, kDepot, 2, 3};
+	const Bytes action = U16Attribute(kActionId, 12);
+	const auto load
+		= [&](uint16_t id, const Bytes& attributes) { return std::make_unique<OpenMap>(files, mapWith(oneItem("", id, attributes))); };
+	const auto itemOf = [](OpenMap& open) { return open.editor.map.getTile(position(kPlace))->items.at(0).get(); };
+	const auto becomes = [&](OpenMap& open, uint16_t id) {
+		Item* changed = TileOperations::transformItem(itemOf(open), id, open.editor.map.getTile(position(kPlace)));
+		REQUIRE(changed);
+		return changed;
+	};
+	const auto isSaved
+		= [&](OpenMap& open, uint16_t id, const Bytes& attributes) { CHECK(open.changesFrom(mapWith(oneItem("", id, attributes))) == ""); };
+
+	SECTION("depot number the editor could not hold") {
+		const auto open = load(kLocker, Attributes({U16Attribute(kDepot, 700), action, U8Attribute(kHouseDoor, 9), unknown}));
+		itemOf(*open)->asDepot()->setDepotID(5);
+		// The other kept bytes stay.
+		isSaved(*open, kLocker, Attributes({action, U16Attribute(kDepot, 5), U8Attribute(kHouseDoor, 9), unknown}));
+	}
+	SECTION("sign that becomes a locker") {
+		const auto open = load(kSign, U16Attribute(kDepot, 7));
+		Item* locker = becomes(*open, kLocker);
+		isSaved(*open, kLocker, U16Attribute(kDepot, 7));
+		locker->asDepot()->setDepotID(5);
+		isSaved(*open, kLocker, U16Attribute(kDepot, 5));
+	}
+	SECTION("sign that becomes a door") {
+		const auto open = load(kSign, U8Attribute(kHouseDoor, 9));
+		becomes(*open, kClosedDoor)->asDoor()->setDoorID(4);
+		isSaved(*open, kClosedDoor, U8Attribute(kHouseDoor, 4));
+	}
+	SECTION("sign that becomes a teleport") {
+		const auto open = load(kSign, PositionAttribute(kTarget, {1, 2, 3}));
+		becomes(*open, kForcefield)->asTeleport()->setDestination(Position(5, 6, 7));
+		isSaved(*open, kForcefield, PositionAttribute(kTarget, {5, 6, 7}));
+	}
+	SECTION("sign that becomes coins") {
+		const auto open = load(kSign, U8Attribute(kCount, 9));
+		becomes(*open, kCoin)->setSubtype(3);
+		isSaved(*open, kCoin, U8Attribute(kCount, 3));
+	}
+	SECTION("the last of two depot numbers counts") {
+		const Bytes small = U16Attribute(kDepot, 5);
+		const Bytes large = U16Attribute(kDepot, 700);
+		isSaved(*load(kLocker, Attributes({small, large})), kLocker, large);
+		isSaved(*load(kLocker, Attributes({large, small})), kLocker, small);
+	}
+}
+
 TEST_CASE("missing_values_stay_missing_until_set", "[tfs_rust_items]") {
 	ItemsFixture files;
 	OtbmBuilder map = emptyMap();
@@ -327,3 +382,47 @@ TEST_CASE("damaged_container_leaves_the_next_items_alone", "[tfs_rust_items]") {
 	CHECK(tile->items[1]->getID() == kSign);
 	CHECK(differences(before, files.save(map)) == "");
 }
+
+TEST_CASE("items_saved_as_read_cannot_be_edited", "[tfs_rust_items]") {
+	ItemsFixture files;
+	const Bytes action = U16Attribute(kActionId, 3);
+	const auto check = [&](MapDialect dialect, const Fixture& fixture, bool locked) {
+		const Bytes before = mapWith(fixture, kPlace, dialect);
+		Map map;
+		map.convert(versionOf(dialect));
+		files.load(map, before);
+		Item* item = map.getTile(position(kPlace))->items.back().get();
+		CHECK(item->isSavedAsRead() == locked);
+
+		sol::state lua;
+		LuaAPI::registerItem(lua);
+		lua["item"] = item;
+		const auto result = lua.safe_script("item.actionId = 9", sol::script_pass_on_error);
+		CHECK(result.valid() == !locked);
+		CHECK((item->getActionID() == 9) == !locked);
+		CHECK((differences(before, files.save(map)) == "") == locked);
+	};
+	const Fixture bare{"", [](OtbmBuilder& map) { map.inlineItem(kGrass).inlineItem(kNotInTheList); }};
+	const Fixture damaged{"", [](OtbmBuilder& map) { map.inlineItem(kGrass).item(kBag, {}, {{0}}); }};
+	for (const MapDialect dialect : {MapDialect::TfsRust, MapDialect::Standard}) {
+		check(dialect, oneItem("", kNotInTheList, action), true);
+		check(dialect, damaged, true);
+		check(dialect, oneItem("", kBag, action), false);
+	}
+	check(MapDialect::Standard, bare, true);
+	// Its id is all it has, so there are no bytes to keep.
+	check(MapDialect::TfsRust, bare, false);
+}
+
+TEST_CASE("properties_say_why_an_item_is_locked", "[tfs_rust_items]") {
+	ItemsFixture files;
+	OpenMap open(files, mapWith(oneItem("", kNotInTheList, U16Attribute(kActionId, 3))));
+	const DialogAnswers dialogs(wxID_OK);
+	DialogHelper::OpenProperties(open.editor, open.editor.map.getTile(position(kPlace)));
+	REQUIRE(dialogs.messages.size() == 1);
+	CHECK(dialogs.messages[0] == kSavedAsReadNote);
+	CHECK_FALSE(open.editor.actionQueue->canUndo());
+}
+
+// Two copies would own one map of values. Items are copied with deepCopy.
+static_assert(!std::is_copy_constructible_v<ItemAttributes> && !std::is_copy_assignable_v<ItemAttributes>);

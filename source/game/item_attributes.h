@@ -78,7 +78,9 @@ using ItemAttributeMap = std::map<std::string, ItemAttribute>;
 class ItemAttributes {
 public:
 	ItemAttributes();
-	ItemAttributes(const ItemAttributes& i);
+	// Items are copied with Item::deepCopy.
+	ItemAttributes(const ItemAttributes&) = delete;
+	ItemAttributes& operator=(const ItemAttributes&) = delete;
 	virtual ~ItemAttributes();
 
 	// Save / load

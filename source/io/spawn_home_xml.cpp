@@ -67,6 +67,7 @@ namespace {
 		return true;
 	}
 
+	/// Empty for text that is only white space, such as an escaped blank.
 	[[nodiscard]] std::string textOf(const pugi::xml_node& node) {
 		std::ostringstream stream;
 		node.print(stream, "", pugi::format_raw, pugi::encoding_utf8);
@@ -122,8 +123,8 @@ namespace {
 		for (const pugi::xml_node child : node.children()) {
 			if (auto creature = readCreature(child, home.centre.z)) {
 				home.entries.push_back(std::move(*creature));
-			} else {
-				home.entries.push_back({.kind = SpawnEntry::Kind::Raw, .raw_xml = textOf(child)});
+			} else if (std::string text = textOf(child); !text.empty()) {
+				home.entries.push_back({.kind = SpawnEntry::Kind::Raw, .raw_xml = std::move(text)});
 			}
 		}
 		return home;
@@ -200,7 +201,9 @@ std::expected<SpawnFile, std::string> ReadSpawnFile(const pugi::xml_document& do
 	SpawnFile file;
 	uint32_t file_order = 0;
 	const auto keep = [&](const pugi::xml_node& node, SpawnRawBlock::Place place) {
-		file.raw.push_back({.file_order = file_order++, .xml = textOf(node), .place = place});
+		if (std::string text = textOf(node); !text.empty()) {
+			file.raw.push_back({.file_order = file_order++, .xml = std::move(text), .place = place});
+		}
 	};
 	auto place = SpawnRawBlock::Place::BeforeSpawns;
 	for (const pugi::xml_node node : doc.children()) {

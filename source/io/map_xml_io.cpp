@@ -129,6 +129,11 @@ namespace {
 		}
 	}
 
+	// A place on any other floor would lie outside the memory of the map.
+	bool floorExists(const Position& position) {
+		return position.z >= 0 && position.z <= MAP_MAX_LAYER;
+	}
+
 	// Polling the progress dialog pumps events, so it is not free: the
 	// auxiliary writers check for cancellation every this many items.
 	constexpr size_t kCancelPollStride = 128;
@@ -530,6 +535,17 @@ bool MapXMLIO::loadSpawns(Map& map, pugi::xml_document& doc) {
 			spdlog::warn("MapXMLIO: Bad position data on spawn, discarding...");
 			continue;
 		}
+		if (!floorExists(spawnPosition)) {
+			map.warnings.push_back(
+				std::format(
+					"The spawn at {}, {}, {} was left out: there is no such floor.",
+					spawnPosition.x,
+					spawnPosition.y,
+					spawnPosition.z
+				)
+			);
+			continue;
+		}
 
 		int32_t radius = spawnNode.attribute("radius").as_int();
 		if (radius < 1) {
@@ -604,6 +620,18 @@ bool MapXMLIO::loadSpawns(Map& map, pugi::xml_document& doc) {
 			creaturePosition.y += yAttr.as_int();
 			if (auto zAttr = creatureNode.attribute("z")) {
 				creaturePosition.z = zAttr.as_int();
+			}
+			if (!floorExists(creaturePosition)) {
+				map.warnings.push_back(
+					std::format(
+						"The creature \"{}\" at {}, {}, {} was left out: there is no such floor.",
+						name,
+						creaturePosition.x,
+						creaturePosition.y,
+						creaturePosition.z
+					)
+				);
+				continue;
 			}
 			const uint32_t weight = creatureNode.attribute("weight").as_uint();
 
@@ -761,7 +789,18 @@ bool MapXMLIO::loadHouses(Map& map, pugi::xml_document& doc) {
 			houseNode.attribute("entryz").as_int()
 		);
 
-		if (exitPos.x != 0 && exitPos.y != 0) {
+		const bool has_exit = exitPos.x != 0 && exitPos.y != 0;
+		if (has_exit && !floorExists(exitPos)) {
+			map.warnings.push_back(
+				std::format(
+					"The entrance of house {} at {}, {}, {} was left out: there is no such floor.",
+					house->getID(),
+					exitPos.x,
+					exitPos.y,
+					exitPos.z
+				)
+			);
+		} else if (has_exit) {
 			house->setExit(exitPos);
 		}
 
@@ -922,6 +961,12 @@ bool MapXMLIO::loadWaypoints(Map& map, pugi::xml_node node, bool replace) {
 
 		if (name.empty() || pos.x == 0 || pos.y == 0) {
 			spdlog::warn("MapXMLIO: Malformed waypoint data, discarding...");
+			continue;
+		}
+		if (!floorExists(pos)) {
+			map.warnings.push_back(
+				std::format("The waypoint \"{}\" at {}, {}, {} was left out: there is no such floor.", name, pos.x, pos.y, pos.z)
+			);
 			continue;
 		}
 

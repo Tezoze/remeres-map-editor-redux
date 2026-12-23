@@ -29,7 +29,8 @@ if (map.isTfsRust() && tile->spawn) {
 ```
 
 ## 4. Invariants & Pitfalls
-- A file is written back byte for byte, apart from one newline at its end. Whatever does not fit the fields exactly, such as `x="+1"`, a second `name` or `<tvpspawn>`, stays text. Never guess a value.
+- Only a file that already has the layout of the editor comes back byte for byte, apart from one newline at its end. The spawn files of the server have it: UTF-8, tabs, attributes in the order of `writeEntry`. The first save gives any other file this layout; its meaning stays.
+- Whatever does not fit the fields exactly, such as `x="+1"`, a second `name` or `<tvpspawn>`, stays text. Never guess a value.
 - Two spawns with one centre become one with the larger radius, and the map gets a warning.
 - Saving fails when a tile has a `Tile::creature`, or when fewer parts were written than the map holds.
 - Order in the file is `file_order`, then position. New and imported spawns come last.

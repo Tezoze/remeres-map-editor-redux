@@ -261,6 +261,10 @@ public:
 	[[nodiscard]] const InvalidOTBMItemData* getInvalidOTBMData() const {
 		return invalidOtbmData.get();
 	}
+	// Written back as the bytes it was read from, so a changed value would be lost.
+	[[nodiscard]] bool isSavedAsRead() const {
+		return invalidOtbmData && invalidOtbmData->hasPreservedContent();
+	}
 	void setInvalidOTBMData(InvalidOTBMItemData data) {
 		invalidOtbmData = std::make_unique<InvalidOTBMItemData>(std::move(data));
 	}

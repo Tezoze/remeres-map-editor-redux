@@ -56,6 +56,7 @@ protected:
 	SpawnPropertyPanel* spawn_property_panel;
 	CreaturePropertyPanel* creature_property_panel;
 	wxStaticText* placeholder_text;
+	wxStaticText* saved_as_read_text;
 
 	Tile* current_tile;
 	Map* current_map;

@@ -134,6 +134,17 @@ TEST_CASE("what_the_editor_cannot_hold_stays_text", "[spawn_home_xml]") {
 	}
 }
 
+TEST_CASE("escaped_blanks_are_not_kept", "[spawn_home_xml]") {
+	const auto file = read(inFile("&#32;<spawn centerx=\"1\" centery=\"2\" centerz=\"3\">&#32;<monster /></spawn>\n"));
+	REQUIRE(file);
+	CHECK(file->raw.empty());
+	REQUIRE(file->homes.size() == 1);
+	CHECK(file->homes[0].entries.size() == 1);
+	// The spawn and its monster.
+	pugi::xml_document doc;
+	CHECK(WriteSpawnFile(*file, doc) == 2);
+}
+
 TEST_CASE("tag_names_ignore_case_and_attributes_get_one_order", "[spawn_home_xml]") {
 	const auto file = read(
 		R"(<spawns><Spawn radius="3" centerz="7" centery="20" centerx="10">

@@ -47,6 +47,12 @@ namespace LuaAPI {
 		return lowerHaystack.find(lowerNeedle) != std::string::npos;
 	}
 
+	static void requireChangeableValues(const Item& item) {
+		if (item.isSavedAsRead()) {
+			throw sol::error("The editor cannot fully read this item and saves it as it is in the file. Its values cannot be changed.");
+		}
+	}
+
 	void registerItem(sol::state& lua) {
 		// Register Item usertype
 		lua.new_usertype<Item>(
@@ -62,6 +68,7 @@ namespace LuaAPI {
 
 			// Read/write properties
 			"count", sol::property(&Item::getCount, [](Item& item, int count) {
+				requireChangeableValues(item);
 				if (count < 0 || count > 65535) {
 					throw sol::error("item.count: value must be between 0 and 65535.");
 				}
@@ -69,6 +76,7 @@ namespace LuaAPI {
 				markMapChanged();
 			}),
 			"subtype", sol::property([](const Item& item) -> int { return item.getSubtype(); }, [](Item& item, int subtype) {
+				requireChangeableValues(item);
 				if (subtype < 0 || subtype > 65535) {
 					throw sol::error("item.subtype: value must be between 0 and 65535.");
 				}
@@ -76,6 +84,7 @@ namespace LuaAPI {
 				markMapChanged();
 			}),
 			"actionId", sol::property([](const Item& item) -> int { return item.getActionID(); }, [](Item& item, int aid) {
+				requireChangeableValues(item);
 				if (aid < 0 || aid > 65535) {
 					throw sol::error("item.actionId: value must be between 0 and 65535.");
 				}
@@ -83,6 +92,7 @@ namespace LuaAPI {
 				markMapChanged();
 			}),
 			"uniqueId", sol::property([](const Item& item) -> int { return item.getUniqueID(); }, [](Item& item, int uid) {
+				requireChangeableValues(item);
 				if (uid < 0 || uid > 65535) {
 					throw sol::error("item.uniqueId: value must be between 0 and 65535.");
 				}
@@ -90,6 +100,7 @@ namespace LuaAPI {
 				markMapChanged();
 			}),
 			"tier", sol::property([](const Item& item) -> int { return item.getTier(); }, [](Item& item, int tier) {
+				requireChangeableValues(item);
 				if (tier < 0 || tier > 65535) {
 					throw sol::error("item.tier: value must be between 0 and 65535.");
 				}
@@ -97,10 +108,12 @@ namespace LuaAPI {
 				markMapChanged();
 			}),
 			"text", sol::property(&Item::getText, [](Item& item, const std::string& text) {
+				requireChangeableValues(item);
 				item.setText(text);
 				markMapChanged();
 			}),
 			"description", sol::property(&Item::getDescription, [](Item& item, const std::string& description) {
+				requireChangeableValues(item);
 				item.setDescription(description);
 				markMapChanged();
 			}),
@@ -128,6 +141,7 @@ namespace LuaAPI {
 			"hasCharges", sol::property(&Item::hasCharges),
 			"isPodium", sol::property([](const Item& item) { return item.asPodium() != nullptr; }),
 			"setPodiumOutfit", [](Item& item, int lookType, sol::optional<int> direction) {
+				requireChangeableValues(item);
 				Podium* podium = item.asPodium();
 				if (!podium) {
 					throw sol::error("setPodiumOutfit: item is not a podium");

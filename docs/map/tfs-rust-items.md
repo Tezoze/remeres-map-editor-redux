@@ -30,5 +30,6 @@ const size_t moved = TileOperations::moveSelectedItems(*source, *empty_tile, edi
 - `isInvalidOTBMItem()` is about unreadable items only. An item with a raw tail is drawn and edited like any other.
 - An unknown attribute has no known length, so everything behind it is kept with it.
 - An action id, unique id, door or depot number of 0 and an empty text are not written. They mean the same as a missing one.
-- An item whose id is not in the item list is written back as the bytes it was read from; attributes set on it are lost.
+- What the item holds itself wins over the same number in the raw tail, also after the item became another kind.
+- `isSavedAsRead()` is true for an item with a node whose id is not in the item list or whose contents cannot be read. It is written back as the bytes it was read from, so the property windows and Lua refuse to change its values. Ask it before offering an edit.
 - Attributes 23 and 24 are file names in the header of a Canary map. Never list both meanings in one `switch`.

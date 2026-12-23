@@ -754,6 +754,100 @@ TEST_CASE("imported_houses_keep_size_and_exit", "[houses]") {
 	}
 }
 
+TEST_CASE("import_into_a_standard_map_takes_no_foreign_house", "[houses]") {
+	const HouseFixture fixture(MapDialect::Standard);
+	ImportedHouses open(fixture, "");
+	Map& map = open.editor.map;
+	REQUIRE(map.houses.getHouse(1));
+	// Only the map that is imported has an entrance.
+	write(fixture.files.root / "forgotten-house.xml", houseFile(kCastle));
+
+	SECTION("without the houses") {
+		(void)open.run(50, IMPORT_DONT);
+		CHECK(map.getTile(150, 100, 7)->getHouseID() == 0);
+		CHECK(map.houses.getHouse(1)->getTiles().size() == 5);
+	}
+	SECTION("with an exit outside the map") {
+		(void)open.run(-101, IMPORT_INSERT);
+		REQUIRE(map.houses.getHouse(3));
+		CHECK(map.houses.getHouse(3)->getExit() == Position());
+	}
+	SECTION("in the same place") {
+		(void)open.run(0, IMPORT_INSERT);
+		const HouseExitList* exits = map.getTile(100, 101, 7)->getLocation()->getHouseExits();
+		REQUIRE(exits);
+		CHECK(std::ranges::find(*exits, 3) != exits->end());
+	}
+}
+
+TEST_CASE("places_on_floors_that_do_not_exist_are_left_out", "[map_xml]") {
+	const SpawnFixture files;
+	Map map;
+	map.convert(versionOf(MapDialect::Standard));
+	const int floor = GENERATE(-1, 16, 200, 1000000);
+	const Position centre(100, 100, 7);
+	pugi::xml_document doc;
+	const auto parse = [&doc](const std::string& text) { REQUIRE(doc.load_buffer(text.data(), text.size())); };
+	const auto warned = [&] {
+		REQUIRE(map.getWarnings().size() == 1);
+		CHECK_THAT(map.getWarnings()[0], ContainsSubstring(std::format("{}", floor)));
+	};
+
+	SECTION("spawn") {
+		const auto [root, tag] = GENERATE(table<std::string, std::string>({{"spawns", "spawn"}, {"monsters", "monster"}, {"npcs", "npc"}}));
+		parse(
+			std::format(
+				R"(<{0}><{1} centerx="100" centery="100" centerz="{2}" radius="3"/><{1} centerx="100" centery="100" centerz="7" radius="3"/></{0}>)",
+				root,
+				tag,
+				floor
+			)
+		);
+		REQUIRE(MapXMLIO::loadSpawns(map, doc));
+		CHECK(map.spawns.size() == 1);
+		CHECK(map.getTileCount() == 1);
+		warned();
+	}
+	SECTION("creature") {
+		parse(
+			std::format(
+				R"(<spawns><spawn centerx="100" centery="100" centerz="7" radius="3"><monster name="Rat" x="1" y="0" z="{}"/><npc name="Sam" x="0" y="0"/></spawn></spawns>)",
+				floor
+			)
+		);
+		REQUIRE(MapXMLIO::loadSpawns(map, doc));
+		CHECK(map.getTile(centre)->creature);
+		CHECK(map.getTileCount() == 1);
+		warned();
+	}
+	SECTION("house entrance") {
+		auto house = std::make_unique<House>(map);
+		house->setID(1);
+		REQUIRE(map.houses.addHouse(std::move(house)));
+		parse(
+			std::format(R"(<houses><house name="Castle" houseid="1" entryx="100" entryy="100" entryz="{}" townid="3"/></houses>)", floor)
+		);
+		REQUIRE(MapXMLIO::loadHouses(map, doc));
+		CHECK(map.houses.getHouse(1)->name == "Castle");
+		CHECK(map.houses.getHouse(1)->getExit() == Position());
+		CHECK(map.getTileCount() == 0);
+		warned();
+	}
+	SECTION("waypoint") {
+		parse(
+			std::format(
+				R"(<waypoints><waypoint name="Deep" x="100" y="100" z="{}"/><waypoint name="Town" x="100" y="100" z="7"/></waypoints>)",
+				floor
+			)
+		);
+		REQUIRE(MapXMLIO::loadWaypoints(map, doc));
+		CHECK_FALSE(map.waypoints.getWaypoint("Deep"));
+		CHECK(map.waypoints.getWaypoint("Town"));
+		CHECK(map.getTileCount() == 1);
+		warned();
+	}
+}
+
 TEST_CASE("clear_invalid_houses", "[houses]") {
 	const auto dialect = GENERATE(MapDialect::TfsRust, MapDialect::Standard);
 	const HouseFixture fixture(dialect);

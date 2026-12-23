@@ -12,6 +12,10 @@ class Tile;
 class Map;
 class Item;
 
+/// Shown for an item of which Item::isSavedAsRead() is true.
+inline constexpr const char* kSavedAsReadNote
+	= "The editor cannot fully read this item.\nIt is saved exactly as it is in the file, so its values cannot be changed.";
+
 class DialogHelper {
 public:
 	static void OpenProperties(Editor& editor, Tile* tile);

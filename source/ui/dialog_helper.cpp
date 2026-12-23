@@ -7,6 +7,7 @@
 #include <wx/wx.h>
 
 #include "ui/dialog_helper.h"
+#include "ui/dialog_util.h"
 #include "brushes/creature/creature_placement.h"
 #include "editor/editor.h"
 #include "editor/action_queue.h"
@@ -70,7 +71,9 @@ void DialogHelper::OpenProperties(Editor& editor, Tile* tile) {
 			item = new_tile->getTopItem();
 		}
 
-		if (item) {
+		if (item && item->isSavedAsRead()) {
+			DialogUtil::PopupDialog("Properties", kSavedAsReadNote, wxOK | wxICON_INFORMATION);
+		} else if (item) {
 			w = CreateItemPropertiesDialog(g_gui.root, &editor.map, new_tile.get(), item);
 		} else if (new_tile->spawn && spawns_locked) {
 			g_gui.SetStatusText(CreaturePlacement::Describe(CreaturePlacement::Result::SpawnsLocked));
