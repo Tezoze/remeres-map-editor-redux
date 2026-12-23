@@ -4,9 +4,11 @@
 
 #include "app/main.h"
 
+#include "map/map.h"
 #include "map/tile.h"
 #include "game/item.h"
 #include "ui/dialog_util.h"
+#include "ui/properties/liquid_choice.h"
 #include "ui/properties/property_validator.h"
 #include "ui/properties/splash_properties_window.h"
 #include "util/image_manager.h"
@@ -42,31 +44,7 @@ SplashPropertiesWindow::SplashPropertiesWindow(wxWindow* parent, const Map* map,
 
 	// Splash types
 	splash_type_field = new wxChoice(this, wxID_ANY);
-	if (edit_item->isFluidContainer()) {
-		splash_type_field->Append(wxstr(Item::LiquidID2Name(LIQUID_NONE)), reinterpret_cast<void*>(static_cast<intptr_t>(LIQUID_NONE)));
-	}
-
-	for (SplashType splashType : kValidSplashTypes) {
-		splash_type_field->Append(wxstr(Item::LiquidID2Name(splashType)), reinterpret_cast<void*>(static_cast<intptr_t>(splashType)));
-	}
-
-	if (item->getSubtype()) {
-		int selection = wxNOT_FOUND;
-		for (unsigned int i = 0; i < splash_type_field->GetCount(); ++i) {
-			if (reinterpret_cast<intptr_t>(splash_type_field->GetClientData(i)) == static_cast<intptr_t>(item->getSubtype())) {
-				selection = static_cast<int>(i);
-				break;
-			}
-		}
-		if (selection != wxNOT_FOUND) {
-			splash_type_field->SetSelection(selection);
-		} else {
-			splash_type_field->Append(wxstr(std::format("Unknown ({})", item->getSubtype())), reinterpret_cast<void*>(static_cast<intptr_t>(item->getSubtype())));
-			splash_type_field->SetSelection(static_cast<int>(splash_type_field->GetCount()) - 1);
-		}
-	} else {
-		splash_type_field->SetSelection(0);
-	}
+	FillLiquidChoice(*splash_type_field, *edit_item, map->getVersion().dialect);
 
 	subsizer->Add(splash_type_field, wxSizerFlags(1).Expand());
 
@@ -112,12 +90,8 @@ void SplashPropertiesWindow::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
 			return;
 		}
 
-		const int selection = splash_type_field->GetSelection();
-		if (selection != wxNOT_FOUND) {
-			int new_type = static_cast<int>(reinterpret_cast<intptr_t>(splash_type_field->GetClientData(selection)));
-			if (new_type != edit_item->getSubtype()) {
-				edit_item->setSubtype(new_type);
-			}
+		if (const auto liquid = ChosenLiquid(*splash_type_field); liquid && *liquid != edit_item->getSubtype()) {
+			edit_item->setSubtype(*liquid);
 		}
 		edit_item->setUniqueID(new_uid);
 		edit_item->setActionID(new_aid);

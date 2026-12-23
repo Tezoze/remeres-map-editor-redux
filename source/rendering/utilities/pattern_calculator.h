@@ -4,6 +4,7 @@
 #include "rendering/core/game_sprite.h"
 #include "item_definitions/core/item_definition_store.h"
 #include "game/item.h"
+#include "game/liquids.h"
 #include "game/subtype_pattern.h"
 #include "map/tile.h"
 #include "brushes/brush_enums.h"
@@ -52,7 +53,8 @@ public:
 		if (it.isSplash() || it.isFluidContainer()) {
 			const uint16_t fluid = item ? item->getSubtype() : 0;
 			patterns.subtype = fluid;
-			const auto offset = SubtypePattern::Resolve(Item::ServerFluidToSpritePattern(fluid), spr->pattern_x, spr->pattern_y);
+			const uint8_t pattern = LiquidPattern(fluid, g_item_definitions.dialect());
+			const auto offset = SubtypePattern::Resolve(pattern, spr->pattern_x, spr->pattern_y);
 			patterns.x = offset.x;
 			patterns.y = offset.y;
 

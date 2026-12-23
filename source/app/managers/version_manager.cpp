@@ -286,6 +286,9 @@ bool VersionManager::CommitPreparedVersion(PreparedVersionLoad& prepared, wxStri
 		FailDataLoad();
 		return false;
 	}
+	if (getLoadedVersion()->getItemDefinitionMode() == ItemDefinitionMode::DatRon) {
+		g_item_definitions.setDialect(MapDialect::TfsRust);
+	}
 
 	last_missing_items = std::move(prepared.bundle.missing_items);
 	if (g_settings.getBoolean(Config::SHOW_MISSING_ITEMS_WARNING)) {

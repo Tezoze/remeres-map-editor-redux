@@ -20,6 +20,7 @@ protected:
 	wxSpinCtrl* action_id_field;
 	wxSpinCtrl* unique_id_field;
 	wxTextCtrl* text_field;
+	wxString shown_text; // what the text box held before the user typed
 };
 
 #endif

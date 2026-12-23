@@ -4,6 +4,7 @@
 #include "game/creature.h"
 #include "game/item.h"
 #include "game/items.h"
+#include "game/map_text.h"
 #include "map/map.h"
 #include "map/map_region.h"
 #include "map/missing_ground.h"
@@ -31,6 +32,7 @@ void ExtractItem(
 	Tile* tile,
 	Item* item,
 	const SearchQuery& query,
+	MapDialect dialect,
 	std::unordered_map<uint32_t, SearchResultGroup>& group_map,
 	const Container* parent_container
 ) {
@@ -176,7 +178,7 @@ void ExtractItem(
 	child.subtype = subtype;
 	child.unique_id = uid;
 	child.action_id = aid;
-	child.text = std::string(text_view);
+	child.text = MapTextToUtf8(text_view, dialect);
 	child.teleport_destination = teleport_dest;
 	child.container_items = std::move(container_items);
 	child.subtitle = std::move(subtitle);
@@ -599,6 +601,7 @@ std::vector<SearchResultGroup> SearchEngine::Execute(Map& map, const SearchQuery
 	const unsigned int num_threads = std::max(1u, std::min(hardware_threads > 0 ? hardware_threads : 4u, static_cast<unsigned int>(total_cells)));
 	const size_t chunk_size = (total_cells + num_threads - 1) / num_threads;
 
+	const MapDialect dialect = map.getVersion().dialect;
 	auto process_cell_range = [&](size_t start_idx, size_t end_idx) -> WorkerResult {
 		WorkerResult local;
 		std::vector<Container*> container_buf;
@@ -643,11 +646,11 @@ std::vector<SearchResultGroup> SearchEngine::Execute(Map& map, const SearchQuery
 						// 2. Items (Ground, tile items, and container contents)
 						if (search_items) {
 							if (tile->ground) {
-								ExtractItem(tile, tile->ground.get(), query, local.item_groups, nullptr);
+								ExtractItem(tile, tile->ground.get(), query, dialect, local.item_groups, nullptr);
 							}
 
 							for (const auto& item : tile->items) {
-								ExtractItem(tile, item.get(), query, local.item_groups, nullptr);
+								ExtractItem(tile, item.get(), query, dialect, local.item_groups, nullptr);
 
 								// Search inside containers
 								if (Container* c_item = item->asContainer()) {
@@ -658,7 +661,7 @@ std::vector<SearchResultGroup> SearchEngine::Execute(Map& map, const SearchQuery
 										Container* parent_c = container_buf[buf_idx++];
 										for (const auto& inner : parent_c->getVector()) {
 											if (inner) {
-												ExtractItem(tile, inner.get(), query, local.item_groups, parent_c);
+												ExtractItem(tile, inner.get(), query, dialect, local.item_groups, parent_c);
 												if (Container* inner_c = inner->asContainer()) {
 													container_buf.push_back(inner_c);
 												}

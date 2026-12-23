@@ -3,6 +3,7 @@
 #include "editor/action_queue.h"
 #include "editor/copybuffer.h"
 #include "editor/editor.h"
+#include "editor/operations/search_query.h"
 #include "editor/operations/selection_operations.h"
 #include "game/complexitem.h"
 #include "io/iomap_otbm.h"
@@ -11,8 +12,10 @@
 #include "map/map.h"
 #include "map/tile.h"
 #include "map/tile_operations.h"
+#include "rendering/utilities/pattern_calculator.h"
 #include "ui/dialog_helper.h"
 #include "ui/properties/property_applier.h"
+#include "util/nvg_utils.h"
 #include "support/dialog_answers.h"
 #include "support/server_items.h"
 
@@ -422,6 +425,69 @@ TEST_CASE("properties_say_why_an_item_is_locked", "[tfs_rust_items]") {
 	REQUIRE(dialogs.messages.size() == 1);
 	CHECK(dialogs.messages[0] == kSavedAsReadNote);
 	CHECK_FALSE(open.editor.actionQueue->canUndo());
+}
+
+TEST_CASE("liquids_are_drawn_in_the_colours_of_the_server", "[tfs_rust_items]") {
+	const ItemsFixture files;
+	GameSprite picture;
+	picture.pattern_x = 4;
+	picture.pattern_y = 2;
+	const auto blood = Item::Create(kPool, 5);
+	const auto check = [&](int x, int y, uint8_t slot) {
+		const auto definition = g_item_definitions.get(kPool);
+		const SpritePatterns drawn = PatternCalculator::Calculate(&picture, definition, blood.get(), nullptr, position(kPlace));
+		CHECK(drawn.x == x);
+		CHECK(drawn.y == y);
+		CHECK(NvgUtils::GetPatternSlot(definition, false, uint16_t{5}).index == slot);
+	};
+
+	g_item_definitions.setDialect(MapDialect::TfsRust);
+	check(2, 0, 2);
+	g_item_definitions.clear();
+	defineItem(kPool, ITEM_GROUP_SPLASH);
+	CHECK(g_item_definitions.dialect() == MapDialect::Standard);
+	check(1, 1, 5);
+}
+
+TEST_CASE("search_shows_readable_texts", "[tfs_rust_items]") {
+	const ItemsFixture files;
+	const auto found_text = [&](MapDialect dialect, std::string_view text) {
+		Map map;
+		map.convert(versionOf(dialect));
+		files.load(map, mapWith(oneItem("", kSign, TextAttribute(kText, text)), kPlace, dialect));
+		SearchQuery query;
+		query.categories = SearchCategory::Writeable;
+		query.progress_callback = [](float, std::string_view) {};
+		const auto groups = SearchEngine::Execute(map, query);
+		REQUIRE(groups.size() == 1);
+		REQUIRE(groups[0].children.size() == 1);
+		return groups[0].children[0].text;
+	};
+	CHECK(found_text(MapDialect::TfsRust, "caf\xE9") == "caf\xC3\xA9");
+	CHECK(found_text(MapDialect::Standard, "caf\xC3\xA9") == "caf\xC3\xA9");
+}
+
+TEST_CASE("scripts_read_and_write_texts_as_utf8", "[tfs_rust_items]") {
+	const ItemsFixture files;
+	const auto item = Item::Create(kSign);
+	sol::state lua;
+	LuaAPI::registerItem(lua);
+	lua["item"] = item.get();
+
+	g_item_definitions.setDialect(MapDialect::TfsRust);
+	item->setText("caf\xE9");
+	lua.safe_script("seen = item.text; item.text = seen .. ' \xC3\xBC'; item.description = '\xC3\xA0'");
+	CHECK(lua.get<std::string>("seen") == "caf\xC3\xA9");
+	CHECK(item->getText() == "caf\xE9 \xFC");
+	CHECK(item->getDescription() == "\xE0");
+	const auto refused = lua.safe_script("item.text = '5 \xE2\x82\xAC'", sol::script_pass_on_error);
+	CHECK_FALSE(refused.valid());
+	CHECK(item->getText() == "caf\xE9 \xFC");
+
+	// The scripts of other servers see the bytes of the file, as before.
+	g_item_definitions.setDialect(MapDialect::Standard);
+	lua.safe_script("item.text = item.text");
+	CHECK(item->getText() == "caf\xE9 \xFC");
 }
 
 // Two copies would own one map of values. Items are copied with deepCopy.

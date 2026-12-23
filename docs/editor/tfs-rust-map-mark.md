@@ -15,7 +15,7 @@ Do:
 - Hide or disable a choice the server cannot read, and refuse it in the code below the window as well.
 Don't:
 - Don't ask for a client name, a version number or items 2.7: 8.00 maps of other servers have the same numbers.
-- Don't ask the mode of the saved client. It can be changed while another item list is loaded; use `getLoadedDialect()`.
+- Don't ask the mode of the saved client. It can be changed while another item list is loaded; use `getLoadedDialect()`, which is `g_item_definitions.dialect()`.
 
 ## 3. Minimal Usage
 ```cpp

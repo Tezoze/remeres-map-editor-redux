@@ -558,10 +558,10 @@ Server numbers and colours (pattern): 0 empty (0), 1 water (1), 2 wine (7), 3 be
 
 The drawing code has no map at hand. Only one item list can be loaded at a time, so it reads the dialect from the loaded client through one accessor beside `g_item_definitions`, set in `CommitPreparedVersion`.
 
-- [ ] **Step 1: Write the failing tests:** the 13 rows above; `latin1_round_trip` for all 256 bytes; `rejects_euro_sign` (U+20AC is returned); `unchanged_text_is_not_rewritten`.
-- [ ] **Step 2: Run and see them fail.**
-- [ ] **Step 3: Implement.** The text windows write back only when the text was changed, and name the character that does not fit. The tooltip and the text search use the decoded text too.
-- [ ] **Step 4: Run and see them pass. By eye:** a blood pool on `forgotten.otbm` is red, and a sign with accented letters shows its text.
+- [x] **Step 1: Write the failing tests:** the 13 rows above; `latin1_round_trip` for all 256 bytes; `rejects_euro_sign` (U+20AC is returned); `unchanged_text_is_not_rewritten`.
+- [x] **Step 2: Run and see them fail.**
+- [x] **Step 3: Implement.** The text windows write back only when the text was changed, and name the character that does not fit. The tooltip and the text search use the decoded text too.
+- [x] **Step 4: Run and see them pass. By eye:** a blood pool on `forgotten.otbm` is red, and a sign with accented letters shows its text.
 
 ### Task 16: Switch saving on
 

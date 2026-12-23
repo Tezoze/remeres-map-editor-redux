@@ -14,6 +14,7 @@
 #include "game/item.h"
 #include "game/complexitem.h"
 #include "game/house.h"
+#include "game/map_text.h"
 #include "game/town.h"
 #include "editor/editor.h"
 #include "item_definitions/core/item_definition_store.h"
@@ -22,7 +23,15 @@
 #include <string_view>
 
 namespace {
-	bool FillItemTooltipData(TooltipData& data, Item* item, const Position& pos, uint32_t houseId, float zoom, const Editor* editor) {
+	bool FillItemTooltipData(
+		TooltipData& data,
+		Item* item,
+		const Position& pos,
+		uint32_t houseId,
+		float zoom,
+		MapDialect dialect,
+		const Editor* editor
+	) {
 		if (!item) {
 			return false;
 		}
@@ -101,8 +110,8 @@ namespace {
 		data.uniqueId = unique;
 		data.doorId = doorId;
 		data.depotId = depotId;
-		data.text = text;
-		data.description = description;
+		MapTextToUtf8(text, dialect, data.text);
+		MapTextToUtf8(description, dialect, data.description);
 		data.destination = destination;
 
 		if (door && editor != nullptr) {
@@ -182,6 +191,7 @@ void MapOverlayCollector::Collect(
 	}
 
 	const int map_z = view.floor;
+	const MapDialect dialect = map.getVersion().dialect;
 
 	map.visitLeaves(bounds.start_x, bounds.start_y, bounds.end_x + 1, bounds.end_y + 1, [&](const MapNode* nd, int, int) {
 		const Floor* floor = nd->getFloor(map_z);
@@ -207,7 +217,7 @@ void MapOverlayCollector::Collect(
 			const uint32_t tile_house_id = tile->getHouseID();
 			if (need_tooltips && options.show_tooltips && tile->ground && tile->ground->isComplex()) {
 				TooltipData& groundData = out_tooltip_drawer->requestTooltipData();
-				if (FillItemTooltipData(groundData, tile->ground.get(), pos, tile_house_id, view.zoom, editor)) {
+				if (FillItemTooltipData(groundData, tile->ground.get(), pos, tile_house_id, view.zoom, dialect, editor)) {
 					if (groundData.hasVisibleFields()) {
 						out_tooltip_drawer->commitTooltip();
 					}
@@ -245,7 +255,7 @@ void MapOverlayCollector::Collect(
 
 						if (is_complex || door || tp || container || depot || item->isStackable()) {
 							TooltipData& itemData = out_tooltip_drawer->requestTooltipData();
-							if (FillItemTooltipData(itemData, item.get(), pos, tile_house_id, view.zoom, editor)) {
+							if (FillItemTooltipData(itemData, item.get(), pos, tile_house_id, view.zoom, dialect, editor)) {
 								if (itemData.hasVisibleFields()) {
 									out_tooltip_drawer->commitTooltip();
 								}

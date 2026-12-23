@@ -20,7 +20,9 @@
 #include "lua_api.h"
 #include "game/item.h"
 #include "game/items.h"
+#include "game/map_text.h"
 #include "game/complexitem.h"
+#include "item_definitions/core/item_definition_store.h"
 
 #include <algorithm>
 #include <cctype>
@@ -51,6 +53,24 @@ namespace LuaAPI {
 		if (item.isSavedAsRead()) {
 			throw sol::error("The editor cannot fully read this item and saves it as it is in the file. Its values cannot be changed.");
 		}
+	}
+
+	// Scripts are UTF-8. The other servers' texts are handed over as the bytes they are.
+	static std::string scriptText(std::string_view bytes) {
+		const MapDialect dialect = g_item_definitions.dialect();
+		return dialect == MapDialect::TfsRust ? MapTextToUtf8(bytes, dialect) : std::string(bytes);
+	}
+
+	static std::string mapText(const std::string& text) {
+		const MapDialect dialect = g_item_definitions.dialect();
+		if (dialect != MapDialect::TfsRust) {
+			return text;
+		}
+		auto bytes = EncodeMapText(DecodeMapText(text, MapDialect::Standard), dialect);
+		if (!bytes) {
+			throw sol::error(MapTextRefusal(bytes.error()));
+		}
+		return *std::move(bytes);
 	}
 
 	void registerItem(sol::state& lua) {
@@ -107,14 +127,14 @@ namespace LuaAPI {
 				item.setTier(static_cast<uint16_t>(tier));
 				markMapChanged();
 			}),
-			"text", sol::property(&Item::getText, [](Item& item, const std::string& text) {
+			"text", sol::property([](const Item& item) { return scriptText(item.getText()); }, [](Item& item, const std::string& text) {
 				requireChangeableValues(item);
-				item.setText(text);
+				item.setText(mapText(text));
 				markMapChanged();
 			}),
-			"description", sol::property(&Item::getDescription, [](Item& item, const std::string& description) {
+			"description", sol::property([](const Item& item) { return scriptText(item.getDescription()); }, [](Item& item, const std::string& text) {
 				requireChangeableValues(item);
-				item.setDescription(description);
+				item.setDescription(mapText(text));
 				markMapChanged();
 			}),
 

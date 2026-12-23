@@ -38,6 +38,7 @@ protected:
 
 	wxStaticBoxSizer* text_sizer;
 	wxTextCtrl* text_ctrl;
+	wxString shown_text; // what the text box held before the user typed
 	wxStaticText* item_info_label = nullptr;
 };
 

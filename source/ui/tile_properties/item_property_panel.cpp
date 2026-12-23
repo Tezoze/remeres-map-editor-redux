@@ -6,8 +6,11 @@
 #include "app/main.h"
 #include "ui/tile_properties/item_property_panel.h"
 #include "ui/tile_properties/panel_editor.h"
+#include "ui/dialog_util.h"
 #include "ui/gui.h"
+#include "ui/properties/liquid_choice.h"
 #include "game/item.h"
+#include "game/map_text.h"
 #include "map/tile.h"
 #include "map/map.h"
 #include "editor/editor.h"
@@ -88,31 +91,7 @@ void ItemPropertyPanel::SetItem(Item* item, Tile* tile, Map* map) {
 				count_spin->Show(false);
 				splash_type_choice->Show(true);
 
-				splash_type_choice->Clear();
-				if (item->isFluidContainer()) {
-					splash_type_choice->Append(wxstr(Item::LiquidID2Name(LIQUID_NONE)), (void*)(intptr_t)(LIQUID_NONE));
-				}
-				for (SplashType splashType : kValidSplashTypes) {
-					splash_type_choice->Append(wxstr(Item::LiquidID2Name(splashType)), (void*)(intptr_t)(splashType));
-				}
-
-				if (item->getSubtype()) {
-					int selection = wxNOT_FOUND;
-					for (unsigned int i = 0; i < splash_type_choice->GetCount(); ++i) {
-						if (reinterpret_cast<intptr_t>(splash_type_choice->GetClientData(i)) == static_cast<intptr_t>(item->getSubtype())) {
-							selection = static_cast<int>(i);
-							break;
-						}
-					}
-					if (selection != wxNOT_FOUND) {
-						splash_type_choice->SetSelection(selection);
-					} else {
-						splash_type_choice->Append(wxstr(std::format("Unknown ({})", item->getSubtype())), reinterpret_cast<void*>(static_cast<intptr_t>(item->getSubtype())));
-						splash_type_choice->SetSelection(static_cast<int>(splash_type_choice->GetCount()) - 1);
-					}
-				} else {
-					splash_type_choice->SetSelection(0);
-				}
+				FillLiquidChoice(*splash_type_choice, *item, map->getVersion().dialect);
 			} else {
 				if (item->isCharged()) {
 					count_sizer->GetStaticBox()->SetLabelText("Charges");
@@ -142,7 +121,8 @@ void ItemPropertyPanel::SetItem(Item* item, Tile* tile, Map* map) {
 			GetSizer()->Show(text_sizer, true);
 			text_ctrl->Show(true);
 			text_ctrl->Enable(true);
-			text_ctrl->ChangeValue(wxstr(item->getText()));
+			text_ctrl->ChangeValue(wxstr(MapTextToUtf8(item->getText(), map->getVersion().dialect)));
+			shown_text = text_ctrl->GetValue();
 		} else {
 			GetSizer()->Show(text_sizer, false);
 			text_ctrl->Show(false);
@@ -235,10 +215,8 @@ void ItemPropertyPanel::OnSplashTypeChange(wxCommandEvent& event) {
 		int index = current_tile->getIndexOf(current_item);
 		if (index != -1) {
 			Item* new_item = new_tile->getItemAt(index);
-			int sel = splash_type_choice->GetSelection();
-			if (sel != wxNOT_FOUND) {
-				int new_type = static_cast<int>(reinterpret_cast<intptr_t>(splash_type_choice->GetClientData(sel)));
-				new_item->setSubtype(new_type);
+			if (const auto liquid = ChosenLiquid(*splash_type_choice)) {
+				new_item->setSubtype(*liquid);
 
 				std::unique_ptr<Action> action = editor->actionQueue->createAction(ACTION_CHANGE_PROPERTIES);
 				action->addChange(std::make_unique<Change>(std::move(new_tile)));
@@ -250,22 +228,34 @@ void ItemPropertyPanel::OnSplashTypeChange(wxCommandEvent& event) {
 }
 
 void ItemPropertyPanel::OnTextChange(wxEvent& event) {
-	if (current_item && current_tile && current_map) {
-		Editor* editor = EditorOfPanel(g_gui.GetCurrentEditor(), current_map);
-		if (!editor || text_ctrl->GetValue() == wxstr(current_item->getText())) {
-			return;
-		}
-
-		std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(current_tile, *current_map);
-		int index = current_tile->getIndexOf(current_item);
-		if (index != -1) {
-			Item* new_item = new_tile->getItemAt(index);
-			new_item->setText(nstr(text_ctrl->GetValue()));
-
-			std::unique_ptr<Action> action = editor->actionQueue->createAction(ACTION_CHANGE_PROPERTIES);
-			action->addChange(std::make_unique<Change>(std::move(new_tile)));
-			editor->addAction(std::move(action));
-		}
-	}
 	event.Skip();
+	if (!current_item || !current_tile || !current_map) {
+		return;
+	}
+	Editor* editor = EditorOfPanel(g_gui.GetCurrentEditor(), current_map);
+	if (!editor) {
+		return;
+	}
+
+	const wxString edited_text = text_ctrl->GetValue();
+	const auto new_text = EditedMapText(shown_text.utf8_string(), edited_text.utf8_string(), current_map->getVersion().dialect);
+	if (!new_text) {
+		// Not from here: a window that opens while the focus moves takes the click away from its target.
+		CallAfter([this, message = MapTextRefusal(new_text.error())] {
+			DialogUtil::PopupDialog(this, "Text not changed", wxstr(message), wxOK | wxICON_INFORMATION);
+		});
+		return;
+	}
+	const int index = current_tile->getIndexOf(current_item);
+	if (!new_text->has_value() || index == -1) {
+		return;
+	}
+
+	std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(current_tile, *current_map);
+	new_tile->getItemAt(index)->setText(**new_text);
+	shown_text = edited_text;
+
+	std::unique_ptr<Action> action = editor->actionQueue->createAction(ACTION_CHANGE_PROPERTIES);
+	action->addChange(std::make_unique<Change>(std::move(new_tile)));
+	editor->addAction(std::move(action));
 }

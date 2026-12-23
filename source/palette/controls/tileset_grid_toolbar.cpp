@@ -399,7 +399,7 @@ void TilesetGridToolbar::OnSearchChanged(wxCommandEvent& event) {
 	}
 
 	if (m_actions.filter) {
-		m_actions.filter(m_searchCtrl->GetValue().ToStdString());
+		m_actions.filter(m_searchCtrl->GetValue().utf8_string());
 	}
 
 	const wxEventType eventType = event.GetEventType();

@@ -275,6 +275,10 @@ add_test(NAME test_magic_wand_plan COMMAND test_magic_wand_plan)
 # --- Unit test for subtype pattern mapping ---
 rme_add_catch2_test(test_subtype_pattern tests/test_subtype_pattern.cpp)
 
+# --- Unit tests for the text encoding and the liquid numbers of a map ---
+rme_add_catch2_test(test_map_text tests/test_map_text.cpp source/game/map_text.cpp)
+rme_add_catch2_test(test_liquids tests/test_liquids.cpp source/game/liquids.cpp)
+
 # --- Unit test for tile stack row mapping (Tile Properties item list) ---
 rme_add_catch2_test(test_tile_stack_rows tests/test_tile_stack_rows.cpp)
 

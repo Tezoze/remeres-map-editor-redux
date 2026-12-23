@@ -106,13 +106,10 @@ void TilePropertiesListBox::OnDrawItem(NVGcontext* vg, const wxRect& rect, size_
 			static_cast<float>(icon_size)
 		);
 	} else {
-		Sprite* sprite = g_gui.gfx.getSprite(item->getClientID());
-		if (sprite) {
-			int tex = GetOrCreateSpriteTexture(vg, sprite);
-			if (tex > 0) {
-				int icon_size = 32;
-				rme::ui::grid::DrawSpriteFitted(vg, rect.x, rect.y, icon_size, icon_size, tex);
-			}
+		const int tex = GetOrCreateItemImage(item->getID(), item->getSubtype());
+		if (tex > 0) {
+			const int icon_size = 32;
+			rme::ui::grid::DrawSpriteFitted(vg, rect.x, rect.y, icon_size, icon_size, tex);
 		}
 	}
 

@@ -4,8 +4,10 @@
 
 #include "app/main.h"
 
-#include "map/tile.h"
 #include "game/item.h"
+#include "game/map_text.h"
+#include "map/map.h"
+#include "map/tile.h"
 #include "ui/dialog_util.h"
 #include "ui/properties/property_validator.h"
 #include "ui/properties/writable_properties_window.h"
@@ -51,7 +53,15 @@ WritablePropertiesWindow::WritablePropertiesWindow(wxWindow* parent, const Map* 
 
 	wxSizer* textsizer = new wxBoxSizer(wxVERTICAL);
 	textsizer->Add(new wxStaticText(boxsizer->GetStaticBox(), wxID_ANY, "Text"), wxSizerFlags(0).Center());
-	text_field = new wxTextCtrl(boxsizer->GetStaticBox(), wxID_ANY, wxstr(item->getText()), wxDefaultPosition, wxDefaultSize, wxTE_MULTILINE);
+	text_field = new wxTextCtrl(
+		boxsizer->GetStaticBox(),
+		wxID_ANY,
+		wxstr(MapTextToUtf8(item->getText(), map->getVersion().dialect)),
+		wxDefaultPosition,
+		wxDefaultSize,
+		wxTE_MULTILINE
+	);
+	shown_text = text_field->GetValue();
 	textsizer->Add(text_field, wxSizerFlags(1).Expand());
 
 	boxsizer->Add(textsizer, wxSizerFlags(2).Expand());
@@ -83,18 +93,24 @@ void WritablePropertiesWindow::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
 	if (edit_item) {
 		int new_uid = unique_id_field->GetValue();
 		int new_aid = action_id_field->GetValue();
-		std::string text = nstr(text_field->GetValue());
+		const auto text = EditedMapText(shown_text.utf8_string(), text_field->GetValue().utf8_string(), edit_map->getVersion().dialect);
 
 		if (!PropertyValidator::validateItemProperties(this, new_uid, new_aid, 0)) {
 			return;
 		}
-		if (!PropertyValidator::validateTextProperties(this, edit_item, text)) {
+		if (!text) {
+			DialogUtil::PopupDialog(this, "Error", wxstr(MapTextRefusal(text.error())), wxOK);
+			return;
+		}
+		if (text->has_value() && !PropertyValidator::validateTextProperties(this, edit_item, **text)) {
 			return;
 		}
 
 		edit_item->setUniqueID(new_uid);
 		edit_item->setActionID(new_aid);
-		edit_item->setText(text);
+		if (text->has_value()) {
+			edit_item->setText(**text);
+		}
 	}
 	EndModal(1);
 }

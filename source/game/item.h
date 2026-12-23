@@ -51,65 +51,6 @@ enum ITEMPROPERTY {
 	BLOCKINGANDNOTMOVEABLE
 };
 
-enum SplashType {
-	LIQUID_NONE = 0,
-	LIQUID_WATER = 1,
-	LIQUID_BLOOD = 2,
-	LIQUID_BEER = 3,
-	LIQUID_SLIME = 4,
-	LIQUID_LEMONADE = 5,
-	LIQUID_MILK = 6,
-	LIQUID_MANAFLUID = 7,
-	LIQUID_INK = 8,
-	LIQUID_WATER2 = 9,
-	LIQUID_LIFEFLUID = 10,
-	LIQUID_OIL = 11,
-	LIQUID_SLIME2 = 12,
-	LIQUID_URINE = 13,
-	LIQUID_COCONUT_MILK = 14,
-	LIQUID_WINE = 15,
-	LIQUID_MUD = 19,
-	LIQUID_FRUIT_JUICE = 21,
-	LIQUID_LAVA = 26,
-	LIQUID_RUM = 27,
-	LIQUID_SWAMP = 28,
-	LIQUID_TEA = 35,
-	LIQUID_MEAD = 43
-};
-
-inline constexpr std::array<SplashType, 22> kValidSplashTypes = {
-	// Blue
-	LIQUID_WATER,
-	LIQUID_WATER2,
-	// Red
-	LIQUID_BLOOD,
-	LIQUID_LIFEFLUID,
-	LIQUID_LAVA,
-	// Brown
-	LIQUID_BEER,
-	LIQUID_MEAD,
-	LIQUID_MUD,
-	LIQUID_OIL,
-	LIQUID_RUM,
-	LIQUID_TEA,
-	// Green
-	LIQUID_SLIME,
-	LIQUID_SLIME2,
-	LIQUID_SWAMP,
-	// Yellow
-	LIQUID_FRUIT_JUICE,
-	LIQUID_LEMONADE,
-	LIQUID_URINE,
-	// White
-	LIQUID_COCONUT_MILK,
-	LIQUID_MILK,
-	// Purple
-	LIQUID_MANAFLUID,
-	LIQUID_WINE,
-	// Other
-	LIQUID_INK,
-};
-
 class Item : public ItemAttributes {
 public:
 	// Attribute keys
@@ -200,38 +141,6 @@ public:
 	virtual bool serializeItemNode_OTBM(const IOMap& maphandle, NodeFileWriteHandle& f) const;
 	// Will write this item to the stream supplied in the argument
 	virtual void serializeItemCompact_OTBM(const IOMap& maphandle, NodeFileWriteHandle& f) const;
-
-	// Static conversions
-	static constexpr uint8_t ServerFluidToSpritePattern(uint16_t server_fluid) {
-		switch (server_fluid) {
-			case LIQUID_NONE:         return 0; // Empty / Transparent (Index 0)
-			case LIQUID_WATER:
-			case LIQUID_WATER2:       return 1; // Blue (Index 1)
-			case LIQUID_BLOOD:
-			case LIQUID_LIFEFLUID:
-			case LIQUID_LAVA:         return 2; // Red (Index 2)
-			case LIQUID_BEER:
-			case LIQUID_OIL:
-			case LIQUID_MUD:
-			case LIQUID_RUM:
-			case LIQUID_TEA:
-			case LIQUID_MEAD:         return 3; // Brown (Index 3)
-			case LIQUID_SLIME:
-			case LIQUID_SLIME2:
-			case LIQUID_SWAMP:        return 4; // Green (Index 4)
-			case LIQUID_LEMONADE:
-			case LIQUID_URINE:
-			case LIQUID_FRUIT_JUICE:  return 5; // Yellow (Index 5)
-			case LIQUID_MILK:
-			case LIQUID_COCONUT_MILK: return 6; // White (Index 6)
-			case LIQUID_MANAFLUID:
-			case LIQUID_WINE:         return 7; // Purple (Index 7)
-			case LIQUID_INK:          return 0;
-			default:                  return static_cast<uint8_t>(server_fluid & 7);
-		}
-	}
-
-	static std::string_view LiquidID2Name(uint16_t id);
 
 	// IDs
 	[[nodiscard]] ServerItemId getID() const {

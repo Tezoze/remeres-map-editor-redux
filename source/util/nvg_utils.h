@@ -3,6 +3,7 @@
 
 #include "item_definitions/core/item_definition_store.h"
 #include "game/item.h"
+#include "game/liquids.h"
 #include "game/subtype_pattern.h"
 #include "ui/gui.h"
 #include "ui/icons/ui_sprite_factory.h"
@@ -31,7 +32,7 @@ namespace NvgUtils {
 	// Slot in the item's pattern grid for a given definition and optional subtype.
 	inline PatternSlot GetPatternSlot(const ItemDefinitionView& it, bool is_stackable, std::optional<uint16_t> subtype) {
 		if (it && (it.isFluidContainer() || it.isSplash())) {
-			return PatternSlot::At(Item::ServerFluidToSpritePattern(subtype.value_or(LIQUID_WATER)));
+			return PatternSlot::At(LiquidPattern(subtype.value_or(kWater), g_item_definitions.dialect()));
 		}
 		if (is_stackable) {
 			return subtype.has_value()

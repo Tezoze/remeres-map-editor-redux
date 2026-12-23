@@ -2,6 +2,7 @@
 #define RME_ITEM_DEFINITION_STORE_H_
 
 #include "item_definitions/core/item_definition_fragments.h"
+#include "map/map_version_id.h"
 
 #include <array>
 #include <limits>
@@ -137,6 +138,13 @@ public:
 	uint64_t generation() const noexcept {
 		return generation_;
 	}
+	/// Which server the items belong to. For code without a map at hand; a map knows it itself.
+	[[nodiscard]] MapDialect dialect() const noexcept {
+		return dialect_;
+	}
+	void setDialect(MapDialect dialect) noexcept {
+		dialect_ = dialect;
+	}
 
 	void setEditorData(ServerItemId server_id, const ItemEditorData& editor_data);
 	ItemEditorData& mutableEditorData(ServerItemId server_id);
@@ -178,6 +186,7 @@ private:
 	mutable std::vector<ServerItemId> empty_client_results_;
 	ServerItemId max_server_id_ = 0;
 	uint64_t generation_ = 0;
+	MapDialect dialect_ = MapDialect::Standard;
 };
 
 extern ItemDefinitionStore g_item_definitions;

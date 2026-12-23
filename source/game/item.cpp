@@ -24,6 +24,7 @@
 #include "game/complexitem.h"
 #include "io/iomap.h"
 #include "game/item.h"
+#include "game/liquids.h"
 #include "brushes/managers/brush_manager.h"
 #include "item_definitions/core/item_definition_store.h"
 #include <algorithm>
@@ -57,9 +58,9 @@ std::unique_ptr<Item> Item::Create(ServerItemId _type, std::optional<uint16_t> _
 			newItem = std::make_unique<Podium>(_type);
 		} else if (!_subtype.has_value()) {
 			if (definition.isFluidContainer()) {
-				newItem = std::make_unique<Item>(_type, LIQUID_NONE);
+				newItem = std::make_unique<Item>(_type, kNoLiquid);
 			} else if (definition.isSplash()) {
-				newItem = std::make_unique<Item>(_type, LIQUID_WATER);
+				newItem = std::make_unique<Item>(_type, kWater);
 			} else if (definition.attribute(ItemAttributeKey::Charges) > 0) {
 				newItem = std::make_unique<Item>(_type, static_cast<uint16_t>(definition.attribute(ItemAttributeKey::Charges)));
 			} else {
@@ -511,38 +512,6 @@ BorderType Item::getWallAlignment() const {
 
 BorderType Item::getBorderAlignment() const {
 	return static_cast<BorderType>(getDefinition().attribute(ItemAttributeKey::BorderAlignment));
-}
-
-// ============================================================================
-// Static conversions
-
-std::string_view Item::LiquidID2Name(uint16_t id) {
-	switch (id) {
-		case LIQUID_NONE:         return "None";
-		case LIQUID_WATER:        return "Water";
-		case LIQUID_WATER2:       return "Water (Alternative)";
-		case LIQUID_BLOOD:        return "Blood";
-		case LIQUID_BEER:         return "Beer";
-		case LIQUID_SLIME:        return "Slime";
-		case LIQUID_SLIME2:       return "Slime (Alternative)";
-		case LIQUID_LEMONADE:     return "Lemonade";
-		case LIQUID_MILK:         return "Milk";
-		case LIQUID_MANAFLUID:    return "Manafluid";
-		case LIQUID_INK:          return "Ink";
-		case LIQUID_LIFEFLUID:    return "Lifefluid";
-		case LIQUID_OIL:          return "Oil";
-		case LIQUID_URINE:        return "Urine";
-		case LIQUID_COCONUT_MILK: return "Coconut Milk";
-		case LIQUID_WINE:         return "Wine";
-		case LIQUID_MUD:          return "Mud";
-		case LIQUID_FRUIT_JUICE:  return "Fruit Juice";
-		case LIQUID_LAVA:         return "Lava";
-		case LIQUID_RUM:          return "Rum";
-		case LIQUID_SWAMP:        return "Swamp";
-		case LIQUID_TEA:          return "Tea";
-		case LIQUID_MEAD:         return "Mead";
-		default:                  return "Unknown";
-	}
 }
 
 // ============================================================================

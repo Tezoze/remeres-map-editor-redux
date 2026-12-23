@@ -10,6 +10,7 @@
 #include "app/client_config/client_config_types.h"
 #include "app/client_version.h"
 #include "app/main.h"
+#include "item_definitions/core/item_definition_store.h"
 #include "item_definitions/core/missing_item_report.h"
 
 struct MaterialManifestFiles;
@@ -58,8 +59,7 @@ public:
 
 	/// What the item ids on a map mean that is read with the loaded client.
 	[[nodiscard]] MapDialect getLoadedDialect() const noexcept {
-		const bool uses_items_ron = loaded_asset_snapshot && loaded_asset_snapshot->definitionMode == ItemDefinitionMode::DatRon;
-		return uses_items_ron ? MapDialect::TfsRust : MapDialect::Standard;
+		return g_item_definitions.dialect();
 	}
 
 	// Check if the last loaded version uses OTB

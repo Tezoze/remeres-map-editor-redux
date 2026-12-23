@@ -472,6 +472,7 @@ TEST_CASE("reload_is_refused_only_when_open_maps_would_change", "[dat_ron]") {
 TEST_CASE("opened_map_has_the_mark", "[dat_ron][mark]") {
 	RonFixture fixture;
 	fixture.loadClient();
+	CHECK(g_item_definitions.dialect() == MapDialect::TfsRust);
 	const FileName file = fixture.writeMap(fixture.root / "copy" / "a.otbm");
 	CopyBuffer copybuffer;
 

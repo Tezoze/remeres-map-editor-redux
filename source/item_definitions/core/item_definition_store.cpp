@@ -108,6 +108,7 @@ void ItemDefinitionStore::clear() {
 	client_to_servers_.clear();
 	empty_client_results_.clear();
 	max_server_id_ = 0;
+	dialect_ = MapDialect::Standard;
 	MajorVersion = 0;
 	MinorVersion = 0;
 	BuildNumber = 0;
