@@ -55,7 +55,7 @@ stands in it, and it knows nothing about how your server names and reads its fil
 - The text window shows signs with accented letters as empty, and OK then deletes the text.
 - The docked Tile Properties panel can write into the wrong map when two maps are open.
 - On a full disk the save code writes past its buffer and the editor crashes.
-- On a Wayland desktop the map view stays empty. Your September branch fixed this; `master` does not have the fix.
+- On a Wayland desktop the editor crashes as soon as it draws a map (tried, not simulated). Your September branch fixed this; `master` does not have the fix.
 
 ### What is already fine
 

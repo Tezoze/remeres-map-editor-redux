@@ -56,6 +56,7 @@ find_package(glad CONFIG REQUIRED)
 find_package(glm CONFIG REQUIRED)
 find_package(spdlog CONFIG REQUIRED)
 find_package(tomlplusplus CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
 find_package(Lua REQUIRED)
 find_package(sol2 CONFIG REQUIRED)
 find_package(cpr CONFIG REQUIRED)
@@ -109,48 +110,38 @@ else()
 	target_link_libraries(rme_proto PUBLIC ${Protobuf_LIBRARIES})
 endif()
 
-# Removed WIN32 to enable Console subsystem for persistent debugging logs
-add_executable(rme ${rme_H} ${rme_SRC})
+# Every editor source except application.cpp (it holds main()), compiled once and linked into the
+# editor and into each full-editor test.
+set(RME_APPLICATION_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/source/app/application.cpp")
+set(rme_core_SRC ${rme_SRC})
+list(REMOVE_ITEM rme_core_SRC "${RME_APPLICATION_SOURCE}")
 
-set_target_properties(rme PROPERTIES CXX_STANDARD 23)
-set_target_properties(rme PROPERTIES CXX_STANDARD_REQUIRED ON)
-target_compile_definitions(rme PRIVATE WXWIN_COMPATIBILITY_3_3 NANOVG_GL3)
-target_precompile_headers(rme PRIVATE source/app/main.h)
-target_link_libraries(rme PRIVATE rme_proto)
+add_library(rme_core OBJECT ${rme_H} ${rme_core_SRC})
+set_target_properties(rme_core PROPERTIES CXX_STANDARD 23)
+set_target_properties(rme_core PROPERTIES CXX_STANDARD_REQUIRED ON)
+target_compile_definitions(rme_core PUBLIC WXWIN_COMPATIBILITY_3_3 NANOVG_GL3)
+target_precompile_headers(rme_core PRIVATE source/app/main.h)
+target_link_libraries(rme_core PUBLIC rme_proto)
 # Defines NANOVG_GL3_IMPLEMENTATION, which must not leak into a unity batch
 set_source_files_properties(source/util/nanovg_canvas.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 if(MSVC AND CMAKE_GENERATOR MATCHES "Visual Studio")
-	target_compile_options(rme PRIVATE /MP)
+	target_compile_options(rme_core PRIVATE /MP)
 endif()
 if(MSVC AND CMAKE_UNITY_BUILD)
-	target_compile_options(rme PRIVATE /bigobj)
+	target_compile_options(rme_core PRIVATE /bigobj)
 endif()
- 
-# Copy assets to build directory
-add_custom_command(TARGET rme POST_BUILD
-	COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-	"${CMAKE_CURRENT_SOURCE_DIR}/source/assets"
-	"$<TARGET_FILE_DIR:rme>/assets"
-	COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-	"${CMAKE_CURRENT_SOURCE_DIR}/data"
-	"$<TARGET_FILE_DIR:rme>/data"
-	COMMENT "Copying assets to output directory..."
-)
-
 
 # Link against wxWidgets (works with both vcpkg and Conan)
 if(TARGET wxWidgets::wxWidgets)
 	# Conan provides a single wxWidgets::wxWidgets target
-	target_link_libraries(rme PRIVATE wxWidgets::wxWidgets)
+	target_link_libraries(rme_core PUBLIC wxWidgets::wxWidgets)
 else()
 	# vcpkg/system provides wxWidgets_LIBRARIES variable
-	target_link_libraries(rme PRIVATE ${wxWidgets_LIBRARIES})
+	target_link_libraries(rme_core PUBLIC ${wxWidgets_LIBRARIES})
 endif()
 
-rme_link_nanosvg(rme)
-
 # Include directories (for legacy find modules)
-target_include_directories(rme PRIVATE
+target_include_directories(rme_core PUBLIC
 	${Boost_INCLUDE_DIRS}
 	${OPENGL_INCLUDE_DIR}
 	${ZLIB_INCLUDE_DIR}
@@ -163,110 +154,101 @@ target_include_directories(rme PRIVATE
 
 # Link other libraries (works with both vcpkg targets and Conan targets)
 if(TARGET Boost::boost)
-	target_link_libraries(rme PRIVATE Boost::boost Boost::thread Boost::system)
+	target_link_libraries(rme_core PUBLIC Boost::boost Boost::thread Boost::system)
 else()
-	target_link_libraries(rme PRIVATE ${Boost_LIBRARIES})
+	target_link_libraries(rme_core PUBLIC ${Boost_LIBRARIES})
 endif()
 
-
 if(TARGET ZLIB::ZLIB)
-	target_link_libraries(rme PRIVATE ZLIB::ZLIB)
+	target_link_libraries(rme_core PUBLIC ZLIB::ZLIB)
 else()
-	target_link_libraries(rme PRIVATE ${ZLIB_LIBRARIES})
+	target_link_libraries(rme_core PUBLIC ${ZLIB_LIBRARIES})
 endif()
 
 if(TARGET protobuf::libprotobuf)
-	target_link_libraries(rme PRIVATE protobuf::libprotobuf)
+	target_link_libraries(rme_core PUBLIC protobuf::libprotobuf)
 else()
-	target_link_libraries(rme PRIVATE ${Protobuf_LIBRARIES})
+	target_link_libraries(rme_core PUBLIC ${Protobuf_LIBRARIES})
 endif()
 
 if(TARGET LibLZMA::LibLZMA)
-	target_link_libraries(rme PRIVATE LibLZMA::LibLZMA)
+	target_link_libraries(rme_core PUBLIC LibLZMA::LibLZMA)
 else()
-	target_link_libraries(rme PRIVATE ${LIBLZMA_LIBRARIES})
+	target_link_libraries(rme_core PUBLIC ${LIBLZMA_LIBRARIES})
 endif()
 
-target_link_libraries(rme PRIVATE ${OPENGL_LIBRARIES})
-target_link_libraries(rme PRIVATE glad::glad)
-target_link_libraries(rme PRIVATE glm::glm)
-target_link_libraries(rme PRIVATE nanovg::nanovg)
-target_link_libraries(rme PRIVATE spdlog::spdlog)
-target_link_libraries(rme PRIVATE tomlplusplus::tomlplusplus)
-target_link_libraries(rme PRIVATE sol2::sol2)
-target_link_libraries(rme PRIVATE cpr::cpr)
-target_link_libraries(rme PRIVATE WebP::webp)
-target_link_libraries(rme PRIVATE ${LUA_LIBRARIES})
+target_link_libraries(rme_core PUBLIC
+	${OPENGL_LIBRARIES}
+	glad::glad
+	glm::glm
+	nanovg::nanovg
+	spdlog::spdlog
+	tomlplusplus::tomlplusplus
+	nlohmann_json::nlohmann_json
+	sol2::sol2
+	cpr::cpr
+	WebP::webp
+	${LUA_LIBRARIES}
+)
+
+# wxGLCanvas uses EGL on Wayland (rendering/core/shared_geometry.cpp asks it for the context)
+if(UNIX AND NOT APPLE)
+	find_library(RME_EGL_LIBRARY EGL REQUIRED)
+	target_link_libraries(rme_core PUBLIC ${RME_EGL_LIBRARY})
+endif()
+
+# Console subsystem on Windows, for persistent debugging logs
+add_executable(rme "${RME_APPLICATION_SOURCE}")
+set_target_properties(rme PROPERTIES CXX_STANDARD 23)
+set_target_properties(rme PROPERTIES CXX_STANDARD_REQUIRED ON)
+target_precompile_headers(rme PRIVATE source/app/main.h)
+target_link_libraries(rme PRIVATE rme_core)
+rme_link_nanosvg(rme)
+
+# Assets and data beside the program. With RME_LINK_DATA, data/ is a link to the repository's folder, so
+# tilesets saved in a development build are not overwritten by the next build.
+option(RME_LINK_DATA "Link data/ beside the program instead of copying it (single-config generators)" OFF)
+add_custom_command(TARGET rme POST_BUILD
+	COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+	"${CMAKE_CURRENT_SOURCE_DIR}/source/assets"
+	"$<TARGET_FILE_DIR:rme>/assets"
+	COMMENT "Copying assets to output directory..."
+)
+set(RME_DATA_LINK "${CMAKE_CURRENT_BINARY_DIR}/data")
+if(RME_LINK_DATA)
+	get_property(RME_MULTI_CONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+	if(RME_MULTI_CONFIG)
+		message(FATAL_ERROR "RME_LINK_DATA needs a single-config generator.")
+	endif()
+	if(NOT IS_SYMLINK "${RME_DATA_LINK}")
+		if(EXISTS "${RME_DATA_LINK}")
+			message(FATAL_ERROR "${RME_DATA_LINK} is a copied folder. Move it away to use RME_LINK_DATA.")
+		endif()
+		file(CREATE_LINK "${CMAKE_CURRENT_SOURCE_DIR}/data" "${RME_DATA_LINK}" SYMBOLIC)
+	endif()
+else()
+	if(IS_SYMLINK "${RME_DATA_LINK}")
+		file(REMOVE "${RME_DATA_LINK}")
+	endif()
+	add_custom_command(TARGET rme POST_BUILD
+		COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+		"${CMAKE_CURRENT_SOURCE_DIR}/data"
+		"$<TARGET_FILE_DIR:rme>/data"
+		COMMENT "Copying data to output directory..."
+	)
+endif()
 
 set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT "rme")
 
-# --- Shared setup for unit tests that need the whole editor source tree (tiles, items, brushes) ---
-# application.cpp is excluded so its main() does not conflict with the test entry point; the test
-# file provides the wxGetApp()/Application::Unload stubs.
+# --- Shared setup for unit tests that need the whole editor (tiles, items, brushes) ---
+# The test file provides the wxGetApp()/Application::Unload stubs, because application.cpp is not linked.
 function(rme_add_full_editor_test target)
-	set(test_sources ${rme_SRC})
-	list(REMOVE_ITEM test_sources "${CMAKE_CURRENT_SOURCE_DIR}/source/app/application.cpp")
-
-	add_executable(${target} ${rme_H} ${test_sources} ${ARGN})
-	target_link_libraries(${target} PRIVATE rme_proto)
+	add_executable(${target} ${ARGN})
 	set_target_properties(${target} PROPERTIES CXX_STANDARD 23)
 	set_target_properties(${target} PROPERTIES CXX_STANDARD_REQUIRED ON)
-	target_compile_definitions(${target} PRIVATE WXWIN_COMPATIBILITY_3_3 NANOVG_GL3)
 	target_precompile_headers(${target} PRIVATE source/app/main.h)
-
-	if(TARGET wxWidgets::wxWidgets)
-		target_link_libraries(${target} PRIVATE wxWidgets::wxWidgets)
-	else()
-		target_link_libraries(${target} PRIVATE ${wxWidgets_LIBRARIES})
-	endif()
-
+	target_link_libraries(${target} PRIVATE rme_core)
 	rme_link_nanosvg(${target})
-
-	target_include_directories(${target} PRIVATE
-		${Boost_INCLUDE_DIRS}
-		${OPENGL_INCLUDE_DIR}
-		${ZLIB_INCLUDE_DIR}
-		${Protobuf_INCLUDE_DIRS}
-		${LIBLZMA_INCLUDE_DIRS}
-		${CMAKE_CURRENT_BINARY_DIR}
-		${LUA_INCLUDE_DIR}
-		${CMAKE_CURRENT_SOURCE_DIR}/source
-	)
-
-	if(TARGET Boost::boost)
-		target_link_libraries(${target} PRIVATE Boost::boost Boost::thread Boost::system)
-	else()
-		target_link_libraries(${target} PRIVATE ${Boost_LIBRARIES})
-	endif()
-
-	if(TARGET ZLIB::ZLIB)
-		target_link_libraries(${target} PRIVATE ZLIB::ZLIB)
-	else()
-		target_link_libraries(${target} PRIVATE ${ZLIB_LIBRARIES})
-	endif()
-
-	if(TARGET protobuf::libprotobuf)
-		target_link_libraries(${target} PRIVATE protobuf::libprotobuf)
-	else()
-		target_link_libraries(${target} PRIVATE ${Protobuf_LIBRARIES})
-	endif()
-
-	if(TARGET LibLZMA::LibLZMA)
-		target_link_libraries(${target} PRIVATE LibLZMA::LibLZMA)
-	else()
-		target_link_libraries(${target} PRIVATE ${LIBLZMA_LIBRARIES})
-	endif()
-
-	target_link_libraries(${target} PRIVATE ${OPENGL_LIBRARIES})
-	target_link_libraries(${target} PRIVATE glad::glad)
-	target_link_libraries(${target} PRIVATE glm::glm)
-	target_link_libraries(${target} PRIVATE nanovg::nanovg)
-	target_link_libraries(${target} PRIVATE spdlog::spdlog)
-	target_link_libraries(${target} PRIVATE tomlplusplus::tomlplusplus)
-	target_link_libraries(${target} PRIVATE sol2::sol2)
-	target_link_libraries(${target} PRIVATE cpr::cpr)
-	target_link_libraries(${target} PRIVATE WebP::webp)
-	target_link_libraries(${target} PRIVATE ${LUA_LIBRARIES})
 endfunction()
 
 # --- Shared registration for standalone Catch2 suites that only need the source tree ---

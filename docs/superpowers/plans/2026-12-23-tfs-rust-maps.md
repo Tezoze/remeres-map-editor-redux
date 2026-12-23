@@ -66,18 +66,18 @@ RME_TFS_CLIENT_755=/home/jessec/Desktop/tibiantis/Tibia755
 
 **Files:**
 - Create: `tools/arch/conanfile.txt`, `tools/arch/build.sh`, `docs/build/arch-linux.md`
-- Modify: `CMakeLists.txt`, `source/rendering/core/shared_geometry.cpp:1-21`, `source/rendering/map_drawer.cpp:92-99`, `docs/build/run-tests.md`
+- Modify: `CMakeLists.txt`, `source/rendering/core/shared_geometry.cpp:1-21`, `docs/build/run-tests.md`
 
 **Interfaces:**
 - Produces: `tools/arch/build.sh [target ...]`, build folder `build-arch/` (already ignored by `/build*`), object library `rme_core`.
 
-- [ ] **Step 1: Write `tools/arch/conanfile.txt`.** Requires `glad/0.1.36`, `lua/5.4.6`, `sol2/3.5.0`, `cpr/1.11.2`, `nlohmann_json/3.11.3`, `catch2/3.8.1`; options `glad/*:gl_profile=core`, `glad/*:gl_version=4.6`; generators `CMakeDeps`, `CMakeToolchain`. All but Catch2 are in `~/.conan2` already. System Lua 5.5 cannot be used: sol2 3.5.0 refuses it.
-- [ ] **Step 2: Write `tools/arch/build.sh`** (`set -euo pipefail`). Once: Python venv in `build-arch/venv` with `conan>=2.5,<3`, then `conan install tools/arch --output-folder=build-arch/deps --build=missing -s build_type=Release -s compiler.cppstd=23`. Always: configure with Ninja, that toolchain file, `CMAKE_BUILD_TYPE=Release` and ccache launchers, and prefix path `/usr/share/WebP/cmake`. Then `cmake --build build-arch --parallel "${JOBS:-$(nproc)}"` with the given targets, or all.
-- [ ] **Step 3: Compile the editor sources once.** In `CMakeLists.txt` add `add_library(rme_core OBJECT ...)` with `rme_H` and `rme_SRC` without `source/app/application.cpp`, carrying today's definitions, precompiled header, include folders and libraries as `PUBLIC`. `rme` becomes `application.cpp` plus `rme_core`; `rme_add_full_editor_test` becomes the test file plus `rme_core`. Add `find_package(nlohmann_json CONFIG REQUIRED)` and link it. New option `RME_LINK_DATA`, off by default and set by `build.sh`: the post-build step makes `data` beside the program a symbolic link to the repository's `data/` instead of a copy. Otherwise tilesets saved in the editor land in the copy, and the next build overwrites them.
-- [ ] **Step 4: Port the Wayland fix of commit `1ddd292c`.** `GetCurrentGLContext()` on Linux returns `eglGetCurrentContext()` when it is not `EGL_NO_CONTEXT`, else `glXGetCurrentContext()`. Link EGL on Linux. `MapDrawer::SetupGL` sets `renderers_initialized` to the result of `sprite_batch.initialize()`, so a failed set-up is tried again.
-- [ ] **Step 5: Build and test.** Run: `tools/arch/build.sh && ctest --test-dir build-arch --output-on-failure`. Expected: `100% tests passed` (53 tests today).
-- [ ] **Step 6: Look at it.** Start `build-arch/rme`, add the shipped 7.6 client with `RME_TFS_CLIENT_772`, open a new map, paint ground from the RAW palette. Expected: painted tiles are visible.
-- [ ] **Step 7: Write `docs/build/arch-linux.md`.**
+- [x] **Step 1: Write `tools/arch/conanfile.txt`.** Requires `glad/0.1.36`, `lua/5.4.6`, `sol2/3.5.0`, `cpr/1.11.2`, `nlohmann_json/3.11.3`, `catch2/3.8.1`; options `glad/*:gl_profile=core`, `glad/*:gl_version=4.6`; generators `CMakeDeps`, `CMakeToolchain`. All but Catch2 are in `~/.conan2` already. System Lua 5.5 cannot be used: sol2 3.5.0 refuses it.
+- [x] **Step 2: Write `tools/arch/build.sh`** (`set -euo pipefail`). Once: Python venv in `build-arch/venv` with `conan>=2.5,<3`, then `conan install tools/arch --output-folder=build-arch/deps --build=missing -s build_type=Release -s compiler.cppstd=gnu20` (the prebuilt packages in the local cache). Always: configure with Ninja, that toolchain file, `CMAKE_BUILD_TYPE=Release` and ccache launchers, and prefix path `/usr/share/WebP/cmake`. Then `cmake --build build-arch --parallel "${JOBS:-$(nproc)}"` with the given targets, or all.
+- [x] **Step 3: Compile the editor sources once.** In `CMakeLists.txt` add `add_library(rme_core OBJECT ...)` with `rme_H` and `rme_SRC` without `source/app/application.cpp`, carrying today's definitions, precompiled header, include folders and libraries as `PUBLIC`. `rme` becomes `application.cpp` plus `rme_core`; `rme_add_full_editor_test` becomes the test file plus `rme_core`. Add `find_package(nlohmann_json CONFIG REQUIRED)` and link it. New option `RME_LINK_DATA`, off by default and set by `build.sh`: configuring makes `data` beside the program a symbolic link to the repository's `data/`, instead of a copy after each build. Otherwise tilesets saved in the editor land in the copy, and the next build overwrites them.
+- [x] **Step 4: Port the Wayland fix of commit `1ddd292c`.** `GetCurrentGLContext()` on Linux returns `eglGetCurrentContext()` when it is not `EGL_NO_CONTEXT`, else `glXGetCurrentContext()`. Link EGL on Linux. Leave out that commit's change to `MapDrawer::SetupGL`: a failed set-up crashes in `SpriteBatch::flush` before it could be tried again.
+- [x] **Step 5: Build and test.** Run: `tools/arch/build.sh && ctest --test-dir build-arch --output-on-failure`. Expected: `100% tests passed` (53 tests today).
+- [x] **Step 6: Look at it.** Start `build-arch/rme`, add the shipped 7.6 client with `RME_TFS_CLIENT_772`, open a new map, paint ground from the RAW palette. Expected: painted tiles are visible.
+- [x] **Step 7: Write `docs/build/arch-linux.md`.**
 
 ### Task 2: A compare program that shares nothing with the editor
 
