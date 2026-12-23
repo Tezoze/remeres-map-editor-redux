@@ -51,6 +51,7 @@ inline constexpr uint32_t ZONE_FLAG_ITEM_BLOCKING   = 1u << 23; // Bit 23: Exten
 inline constexpr uint32_t ZONE_FLAG_HOUSE_GROUND    = 1u << 24; // Bit 24: House ground tile (vs item/wall)
 inline constexpr uint32_t ZONE_FLAG_INDICATOR_SHIFT = 25u;
 inline constexpr uint32_t ZONE_FLAG_INDICATOR_MASK = 0x1Fu << ZONE_FLAG_INDICATOR_SHIFT;
+inline constexpr uint32_t ZONE_FLAG_REFRESH         = 1u << 30; // Bit 30: Refresh tile, the server puts its items back (Yellow-green wash)
 
 struct ZoneFlagsHalves {
     float lo = 0.0f;

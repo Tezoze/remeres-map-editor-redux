@@ -601,10 +601,10 @@ Borders compare per kind: the four old flags with each other, refresh only with 
 | `overlay_defaults.h`, `preferences_dialog.{h,cpp}` | row "Refresh Tiles", default colour 180, 255, 64 with alpha 71; both arrays grow from 9 to 10 |
 | `main_menubar.h`, `menubar_action_manager.cpp`, `view_settings_handler.cpp`, `data/menubar.xml` | "Show refresh tiles", Shift+R |
 
-- [ ] **Step 1: Write the failing tests:** `ZoneMaskOf(33, true, true) == 17`, `ZoneMaskOf(33, false, true) == 16`, `ZoneMaskOf(40, true, false) == 4`; `refresh_bit_is_free` (no overlap with any other `ZONE_FLAG_*`); `pz_border_stays_next_to_refresh`; `refresh_has_no_border_inside`.
-- [ ] **Step 2: Run and see them fail.**
-- [ ] **Step 3: Implement along the table.**
-- [ ] **Step 4: Run and see them pass. By eye,** on `forgotten.otbm`: colour readable on grass and sand; the toggle works alone and with "Show special"; a refresh tile inside a protection zone shows both; frame rate at 10% zoom over the wilderness does not drop noticeably.
+- [x] **Step 1: Write the failing tests:** `ZoneMaskOf(33, true, true) == 17`, `ZoneMaskOf(33, false, true) == 16`, `ZoneMaskOf(40, true, false) == 4`; `refresh_bit_is_free` (no overlap with any other `ZONE_FLAG_*`); `pz_border_stays_next_to_refresh`; `refresh_has_no_border_inside`.
+- [x] **Step 2: Run and see them fail.**
+- [x] **Step 3: Implement along the table.**
+- [x] **Step 4: Run and see them pass. By eye,** on `forgotten.otbm`: colour readable on grass and sand; the toggle works alone and with "Show special"; a refresh tile inside a protection zone shows both; frame rate at 10% zoom over the wilderness does not drop noticeably.
 
 ### Task 18: Refresh tiles: paint them
 

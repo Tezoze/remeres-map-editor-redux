@@ -5,6 +5,7 @@
 - `rendering/indicators/zone_flags.h` — 5-bit `MakeIndicatorZoneFlag` / `GetIndicatorTypeFromZoneFlags` (`bits 25..29`, IDs `0..31`).
 - `rendering/shaders/indicator_shader.h` — `INDICATOR_SHADER_GLSL` (`evaluateTileIndicator` + `sampleIndicatorBand` for 1- or 2-line pixel typography with 8-way black outline and kitchen-tile bevel).
 - `rendering/shaders/sprite_batch_shader.h` & `rendering/shaders/chunk_shader.h` — shader dispatch (`SpriteBatch` reads 5-bit `vZoneFlags`; `ChunkShader` keeps 4-bit baked `flagBits >> 4`).
+- `rendering/drawers/overlays/zone_overlay_rules.h` — which zones a tile shows (`ZoneMaskOf`), their shader bits (`OverlayBits`) and outlines (`BorderBits`), without GL. Refresh tiles (tile flag 32) are one of them.
 - `rendering/drawers/overlays/zone_overlay_drawer.{h,cpp}` & `rendering/core/missing_ground_overlay_cache.{h,cpp}` — per-chunk cached mask sweeps via `map.visitPopulatedChunks` (`MissingGroundOverlayCache`, `3×3` cross-chunk invalidation) for neighbour-dependent overlays such as `drawFloorMissingGround`.
 - `rendering/core/viewport_tile_bounds.h` & `rendering/core/render_view.{h,cpp}` — dependency-free `ComputeViewportTileBounds` and `RenderView::ComputeFloorTileBounds(map_z, extra_margin_tiles)` inverting floor-shifted screen origin (`base_screen_x/y`).
 
@@ -26,7 +27,8 @@ sprite_batch.draw(draw_x, draw_y, 32.0f, 32.0f, *white_pixel, 1.0f, 1.0f, 1.0f, 
 ```
 
 ## 4. Invariants & Pitfalls
-- `SpriteBatch` indicator IDs occupy bits `25..29` (`0x1Fu`); bits `0..24` belong to zone/blocking/house flags, and `30..31` remain free.
+- `SpriteBatch` indicator IDs occupy bits `25..29` (`0x1Fu`); bits `0..24` belong to zone/blocking/house flags, bit `30` to refresh tiles (`ZONE_FLAG_REFRESH`), and only bit `31` remains free.
+- A tile shows at most four washes; a refresh tile that already has four zones keeps only its outline. Refresh tiles never enter the cluster badges, because they can fill the whole screen.
 - `SpriteInstance` packs `uint32_t zone_flags` as two exact 16-bit integer `GL_FLOAT` attributes (`zone_flags_lo`, `zone_flags_hi` via `PackZoneFlagsHalves`) at `location = 7` (`vec2 aZoneFlags`) and reconstructs `vZoneFlags` in the vertex shader (`uint(aZoneFlags.x + 0.5) | (uint(aZoneFlags.y + 0.5) << 16u)`). Never use `glVertexArrayAttribIFormat` (`GL_UNSIGNED_INT`) or raw single-`float` bitcasts (denormal/24-bit precision loss).
 - `ChunkShader` extracts only 4 bits (`1..11`); overlay-only IDs (`>= 12`, including `MissingGround = 18`) must pass `0` for their visibility uniform in `chunk_shader.h`.
 - `uShowMissingGround` gates `TileIndicatorType::MissingGround` (`0` = hidden, `1` = visible) in `indicator_shader.h`.

@@ -7,7 +7,7 @@ namespace rme::rendering::shaders {
 
 /**
  * @brief GLSL module providing dedicated on-top zone overlays:
- *        Special Zones (PZ, No-PvP, No-Logout, PvP Zone),
+ *        Special Zones (PZ, No-PvP, No-Logout, PvP Zone) and refresh tiles,
  *        Spawn Radius (clean translucent magenta wash + individual spawn boundary borders),
  *        and Pathing / Blocking (translucent gray wash + bright cyan outer connected borders).
  */
@@ -18,8 +18,12 @@ uniform vec4 uPzWash;
 uniform vec4 uNpWash;
 uniform vec4 uNlWash;
 uniform vec4 uPvpWash;
+uniform vec4 uRefreshWash;
 uniform vec4 uBlockingWash;
 uniform vec4 uSpawnWash;
+
+const uint SPECIAL_ZONE_BITS = 60u;
+const uint REFRESH_BIT = 1u << 30;
 
 void blendOverlayLayer(inout vec4 baseColor, inout bool hasOverlay, vec4 layerColor) {
     if (hasOverlay) {
@@ -179,9 +183,8 @@ bool evaluateClusterBadge(vec2 quadCoord, vec2 quadSize, uint flags, out vec4 ou
     return true;
 }
 
-bool evaluateSpecialZones(uint flags, int lx, int ly, out vec4 outLayer) {
-    bool hasZone = ((flags & 60u) != 0u);
-    if (!hasZone) {
+bool evaluateSpecialZones(uint zones, int lx, int ly, out vec4 outLayer) {
+    if (zones == 0u) {
         return false;
     }
 
@@ -189,10 +192,11 @@ bool evaluateSpecialZones(uint flags, int lx, int ly, out vec4 outLayer) {
     int tile_ly = ly % 32;
 
     // INTERIOR CLEAN TRANSLUCENT WASH + DIAGONAL TRIANGLE PARTITIONING
-    bool hasPz  = ((flags & 4u) != 0u);
-    bool hasNp  = ((flags & 8u) != 0u);
-    bool hasNl  = ((flags & 16u) != 0u);
-    bool hasPvp = ((flags & 32u) != 0u);
+    bool hasPz  = ((zones & 4u) != 0u);
+    bool hasNp  = ((zones & 8u) != 0u);
+    bool hasNl  = ((zones & 16u) != 0u);
+    bool hasPvp = ((zones & 32u) != 0u);
+    bool hasRefresh = ((zones & REFRESH_BIT) != 0u);
 
     vec4 activeWashes[4];
     int count = 0;
@@ -200,6 +204,8 @@ bool evaluateSpecialZones(uint flags, int lx, int ly, out vec4 outLayer) {
     if (hasNp)  activeWashes[count++] = uNpWash;
     if (hasNl)  activeWashes[count++] = uNlWash;
     if (hasPvp) activeWashes[count++] = uPvpWash;
+    // A tile has room for four colours.
+    if (hasRefresh && count < 4) activeWashes[count++] = uRefreshWash;
 
     if (count == 1) {
         outLayer = activeWashes[0];
@@ -253,7 +259,7 @@ bool evaluateBlockingOverlay(uint flags, out vec4 outLayer) {
 }
 
 bool evaluateZoneOverlay(vec2 worldPos, vec2 quadCoord, vec2 quadSize, uint zoneFlags,
-                         int showBlocking, int showSpawns, int showSpecialTiles, int showHouses,
+                         int showBlocking, int showSpawns, int showSpecialTiles, int showRefreshTiles, int showHouses,
                          out vec4 outColor) {
     if (zoneFlags == 0u) {
         return false;
@@ -269,6 +275,8 @@ bool evaluateZoneOverlay(vec2 worldPos, vec2 quadCoord, vec2 quadSize, uint zone
         return evaluateClusterBadge(quadCoord, quadSize, flags, outColor);
     }
 
+    uint zones = flags & ((showSpecialTiles != 0 ? SPECIAL_ZONE_BITS : 0u) | (showRefreshTiles != 0 ? REFRESH_BIT : 0u));
+
     int maxX = int(max(quadSize.x - 1.0, 0.0));
     int maxY = int(max(quadSize.y - 1.0, 0.0));
     int lx = clamp(int(floor(quadCoord.x * quadSize.x)), 0, maxX);
@@ -283,7 +291,7 @@ bool evaluateZoneOverlay(vec2 worldPos, vec2 quadCoord, vec2 quadSize, uint zone
         bool isSpawnBox = ((flags & 2u) != 0u);
         if (isSpawnBox && showSpawns == 0) return false;
         if (!isSpawnBox && (flags & 1u) != 0u && showBlocking == 0) return false;
-        if (!isSpawnBox && (flags & 60u) != 0u && showSpecialTiles == 0) return false;
+        if (!isSpawnBox && (flags & (SPECIAL_ZONE_BITS | REFRESH_BIT)) != 0u && zones == 0u) return false;
         if (!isSpawnBox && (flags & (1u << 22)) != 0u && showHouses == 0) return false;
 
         bool bN, bS, bW, bE;
@@ -336,8 +344,8 @@ bool evaluateZoneOverlay(vec2 worldPos, vec2 quadCoord, vec2 quadSize, uint zone
     bool hasOverlay = false;
     vec4 layer;
 
-    // 1. Special Zones (showSpecialTiles)
-    if (showSpecialTiles != 0 && evaluateSpecialZones(flags, lx, ly, layer)) {
+    // 1. Special Zones (showSpecialTiles) and refresh tiles (showRefreshTiles)
+    if (evaluateSpecialZones(zones, lx, ly, layer)) {
         blendOverlayLayer(color, hasOverlay, layer);
     }
 

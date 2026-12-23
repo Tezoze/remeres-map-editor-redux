@@ -21,6 +21,10 @@ void TileColorCalculator::Calculate(const Tile* tile, const DrawingOptions& opti
 			r >>= 1;
 			b >>= 1;
 		}
+		if (options.show_refresh_tiles && (tile->getMapFlags() & TILESTATE_REFRESH)) {
+			r = (r * 180) >> 8;
+			b >>= 2;
+		}
 	}
 }
 

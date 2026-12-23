@@ -4,6 +4,7 @@
 #include "rendering/core/render_frame_context.h"
 #include "rendering/drawers/entities/item_drawer.h"
 #include "rendering/drawers/entities/creature_drawer.h"
+#include "rendering/drawers/overlays/zone_overlay_rules.h"
 #include "brushes/brush.h"
 #include "editor/copybuffer.h"
 #include "editor/editor.h"
@@ -55,24 +56,11 @@ void PreviewDrawer::draw(SpriteBatch& sprite_batch, bool is_pasting, BaseMap* se
 				uint8_t g = default_g;
 				uint8_t b = default_b;
 
-				uint32_t tile_zone_flags = 0;
-				if (options.show_special_tiles) {
-					if (tile->isPZ()) {
-						tile_zone_flags |= rme::rendering::ZONE_FLAG_PZ;
-						if (options.zone_pz_blend_mode == 1) tile_zone_flags |= rme::rendering::ZONE_FLAG_MULTIPLICATIVE;
-					}
-					if ((tile->getMapFlags() & TILESTATE_NOPVP) != 0) {
-						tile_zone_flags |= rme::rendering::ZONE_FLAG_NOPVP;
-						if (options.zone_nopvp_blend_mode == 1) tile_zone_flags |= rme::rendering::ZONE_FLAG_MULTIPLICATIVE;
-					}
-					if ((tile->getMapFlags() & TILESTATE_NOLOGOUT) != 0) {
-						tile_zone_flags |= rme::rendering::ZONE_FLAG_NOLOGOUT;
-						if (options.zone_nologout_blend_mode == 1) tile_zone_flags |= rme::rendering::ZONE_FLAG_MULTIPLICATIVE;
-					}
-					if ((tile->getMapFlags() & TILESTATE_PVPZONE) != 0) {
-						tile_zone_flags |= rme::rendering::ZONE_FLAG_PVPZONE;
-						if (options.zone_pvp_blend_mode == 1) tile_zone_flags |= rme::rendering::ZONE_FLAG_MULTIPLICATIVE;
-					}
+				const uint8_t zones
+					= rme::rendering::ZoneMaskOf(tile->getMapFlags(), options.show_special_tiles, options.show_refresh_tiles);
+				uint32_t tile_zone_flags = rme::rendering::OverlayBits(zones);
+				if (zones & options.multiplicativeZones()) {
+					tile_zone_flags |= rme::rendering::ZONE_FLAG_MULTIPLICATIVE;
 				}
 				if (options.show_blocking && rme::rendering::IsTilePathBlocking(tile)) {
 					tile_zone_flags |= rme::rendering::ZONE_FLAG_BLOCKING;

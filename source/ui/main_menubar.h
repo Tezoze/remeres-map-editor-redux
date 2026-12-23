@@ -135,6 +135,7 @@ namespace MenuBar {
         SHOW_CREATURE_TIMERS,
         SHOW_SPAWNS,
         SHOW_SPECIAL,
+        SHOW_REFRESH,
         SHOW_AS_MINIMAP,
         SHOW_ONLY_COLORS,
         SHOW_ONLY_MODIFIED,

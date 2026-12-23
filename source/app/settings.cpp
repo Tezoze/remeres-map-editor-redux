@@ -363,6 +363,7 @@ bool Settings::IO(IOMode mode)
 	Bool(SHOW_EXTRA, true);
 	Bool(SHOW_SHADE, true);
 	Bool(SHOW_SPECIAL_TILES, true);
+	Bool(SHOW_REFRESH_TILES, true);
 	Bool(SHOW_SPAWNS, true);
 	Bool(SHOW_ITEMS, true);
 	Bool(HIGHLIGHT_ITEMS, false);
@@ -538,6 +539,12 @@ bool Settings::IO(IOMode mode)
     Int(ZONE_PVP_COLOR_B, od.zonePvp.b);
     Int(ZONE_PVP_COLOR_A, od.zonePvp.a);
     Int(ZONE_PVP_BLEND_MODE, od.zonePvp.blendMode);
+
+    Int(ZONE_REFRESH_COLOR_R, od.zoneRefresh.r);
+    Int(ZONE_REFRESH_COLOR_G, od.zoneRefresh.g);
+    Int(ZONE_REFRESH_COLOR_B, od.zoneRefresh.b);
+    Int(ZONE_REFRESH_COLOR_A, od.zoneRefresh.a);
+    Int(ZONE_REFRESH_BLEND_MODE, od.zoneRefresh.blendMode);
 
     Int(ZONE_BLOCKING_COLOR_R, od.zoneBlocking.r);
     Int(ZONE_BLOCKING_COLOR_G, od.zoneBlocking.g);

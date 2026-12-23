@@ -12,6 +12,7 @@
 #include "rendering/core/render_view.h"
 #include "rendering/core/sprite_batch.h"
 #include "rendering/drawers/overlays/blocking_overlay_rules.h"
+#include "rendering/drawers/overlays/zone_overlay_rules.h"
 #include "rendering/indicators/technical_item_registry.h"
 #include "rendering/indicators/zone_colors.h"
 #include "rendering/indicators/zone_flags.h"
@@ -25,6 +26,12 @@
 namespace rme::rendering {
 
     namespace {
+
+        static_assert(MAP_FLAG_PZ == TILESTATE_PROTECTIONZONE);
+        static_assert(MAP_FLAG_NOPVP == TILESTATE_NOPVP);
+        static_assert(MAP_FLAG_NOLOGOUT == TILESTATE_NOLOGOUT);
+        static_assert(MAP_FLAG_PVPZONE == TILESTATE_PVPZONE);
+        static_assert(MAP_FLAG_REFRESH == TILESTATE_REFRESH);
 
         template <typename VecT>
         void drawZoneBorderPassBatch(
@@ -99,7 +106,8 @@ void ZoneOverlayDrawer::drawFloor(SpriteBatch& sprite_batch,
 		return;
 	}
 
-	if (!options.show_special_tiles && !options.show_spawns) {
+	const bool show_zone_washes = options.show_special_tiles || options.show_refresh_tiles;
+	if (!show_zone_washes && !options.show_spawns) {
 		return;
 	}
 
@@ -117,8 +125,8 @@ void ZoneOverlayDrawer::drawFloor(SpriteBatch& sprite_batch,
 	const ViewBounds bounds = view.getBoundsForFloor(z);
 	const float floor_alpha = 1.0f;
 
-	// 1. Special Zones Pass (Ground level)
-	if (options.show_special_tiles && view.zoom <= kZoomLODCutoff) {
+	// 1. Special Zones and Refresh Tiles Pass (Ground level)
+	if (show_zone_washes && view.zoom <= kZoomLODCutoff) {
 
 		const int min_x = bounds.start_x - 1;
 		const int max_x = bounds.end_x + 1;
@@ -134,17 +142,10 @@ void ZoneOverlayDrawer::drawFloor(SpriteBatch& sprite_batch,
 		// 64x64 cell and 4x4 Floor, so empty cells/floors skip 64 or 4 tiles at once.
 		SpatialHashGrid::CellCursor secondary_cursor;
 		SpatialHashGrid::CellCursor primary_cursor;
-		auto encodeZoneMask = [](const Tile* t) noexcept -> uint8_t {
-			if (!t) {
-				return 0;
-			}
-			const uint32_t mf = t->getMapFlags();
-			return static_cast<uint8_t>(
-				((mf & TILESTATE_PROTECTIONZONE) ? 1u : 0u) |
-				((mf & TILESTATE_NOPVP)          ? 2u : 0u) |
-				((mf & TILESTATE_NOLOGOUT)       ? 4u : 0u) |
-				((mf & TILESTATE_PVPZONE)        ? 8u : 0u));
+		auto encodeZoneMask = [&options](const Tile* t) noexcept -> uint8_t {
+			return t ? ZoneMaskOf(t->getMapFlags(), options.show_special_tiles, options.show_refresh_tiles) : 0;
 		};
+		const uint8_t multiplicative_zones = options.multiplicativeZones();
 		auto fetchRow = [&](int ry, std::vector<uint8_t>& row) {
 			row.resize(row_width);
 			uint8_t* out = row.data();
@@ -196,25 +197,15 @@ void ZoneOverlayDrawer::drawFloor(SpriteBatch& sprite_batch,
 					continue;
 				}
 
-				uint32_t tile_zone_flags = 0;
-				if (zmask & 1u) tile_zone_flags |= ZONE_FLAG_PZ;
-				if (zmask & 2u) tile_zone_flags |= ZONE_FLAG_NOPVP;
-				if (zmask & 4u) tile_zone_flags |= ZONE_FLAG_NOLOGOUT;
-				if (zmask & 8u) tile_zone_flags |= ZONE_FLAG_PVPZONE;
+				uint32_t tile_zone_flags
+					= OverlayBits(zmask) | BorderBits(zmask, row_prev_[idx], row_next_[idx], row_curr_[idx - 1], row_curr_[idx + 1]);
 
-				if (row_prev_[idx] == 0)     tile_zone_flags |= ZONE_FLAG_ZONE_BORDER_N;
-				if (row_next_[idx] == 0)     tile_zone_flags |= ZONE_FLAG_ZONE_BORDER_S;
-				if (row_curr_[idx - 1] == 0) tile_zone_flags |= ZONE_FLAG_ZONE_BORDER_W;
-				if (row_curr_[idx + 1] == 0) tile_zone_flags |= ZONE_FLAG_ZONE_BORDER_E;
+				// Refresh tiles can fill the whole screen, so they get no text badge.
+				if (const uint8_t badge_zones = zmask & ZONE_MASK_SPECIAL) {
+					visible_zone_tiles_.push_back({ x, y, badge_zones });
+				}
 
-				visible_zone_tiles_.push_back({ x, y, zmask });
-
-				bool is_mult = false;
-				if ((zmask & 1u) && options.zone_pz_blend_mode == 1) is_mult = true;
-				if ((zmask & 2u) && options.zone_nopvp_blend_mode == 1) is_mult = true;
-				if ((zmask & 4u) && options.zone_nologout_blend_mode == 1) is_mult = true;
-				if ((zmask & 8u) && options.zone_pvp_blend_mode == 1) is_mult = true;
-
+				const bool is_mult = (zmask & multiplicative_zones) != 0;
 				const float draw_x = static_cast<float>(x * TILE_SIZE + base_screen_x);
 				const float depth = calculateTileDepth(x, y, RenderSublayer::GroundOverlay);
 

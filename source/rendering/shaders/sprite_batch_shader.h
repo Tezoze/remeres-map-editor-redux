@@ -81,6 +81,7 @@ uniform int uShowWaypoints;
 uniform int uShowTechItems;
 uniform int uShowBlocking;
 uniform int uShowSpecialTiles;
+uniform int uShowRefreshTiles;
 uniform int uShowInvalidTiles;
 uniform int uShowInvalidZones;
 uniform int uShowMissingGround;
@@ -121,7 +122,7 @@ void main() {
         }
 
         if (!evaluateZoneOverlay(vWorldPos, vQuadCoord, vQuadSize, vZoneFlags,
-                                 uShowBlocking, uShowSpawns, uShowSpecialTiles, uShowHouses,
+                                 uShowBlocking, uShowSpawns, uShowSpecialTiles, uShowRefreshTiles, uShowHouses,
                                  FragColor)) {
             discard;
         }
@@ -165,6 +166,7 @@ inline void SetSpriteBatchOverlayUniforms(
 	bool show_tech_items,
 	bool show_blocking,
 	bool show_special_tiles,
+	bool show_refresh_tiles,
 	bool show_invalid_tiles,
 	bool show_invalid_zones,
 	bool show_highlight_items,
@@ -176,6 +178,7 @@ inline void SetSpriteBatchOverlayUniforms(
 	const glm::vec4& zone_nopvp_color,
 	const glm::vec4& zone_nologout_color,
 	const glm::vec4& zone_pvp_color,
+	const glm::vec4& zone_refresh_color,
 	const glm::vec4& zone_blocking_color,
 	const glm::vec4& zone_spawn_color,
 	const glm::vec4& house_active_color,
@@ -193,6 +196,7 @@ inline void SetSpriteBatchOverlayUniforms(
 	shader.SetInt("uShowTechItems", show_tech_items ? 1 : 0);
 	shader.SetInt("uShowBlocking", show_blocking ? 1 : 0);
 	shader.SetInt("uShowSpecialTiles", show_special_tiles ? 1 : 0);
+	shader.SetInt("uShowRefreshTiles", show_refresh_tiles ? 1 : 0);
 	shader.SetInt("uShowInvalidTiles", show_invalid_tiles ? 1 : 0);
 	shader.SetInt("uShowInvalidZones", show_invalid_zones ? 1 : 0);
 	shader.SetInt("uShowMissingGround", show_missing_ground ? 1 : 0);
@@ -206,6 +210,7 @@ inline void SetSpriteBatchOverlayUniforms(
 	shader.SetVec4("uNpWash", zone_nopvp_color);
 	shader.SetVec4("uNlWash", zone_nologout_color);
 	shader.SetVec4("uPvpWash", zone_pvp_color);
+	shader.SetVec4("uRefreshWash", zone_refresh_color);
 	shader.SetVec4("uBlockingWash", zone_blocking_color);
 	shader.SetVec4("uSpawnWash", zone_spawn_color);
 	shader.SetVec4("uHouseActiveWash", house_active_color);

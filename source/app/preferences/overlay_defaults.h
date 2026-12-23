@@ -24,6 +24,7 @@ namespace rme::app::preferences {
         RgbaBlendDefault zoneNoPvp {0, 219, 92, 117, 0};
         RgbaBlendDefault zoneNoLogout {255, 122, 0, 122, 0};
         RgbaBlendDefault zonePvp {245, 26, 51, 122, 0};
+        RgbaBlendDefault zoneRefresh {180, 255, 64, 71, 0};
         RgbaBlendDefault zoneBlocking {0, 0, 0, 89, 0};
         RgbaBlendDefault zoneSpawn {255, 0, 128, 89, 1};
         RgbaBlendDefault houseActive {89, 191, 13, 133, 1};

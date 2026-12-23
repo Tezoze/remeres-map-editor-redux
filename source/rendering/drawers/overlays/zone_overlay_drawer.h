@@ -36,6 +36,7 @@ inline constexpr int kMaxCoarseRadius = 128;
 /**
  * @brief Dedicated OpenGL Overlay Drawer for:
  *        - Special Zones (PZ, No-PvP, No-Logout, PvP Zone) with 1px outer connected borders
+ *        - Refresh tiles, with their own borders and no text badge
  *        - Pathing / Blocking (red wash + 1px outer connected borders)
  *        - Spawns (bounding boxes + center badges)
  *
@@ -160,7 +161,7 @@ private:
 		float depth = 0.0f;
 	};
 
-	// Contiguous reusable buffers across render frames (DOD): 1 byte per tile (4-bit zone mask)
+	// Contiguous reusable buffers across render frames (DOD): 1 byte per tile (zone mask, see zone_overlay_rules.h)
 	// instead of a 16-byte pointer+bools struct.
 	std::vector<uint8_t> row_prev_;
 	std::vector<uint8_t> row_curr_;

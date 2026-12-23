@@ -4,6 +4,7 @@
 #include "rendering/core/drawing_options.h"
 #include "rendering/core/graphics.h"
 #include "rendering/core/light_defaults.h"
+#include "rendering/drawers/overlays/zone_overlay_rules.h"
 
 
 #include <algorithm>
@@ -41,6 +42,7 @@ void DrawingOptions::SetDefault() {
 	show_zones = true;
 	show_shade = true;
 	show_special_tiles = true;
+	show_refresh_tiles = true;
 	show_items = true;
 
 	highlight_items = false;
@@ -74,6 +76,7 @@ void DrawingOptions::SetDefault() {
 	zone_nopvp_blend_mode = 0;
 	zone_nologout_blend_mode = 0;
 	zone_pvp_blend_mode = 0;
+	zone_refresh_blend_mode = 0;
 	zone_blocking_blend_mode = 0;
 	zone_spawn_blend_mode = 1;
 	house_active_blend_mode = 1;
@@ -83,6 +86,7 @@ void DrawingOptions::SetDefault() {
 	zone_nopvp_color = glm::vec4(0.0f / 255.0f, 219.0f / 255.0f, 92.0f / 255.0f, 117.0f / 255.0f);
 	zone_nologout_color = glm::vec4(255.0f / 255.0f, 122.0f / 255.0f, 0.0f / 255.0f, 122.0f / 255.0f);
 	zone_pvp_color = glm::vec4(245.0f / 255.0f, 26.0f / 255.0f, 51.0f / 255.0f, 122.0f / 255.0f);
+	zone_refresh_color = glm::vec4(180.0f / 255.0f, 255.0f / 255.0f, 64.0f / 255.0f, 71.0f / 255.0f);
 	zone_blocking_color = glm::vec4(0.0f / 255.0f, 0.0f / 255.0f, 0.0f / 255.0f, 89.0f / 255.0f);
 	zone_spawn_color = glm::vec4(255.0f / 255.0f, 0.0f / 255.0f, 128.0f / 255.0f, 89.0f / 255.0f);
 	house_active_color = glm::vec4(89.0f / 255.0f, 191.0f / 255.0f, 13.0f / 255.0f, 133.0f / 255.0f);
@@ -120,6 +124,7 @@ void DrawingOptions::SetIngame() {
 	show_zones = false;
 	show_shade = false;
 	show_special_tiles = false;
+	show_refresh_tiles = false;
 	show_items = true;
 
 	highlight_items = false;
@@ -204,6 +209,7 @@ void DrawingOptions::Update(const Settings& settings, const BrushManager& brush_
 	const bool new_show_zones = settings.getBoolean(Config::SHOW_ZONES);
 	const bool new_show_shade = settings.getBoolean(Config::SHOW_SHADE);
 	const bool new_show_special_tiles = settings.getBoolean(Config::SHOW_SPECIAL_TILES);
+	const bool new_show_refresh_tiles = settings.getBoolean(Config::SHOW_REFRESH_TILES);
 	const bool new_show_items = settings.getBoolean(Config::SHOW_ITEMS);
 	const bool new_highlight_items = settings.getBoolean(Config::HIGHLIGHT_ITEMS);
 	const bool new_highlight_locked_doors = settings.getBoolean(Config::HIGHLIGHT_LOCKED_DOORS);
@@ -236,6 +242,7 @@ void DrawingOptions::Update(const Settings& settings, const BrushManager& brush_
 	const int new_zone_nopvp_blend_mode = settings.getInteger(Config::ZONE_NOPVP_BLEND_MODE);
 	const int new_zone_nologout_blend_mode = settings.getInteger(Config::ZONE_NOLOGOUT_BLEND_MODE);
 	const int new_zone_pvp_blend_mode = settings.getInteger(Config::ZONE_PVP_BLEND_MODE);
+	const int new_zone_refresh_blend_mode = settings.getInteger(Config::ZONE_REFRESH_BLEND_MODE);
 	const int new_zone_blocking_blend_mode = settings.getInteger(Config::ZONE_BLOCKING_BLEND_MODE);
 	const int new_zone_spawn_blend_mode = settings.getInteger(Config::ZONE_SPAWN_BLEND_MODE);
 	const int new_house_active_blend_mode = settings.getInteger(Config::HOUSE_ACTIVE_BLEND_MODE);
@@ -253,6 +260,8 @@ void DrawingOptions::Update(const Settings& settings, const BrushManager& brush_
 	const glm::vec4 new_zone_nopvp_color = readVec4(Config::ZONE_NOPVP_COLOR_R, Config::ZONE_NOPVP_COLOR_G, Config::ZONE_NOPVP_COLOR_B, Config::ZONE_NOPVP_COLOR_A);
 	const glm::vec4 new_zone_nologout_color = readVec4(Config::ZONE_NOLOGOUT_COLOR_R, Config::ZONE_NOLOGOUT_COLOR_G, Config::ZONE_NOLOGOUT_COLOR_B, Config::ZONE_NOLOGOUT_COLOR_A);
 	const glm::vec4 new_zone_pvp_color = readVec4(Config::ZONE_PVP_COLOR_R, Config::ZONE_PVP_COLOR_G, Config::ZONE_PVP_COLOR_B, Config::ZONE_PVP_COLOR_A);
+	const glm::vec4 new_zone_refresh_color
+		= readVec4(Config::ZONE_REFRESH_COLOR_R, Config::ZONE_REFRESH_COLOR_G, Config::ZONE_REFRESH_COLOR_B, Config::ZONE_REFRESH_COLOR_A);
 	const glm::vec4 new_zone_blocking_color = readVec4(Config::ZONE_BLOCKING_COLOR_R, Config::ZONE_BLOCKING_COLOR_G, Config::ZONE_BLOCKING_COLOR_B, Config::ZONE_BLOCKING_COLOR_A);
 	const glm::vec4 new_zone_spawn_color = readVec4(Config::ZONE_SPAWN_COLOR_R, Config::ZONE_SPAWN_COLOR_G, Config::ZONE_SPAWN_COLOR_B, Config::ZONE_SPAWN_COLOR_A);
 	const glm::vec4 new_house_active_color = readVec4(Config::HOUSE_ACTIVE_COLOR_R, Config::HOUSE_ACTIVE_COLOR_G, Config::HOUSE_ACTIVE_COLOR_B, Config::HOUSE_ACTIVE_COLOR_A);
@@ -304,6 +313,7 @@ void DrawingOptions::Update(const Settings& settings, const BrushManager& brush_
 	show_zones = new_show_zones;
 	show_shade = new_show_shade;
 	show_special_tiles = new_show_special_tiles;
+	show_refresh_tiles = new_show_refresh_tiles;
 	show_items = new_show_items;
 	highlight_items = new_highlight_items;
 	highlight_locked_doors = new_highlight_locked_doors;
@@ -339,6 +349,7 @@ void DrawingOptions::Update(const Settings& settings, const BrushManager& brush_
 		new_zone_nopvp_blend_mode != zone_nopvp_blend_mode ||
 		new_zone_nologout_blend_mode != zone_nologout_blend_mode ||
 		new_zone_pvp_blend_mode != zone_pvp_blend_mode ||
+		new_zone_refresh_blend_mode != zone_refresh_blend_mode ||
 		new_zone_blocking_blend_mode != zone_blocking_blend_mode ||
 		new_zone_spawn_blend_mode != zone_spawn_blend_mode ||
 		new_house_active_blend_mode != house_active_blend_mode ||
@@ -348,6 +359,7 @@ void DrawingOptions::Update(const Settings& settings, const BrushManager& brush_
 		new_zone_nopvp_color != zone_nopvp_color ||
 		new_zone_nologout_color != zone_nologout_color ||
 		new_zone_pvp_color != zone_pvp_color ||
+		new_zone_refresh_color != zone_refresh_color ||
 		new_zone_blocking_color != zone_blocking_color ||
 		new_zone_spawn_color != zone_spawn_color ||
 		new_house_active_color != house_active_color ||
@@ -363,6 +375,7 @@ void DrawingOptions::Update(const Settings& settings, const BrushManager& brush_
 	zone_nopvp_blend_mode = new_zone_nopvp_blend_mode;
 	zone_nologout_blend_mode = new_zone_nologout_blend_mode;
 	zone_pvp_blend_mode = new_zone_pvp_blend_mode;
+	zone_refresh_blend_mode = new_zone_refresh_blend_mode;
 	zone_blocking_blend_mode = new_zone_blocking_blend_mode;
 	zone_spawn_blend_mode = new_zone_spawn_blend_mode;
 	house_active_blend_mode = new_house_active_blend_mode;
@@ -372,6 +385,7 @@ void DrawingOptions::Update(const Settings& settings, const BrushManager& brush_
 	zone_nopvp_color = new_zone_nopvp_color;
 	zone_nologout_color = new_zone_nologout_color;
 	zone_pvp_color = new_zone_pvp_color;
+	zone_refresh_color = new_zone_refresh_color;
 	zone_blocking_color = new_zone_blocking_color;
 	zone_spawn_color = new_zone_spawn_color;
 	house_active_color = new_house_active_color;
@@ -394,6 +408,17 @@ void DrawingOptions::UpdateIfNeeded() {
 	if (dirty_) {
 		Update();
 	}
+}
+
+uint8_t DrawingOptions::multiplicativeZones() const noexcept {
+	using namespace rme::rendering;
+	uint32_t zones = 0;
+	zones |= zone_pz_blend_mode == 1 ? ZONE_MASK_PZ : 0u;
+	zones |= zone_nopvp_blend_mode == 1 ? ZONE_MASK_NOPVP : 0u;
+	zones |= zone_nologout_blend_mode == 1 ? ZONE_MASK_NOLOGOUT : 0u;
+	zones |= zone_pvp_blend_mode == 1 ? ZONE_MASK_PVPZONE : 0u;
+	zones |= zone_refresh_blend_mode == 1 ? ZONE_MASK_REFRESH : 0u;
+	return static_cast<uint8_t>(zones);
 }
 
 bool DrawingOptions::isDrawLight() const noexcept {

@@ -124,7 +124,7 @@ namespace rme::ui::dialogs {
         wxChoice* m_iconBgChoice = nullptr;
 
         wxCheckBox* m_zoneBordersEnabledChk = nullptr;
-        std::array<RgbaRowControls, 9> m_overlayRows;
+        std::array<RgbaRowControls, 10> m_overlayRows;
         wxButton* m_resetOverlaysBtn = nullptr;
 
         rme::ui::controls::PathPickerRow* m_screenshotDirRow = nullptr;

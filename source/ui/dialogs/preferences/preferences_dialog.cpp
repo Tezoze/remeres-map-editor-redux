@@ -54,7 +54,7 @@ namespace rme::ui::dialogs {
             RgbaBlendDefault OverlayDefaultsTable::* member;
         };
 
-        constexpr std::array<OverlayKeyTuple, 9> kOverlayMappings {{
+        constexpr std::array<OverlayKeyTuple, 10> kOverlayMappings {{
             {"Zone Border:",
              "Color, opacity, and blend mode of the 2px outer perimeter drawn around zones, blocking tiles, spawns, and houses.",
              Config::ZONE_BORDER_COLOR_R, Config::ZONE_BORDER_COLOR_G, Config::ZONE_BORDER_COLOR_B, Config::ZONE_BORDER_COLOR_A,
@@ -69,6 +69,9 @@ namespace rme::ui::dialogs {
              &OverlayDefaultsTable::zoneNoLogout},
             {"PvP Zone:", "Overlay tint and blend mode for PvP arena zone tiles.", Config::ZONE_PVP_COLOR_R, Config::ZONE_PVP_COLOR_G,
              Config::ZONE_PVP_COLOR_B, Config::ZONE_PVP_COLOR_A, Config::ZONE_PVP_BLEND_MODE, &OverlayDefaultsTable::zonePvp},
+            {"Refresh Tiles:", "Overlay tint and blend mode for refresh tiles, where the server puts the items back.",
+             Config::ZONE_REFRESH_COLOR_R, Config::ZONE_REFRESH_COLOR_G, Config::ZONE_REFRESH_COLOR_B, Config::ZONE_REFRESH_COLOR_A,
+             Config::ZONE_REFRESH_BLEND_MODE, &OverlayDefaultsTable::zoneRefresh},
             {"Blocking / Pathing:", "Overlay tint and blend mode highlighting unwalkable / path-blocking tiles.",
              Config::ZONE_BLOCKING_COLOR_R, Config::ZONE_BLOCKING_COLOR_G, Config::ZONE_BLOCKING_COLOR_B, Config::ZONE_BLOCKING_COLOR_A,
              Config::ZONE_BLOCKING_BLEND_MODE, &OverlayDefaultsTable::zoneBlocking},

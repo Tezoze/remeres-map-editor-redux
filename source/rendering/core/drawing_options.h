@@ -53,6 +53,8 @@ struct DrawingOptions {
 		dirty_ = false;
 	}
 	bool isDrawLight() const noexcept;
+	// The zones that multiply their colour, as a mask of zone_overlay_rules.h.
+	[[nodiscard]] uint8_t multiplicativeZones() const noexcept;
 
 	bool transparent_floors;
 	uint8_t transparent_floors_tint = 128;
@@ -84,6 +86,7 @@ struct DrawingOptions {
 	bool show_zones = false;
 	bool show_shade;
 	bool show_special_tiles;
+	bool show_refresh_tiles;
 	bool show_items;
 
 	bool highlight_items;
@@ -124,6 +127,7 @@ struct DrawingOptions {
 	int zone_nopvp_blend_mode = 0;
 	int zone_nologout_blend_mode = 0;
 	int zone_pvp_blend_mode = 0;
+	int zone_refresh_blend_mode = 0;
 	int zone_blocking_blend_mode = 0;
 	int zone_spawn_blend_mode = 1;
 	int house_active_blend_mode = 1;
@@ -133,6 +137,7 @@ struct DrawingOptions {
 	glm::vec4 zone_nopvp_color;
 	glm::vec4 zone_nologout_color;
 	glm::vec4 zone_pvp_color;
+	glm::vec4 zone_refresh_color;
 	glm::vec4 zone_blocking_color;
 	glm::vec4 zone_spawn_color;
 	glm::vec4 house_active_color;

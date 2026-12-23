@@ -312,6 +312,13 @@ namespace Config {
         SHOW_CREATURE_NAMES,
         SHOW_CREATURE_TIMERS,
 
+        SHOW_REFRESH_TILES,
+        ZONE_REFRESH_COLOR_R,
+        ZONE_REFRESH_COLOR_G,
+        ZONE_REFRESH_COLOR_B,
+        ZONE_REFRESH_COLOR_A,
+        ZONE_REFRESH_BLEND_MODE,
+
         LAST,
     };
 
