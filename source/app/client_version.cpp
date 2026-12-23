@@ -134,14 +134,8 @@ namespace {
                 candidates.push_back(rme::app::client_config::ClientVersionCandidate {.visible = false});
                 continue;
             }
-            candidates.push_back(rme::app::client_config::ClientVersionCandidate {
-                .id = entry->getName(),
-                .otbMajor = entry->getOtbMajor(),
-                .otbId = static_cast<uint32_t>(entry->getOtbId()),
-                .visible = entry->isVisible(),
-                .hasConfiguredPath = entry->hasConfiguredClientPath(),
-            });
-        }
+			candidates.push_back(entry->toCandidate());
+		}
         return candidates;
     }
 
@@ -423,6 +417,10 @@ ClientVersionList ClientVersion::getAll()
     return l;
 }
 
+std::vector<rme::app::client_config::ClientVersionCandidate> ClientVersion::getCandidates() {
+	return ToCandidates(client_versions);
+}
+
 ClientVersionList ClientVersion::getAllVisible()
 {
     ClientVersionList l;
@@ -556,6 +554,18 @@ FileName ClientVersion::getItemsOtbPath(const wxString& modular_data_path) const
     }
 
     return FileName(modular_data_path + "items.otb");
+}
+
+rme::app::client_config::ClientVersionCandidate ClientVersion::toCandidate() const {
+	return {
+		.id = getName(),
+		.otbMajor = getOtbMajor(),
+		.otbId = static_cast<uint32_t>(getOtbId()),
+		.visible = isVisible(),
+		.hasConfiguredPath = hasConfiguredClientPath(),
+		.usesItemsRon = item_definition_mode == ItemDefinitionMode::DatRon,
+		.serverMaps = server_maps,
+	};
 }
 
 ItemCatalogSource ClientVersion::getItemCatalogSource() const {

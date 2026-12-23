@@ -114,6 +114,40 @@ TEST_CASE("Startup compatibility highlights and auto/manual client selection beh
     }
 }
 
+TEST_CASE("welcome_screen_skips_ron_client_for_standard_map", "[welcome]") {
+	const std::array<StartupClientCandidate, 3> clients{{
+		{.otbMajor = 2, .otbMinor = 7, .isDefault = true, .usesItemsRon = true},
+		{.otbMajor = 1, .otbMinor = 7},
+		{.otbMajor = 2, .otbMinor = 7},
+	}};
+	CHECK(SelectStartupClientIndex(clients, 2, 7, std::nullopt, ClientMatchMode::Auto) == 2);
+	CHECK(SelectStartupClientIndex(std::span(clients).first(2), 2, 7, std::nullopt, ClientMatchMode::Auto) == 1);
+
+	const StartupMapHeader map{.itemsMajor = 2, .itemsMinor = 7, .otbmVersion = 3};
+	CHECK(EvaluateStartupClientFit(clients[2], map) == StartupClientFit::Match);
+	CHECK(EvaluateStartupClientFit(clients[1], map) == StartupClientFit::Mismatch);
+	// The file may still be a copy of a server map, so the user can choose this client.
+	CHECK(EvaluateStartupClientFit(clients[0], map) == StartupClientFit::Possible);
+	CHECK(EvaluateStartupClientFit(clients[0], {.itemsMajor = 2, .itemsMinor = 7, .otbmVersion = 2}) == StartupClientFit::Mismatch);
+	CHECK(EvaluateStartupClientFit(clients[0], {.itemsMajor = 3, .itemsMinor = 57, .otbmVersion = 3}) == StartupClientFit::Mismatch);
+}
+
+TEST_CASE("welcome_screen_picks_ron_client_for_server_map", "[welcome]") {
+	const std::array<StartupClientCandidate, 3> clients{{
+		{.otbMajor = 2, .otbMinor = 7, .isDefault = true},
+		{.otbMajor = 2, .otbMinor = 7, .usesItemsRon = true},
+		{.otbMajor = 2, .otbMinor = 7, .usesItemsRon = true},
+	}};
+	CHECK(SelectStartupServerMapClient(clients, 2, std::nullopt, ClientMatchMode::Auto) == 2);
+	CHECK(SelectStartupServerMapClient(clients, 2, 1, ClientMatchMode::Manual) == 1);
+	// Never matched by numbers: nothing is selected when its own rule names nobody.
+	CHECK_FALSE(SelectStartupServerMapClient(clients, std::nullopt, 0, ClientMatchMode::Auto));
+
+	const StartupMapHeader map{.itemsMajor = 2, .itemsMinor = 7, .otbmVersion = 3, .inServerFolder = true};
+	CHECK(EvaluateStartupClientFit(clients[0], map) == StartupClientFit::Mismatch);
+	CHECK(EvaluateStartupClientFit(clients[1], map) == StartupClientFit::Match);
+}
+
 TEST_CASE("NormalizeRecentPathKey preserves parent traversal across symlinks and root/UNC prefixes", "[welcome]")
 {
     REQUIRE(NormalizeRecentPathKey("", false).empty());

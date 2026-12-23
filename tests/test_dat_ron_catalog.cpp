@@ -1,4 +1,5 @@
 #include "app/application.h"
+#include "app/client_config/client_version_selector.h"
 #include "app/client_config/saved_clients_store.h"
 #include "app/client_version.h"
 #include "app/managers/prepared_version_load.h"
@@ -211,6 +212,11 @@ TEST_CASE("ron_fields_survive_clone_backup_restore", "[dat_ron]") {
 	CHECK(copy->getRulesVersion() == 740);
 	CHECK(copy->getServerMaps() == maps);
 
+	const auto candidate = client.toCandidate();
+	CHECK(candidate.usesItemsRon);
+	CHECK(candidate.hasConfiguredPath);
+	CHECK(candidate.serverMaps == maps);
+
 	client.backup();
 	client.setRulesVersion(860);
 	client.setServerMaps({});
@@ -254,7 +260,19 @@ TEST_CASE("item_list_of_a_client_and_of_a_map", "[dat_ron]") {
 	CHECK(client.getItemCatalogSource(*mine).overlays == std::vector<fs::path>{changes, own / "item_changes.ron", editor});
 
 	client.setConfigType("dat_otb");
+	CHECK_FALSE(client.toCandidate().usesItemsRon);
 	CHECK(client.getItemCatalogSource(*shipped) == ItemCatalogSource{});
+}
+
+TEST_CASE("start_screen_sees_the_server_folder_of_a_map", "[dat_ron]") {
+	RonFixture fixture;
+	const fs::path server = fixture.root / "server" / "data";
+	write(server / "items" / "items.ron", catalog(kRows));
+	OTBMStartupPeekResult info;
+	IOMapOTBM::peekStartupInfo(FileName(wxString((server / "world" / "forgotten.otbm").wstring())), info);
+	CHECK(info.in_server_folder);
+	IOMapOTBM::peekStartupInfo(FileName(wxString((fixture.root / "forgotten.otbm").wstring())), info);
+	CHECK_FALSE(info.in_server_folder);
 }
 
 TEST_CASE("changes_are_put_on_top_in_order", "[dat_ron]") {

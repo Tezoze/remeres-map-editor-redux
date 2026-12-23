@@ -68,7 +68,11 @@ wxString formatMapClientVersion(const OTBMStartupPeekResult* info) {
 		return "-";
 	}
 
-    ClientVersion* matched_client = ClientVersion::getByItemsVersionOrCatalog(info->items_major_version, info->items_minor_version);
+	if (info->in_server_folder) {
+		return "TFS-RUST server";
+	}
+
+	ClientVersion* matched_client = ClientVersion::getByItemsVersionOrCatalog(info->items_major_version, info->items_minor_version);
     if (!matched_client) {
         matched_client = ClientVersion::getBestMatchOrCatalog(info->items_minor_version);
     }

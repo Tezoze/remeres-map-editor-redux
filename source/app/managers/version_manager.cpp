@@ -451,5 +451,6 @@ void VersionManager::UnloadVersion(bool full_clear) {
 
 		loaded_version = CLIENT_VERSION_NONE;
         loaded_asset_snapshot.reset();
-    }
+		loaded_item_catalog = {};
+	}
 }

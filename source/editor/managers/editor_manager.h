@@ -11,6 +11,7 @@
 #include <string_view>
 
 class ClientVersion;
+struct ItemCatalogSource;
 class Map;
 class Editor;
 class EditorTab;
@@ -65,7 +66,7 @@ public:
 private:
     int CountRealOpenMaps() const;
     std::optional<MapVersionID> ForceLoadReferenceOtbm() const;
-    bool SwitchClientVersionForLoad(ClientVersion& target);
+	bool SwitchClientVersionForLoad(ClientVersion& target, const ItemCatalogSource& item_catalog);
 };
 
 extern EditorManager g_editors;

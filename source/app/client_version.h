@@ -199,6 +199,7 @@ using ClientVersionList = std::vector<ClientVersion*>;
 
 namespace rme::app::client_config {
     struct ClientProfileRecord;
+	struct ClientVersionCandidate;
 } // namespace rme::app::client_config
 
 namespace rme::tfs_rust {
@@ -228,6 +229,8 @@ public:
     static ClientVersion* getByItemsVersionOrCatalog(uint32_t major, uint32_t minor);
     static ClientVersionList getTemplates();
     static ClientVersionList getAll();
+	/// The saved clients as the selection rules see them, in the order of getAll().
+	[[nodiscard]] static std::vector<rme::app::client_config::ClientVersionCandidate> getCandidates();
 	static ClientVersionList getAllVisible();
 	static ClientVersionList getConfiguredVisible();
 	static ClientVersionList getAllForOTBMVersion(MapVersionID map_version);
@@ -459,6 +462,8 @@ public:
 	void setRulesVersion(uint32_t v) {
 		rules_version = v;
 	}
+
+	[[nodiscard]] rme::app::client_config::ClientVersionCandidate toCandidate() const;
 
 	const std::vector<std::string>& getServerMaps() const {
 		return server_maps;

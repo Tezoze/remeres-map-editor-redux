@@ -19,9 +19,12 @@ Don't:
 ```cpp
 m_new_map_button->SetIconAsset(ICON_NEW);
 const auto chosen = SelectStartupClientIndex(candidates, major, minor, manualIdx, m_match_mode);
+// A map inside a TFS-RUST server folder: by map name, never by numbers
+const auto server_client = SelectStartupServerMapClient(candidates, FindServerMapClient(), manualIdx, m_match_mode);
 m_status_badge->SetStatus(BuildCompatibilityMessage(), severity);
 ```
 
 ## 4. Invariants & Pitfalls
 - Map `StartupListBox` filtered rows back to `m_recent_maps` indices via `VisibleIndexToModelIndex` so search filtering never shifts selection.
+- A client picked for one TFS-RUST map is not kept for the next one (`m_client_chosen_for`): the wrong client would not show as a mismatch.
 - Call `RefreshTheme()` on `WelcomeDialog` after `PreferencesDialog` returns so theme changes re-tint icons and cards immediately.

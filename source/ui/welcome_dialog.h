@@ -73,9 +73,15 @@ private:
 	void EnsurePeeked(const wxString& path);
 	[[nodiscard]] const OTBMStartupPeekResult* GetSelectedMapInfo() const;
 	[[nodiscard]] ClientVersion* GetSelectedClient() const;
+	/// The file does not say which client it needs and the user has not chosen one, so loading asks.
+	[[nodiscard]] bool LoadAsksForClient() const;
+	[[nodiscard]] std::optional<size_t> FindServerMapClient() const;
 	[[nodiscard]] StartupCompatibilityStatus GetCompatibilityStatus() const;
+	[[nodiscard]] wxString GetSelectedMapPath() const;
+	[[nodiscard]] bool IsForceLoadOffered() const;
 	[[nodiscard]] wxString BuildCompatibilityMessage() const;
-    [[nodiscard]] wxString BuildCompatibilityTooltip() const;
+	[[nodiscard]] wxString BuildServerMapMessage() const;
+	[[nodiscard]] wxString BuildCompatibilityTooltip() const;
     [[nodiscard]] int VisibleIndexToModelIndex(int visible_index) const;
     [[nodiscard]] int ModelIndexToVisibleIndex(int model_index) const;
 
@@ -121,6 +127,7 @@ private:
 	int m_selected_map_index = wxNOT_FOUND;
 	int m_selected_client_index = wxNOT_FOUND;
     rme::ui::welcome::ClientMatchMode m_match_mode = rme::ui::welcome::ClientMatchMode::Auto;
+	wxString m_client_chosen_for; // the map that was selected when the user picked a client
 };
 
 #endif

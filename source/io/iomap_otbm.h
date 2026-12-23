@@ -92,6 +92,7 @@ struct OTBMStartupPeekResult {
 	bool has_error = false;
 	wxString error_message;
 	bool is_compressed = false;
+	bool in_server_folder = false; // a map of a TFS-RUST server
 };
 
 class IOMapOTBM : public IOMap {

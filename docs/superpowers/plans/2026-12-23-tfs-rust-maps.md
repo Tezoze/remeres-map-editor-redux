@@ -351,11 +351,11 @@ Rules:
 - "Force Load" is not offered for a server map, nor while a RON client is loaded.
 - Every place that builds a `ClientVersionCandidate` fills both new fields. They use designated initializers, so a forgotten one compiles.
 
-- [ ] **Step 1: Write the failing tests:** `picks_client_by_map_name`, `never_matches_ron_client_by_numbers`, `asks_when_two_ron_clients_fit`, `asks_for_map_outside_server_folder`, `other_catalog_reloads_without_question`, `welcome_screen_skips_ron_client_for_standard_map`, `welcome_screen_picks_ron_client_for_server_map`.
-- [ ] **Step 2: Run and see them fail.**
-- [ ] **Step 3: Implement the pure functions; run and see them pass.**
-- [ ] **Step 4: Use them** in `EditorManager::LoadMap` right after `getVersionInfo`, and in the welcome screen. The map's `ItemCatalogSource` goes into `SwitchClientVersionForLoad`, `CheckModularClientData` and `PrepareVersionLoad`; the client's own source is used only when the map has none.
-- [ ] **Step 5: By eye.** Open copies of both maps inside a copied `data` folder, from the welcome screen, File > Open, recent files and the command line. Expected: no question, the right client, stairs and sand visible where items use `disguise`, 7.55 sea animated.
+- [x] **Step 1: Write the failing tests:** `picks_client_by_map_name`, `never_matches_ron_client_by_numbers`, `asks_when_two_ron_clients_fit`, `asks_for_map_outside_server_folder`, `other_catalog_reloads_without_question`, `welcome_screen_skips_ron_client_for_standard_map`, `welcome_screen_picks_ron_client_for_server_map`.
+- [x] **Step 2: Run and see them fail.**
+- [x] **Step 3: Implement the pure functions; run and see them pass.**
+- [x] **Step 4: Use them** in `EditorManager::LoadMap` right after `getVersionInfo`, and in the welcome screen. The map's `ItemCatalogSource` goes into `SwitchClientVersionForLoad`, `CheckModularClientData` and `PrepareVersionLoad`; the client's own source is used only when the map has none.
+- [x] **Step 5: By eye.** Open copies of both maps inside a copied `data` folder, from the welcome screen, File > Open, recent files and the command line. Expected: no question, the right client, stairs and sand visible where items use `disguise`, 7.55 sea animated.
 
 ### Task 9: Mark the map and lock what would harm it
 

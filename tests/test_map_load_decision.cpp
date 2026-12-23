@@ -101,6 +101,40 @@ TEST_CASE("DecideMapLoadAction checks OTB compatibility rather than client ID al
 	REQUIRE(mismatch.requires_switch);
 }
 
+TEST_CASE("other_catalog_reloads_without_question", "[map_load_decision]") {
+	const ItemCatalogSource shipped{.items_ron = "data/items/items.ron", .overlays = {}};
+	const ItemCatalogSource own{.items_ron = "data/items/items.ron", .overlays = {"own/item_changes.ron"}};
+	MapLoadDecisionInput input{
+		.loaded_client_id = "TFS-RUST 7.72",
+		.resolved_target_id = "TFS-RUST 7.72",
+		.loaded_protocol = 7,
+		.loaded_items_major = 2,
+		.map_protocol = 7,
+		.map_items_major = 2,
+		.options = {},
+		.map_catalog = own,
+		.loaded_catalog = shipped,
+	};
+	const auto reloads = [&] {
+		const auto decision = DecideMapLoadAction(input);
+		return decision.resolution == MapLoadResolution::ProceedDirectly && decision.requires_switch;
+	};
+	CHECK(reloads());
+	input.options.selected_client_id = "TFS-RUST 7.72";
+	CHECK(reloads());
+
+	input.map_catalog = shipped;
+	CHECK_FALSE(reloads());
+
+	// A map of another server is never read with the items of this one, nor offered for it.
+	input.options = {};
+	input.resolved_target_id = "10.98";
+	input.map_protocol = 57;
+	input.map_items_major = 3;
+	input.map_catalog = {};
+	CHECK(reloads());
+}
+
 TEST_CASE("ResolveForcedLoadVersion converts the OTBM format to the reference map", "[map_load_decision]") {
     const auto upgrade = ResolveForcedLoadVersion(MAP_OTBM_3, MAP_OTBM_5, 70, 3);
     REQUIRE(upgrade.otbm == MAP_OTBM_5);

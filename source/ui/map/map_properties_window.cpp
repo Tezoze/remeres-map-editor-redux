@@ -158,29 +158,11 @@ MapPropertiesWindow::MapPropertiesWindow(wxWindow* parent, MapTab* view, Editor&
     Centre(wxBOTH);
 
     const ClientVersion* loaded = g_version.IsVersionLoaded() ? &g_version.GetCurrentVersion() : nullptr;
-    std::vector<rme::app::client_config::ClientVersionCandidate> savedCandidates;
-    for (const auto* cv : ClientVersion::getAll()) {
-        if (!cv) {
-            continue;
-        }
-        savedCandidates.push_back(rme::app::client_config::ClientVersionCandidate {
-            .id = cv->getName(),
-            .otbMajor = cv->getOtbMajor(),
-            .otbId = static_cast<uint32_t>(cv->getOtbId()),
-            .visible = cv->isVisible(),
-            .hasConfiguredPath = cv->hasConfiguredClientPath(),
-        });
-    }
-    std::optional<rme::app::client_config::ClientVersionCandidate> loadedCandidate;
+	const auto savedCandidates = ClientVersion::getCandidates();
+	std::optional<rme::app::client_config::ClientVersionCandidate> loadedCandidate;
     if (loaded) {
-        loadedCandidate = rme::app::client_config::ClientVersionCandidate {
-            .id = loaded->getName(),
-            .otbMajor = loaded->getOtbMajor(),
-            .otbId = static_cast<uint32_t>(loaded->getOtbId()),
-            .visible = loaded->isVisible(),
-            .hasConfiguredPath = loaded->hasConfiguredClientPath(),
-        };
-    }
+		loadedCandidate = loaded->toCandidate();
+	}
     const ClientVersion* latest = ClientVersion::getLatestVersion();
     const auto initialId = rme::app::client_config::SelectInitialMapPropertyVersionId(
         savedCandidates, loadedCandidate, map.getVersion().items_major, static_cast<uint32_t>(map.getVersion().client),

@@ -5,6 +5,7 @@
 #include "app/main.h"
 
 #include "app/application.h"
+#include "app/client_config/client_version_selector.h"
 #include "app/managers/prepared_version_load.h"
 #include "app/managers/version_manager.h"
 #include "brushes/managers/brush_manager.h"
@@ -15,6 +16,7 @@
 #include "editor/persistence/map_load_decision.h"
 #include "editor/persistence/switch_client_preflight.h"
 #include "io/iomap_otbm.h"
+#include "io/tfs_rust_data.h"
 #include "live/live_client.h"
 #include "live/live_tab.h"
 #include "map/map_initial_position_resolver.h"
@@ -27,7 +29,9 @@
 #include "ui/managers/status_manager.h"
 #include "ui/map_tab.h"
 #include "ui/welcome_dialog.h"
+#include "util/file_system.h"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <format>
@@ -43,6 +47,157 @@ namespace {
     [[nodiscard]] bool IsRealOpenMap(const Map& map) {
         return map.hasChanged() || map.hasFile();
     }
+
+	struct MapClient {
+		ClientVersion* client = nullptr; // nullptr when no client fits
+		ItemCatalogSource item_catalog;
+		bool certain = false; // found by the folder of the map or by the user, so its numbers no longer matter
+		bool remember = false; // the user chose it for a server map whose name does not tell the client
+	};
+
+	// Nothing when the user cancels.
+	[[nodiscard]] std::optional<ClientVersion*> AskForClient(const wxString& question, const std::vector<ClientVersion*>& clients) {
+		std::vector<std::string> names;
+		for (const ClientVersion* client : clients) {
+			names.push_back(client->getName());
+		}
+		const auto loaded = std::ranges::find(clients, g_version.getLoadedVersion());
+		const size_t preselected = loaded == clients.end() ? 0 : static_cast<size_t>(loaded - clients.begin());
+		const auto choice = DialogUtil::ChoiceDialog(g_gui.root, "Choose Client", question, names, preselected);
+		return choice ? std::optional(clients[*choice]) : std::nullopt;
+	}
+
+	[[nodiscard]] std::vector<ClientVersion*> GetServerMapClients() {
+		const ClientVersionList saved = ClientVersion::getAll();
+		std::vector<ClientVersion*> clients;
+		for (const size_t index : rme::app::client_config::ServerMapClients(ClientVersion::getCandidates())) {
+			clients.push_back(saved[index]);
+		}
+		return clients;
+	}
+
+	[[nodiscard]] ClientVersion* MatchClientByNumbers(const MapVersion& ver) {
+		ClientVersion* match = ClientVersion::getByItemsVersionOrCatalog(ver.items_major, ver.client);
+		return match ? match : ClientVersion::getBestMatchOrCatalog(ver.client);
+	}
+
+	[[nodiscard]] bool IsLoadedStandardClientFor(const MapVersion& ver) {
+		const ClientVersion* loaded = g_version.getLoadedVersion();
+		return loaded && loaded->getItemDefinitionMode() != ItemDefinitionMode::DatRon
+			&& IsClientCompatibleWithMap(
+				   loaded->getProtocolID(),
+				   static_cast<uint32_t>(loaded->getOTBVersion().format_version),
+				   ver.client,
+				   ver.items_major
+			);
+	}
+
+	[[nodiscard]] std::string MapStem(const FileName& file) {
+		return FileSystem::PathToUtf8(std::filesystem::path(file.GetFullName().ToStdWstring()).stem());
+	}
+
+	// Nothing when the user cancels.
+	[[nodiscard]] std::optional<MapClient>
+	FindServerMapClient(const FileName& file, const rme::tfs_rust::DataRoot& data, const std::string& chosen_id) {
+		const auto by_name = rme::app::client_config::SelectServerMapProfileId(ClientVersion::getCandidates(), MapStem(file));
+		ClientVersion* client = ClientVersion::get(!chosen_id.empty() ? chosen_id : by_name.value_or(""));
+		if (!client && chosen_id.empty()) {
+			const std::vector<ClientVersion*> clients = GetServerMapClients();
+			if (clients.empty()) {
+				throw std::runtime_error(
+					"This map belongs to a TFS-RUST server. It needs a client that reads items.ron.\n\n"
+					"Add one in Client Configuration, for example \"TFS-RUST 7.72\"."
+				);
+			}
+			const auto answer = AskForClient(
+				wxstr(std::format("Which client does {} need?\nThe editor remembers your choice for this map.", nstr(file.GetFullName()))),
+				clients
+			);
+			if (!answer) {
+				return std::nullopt;
+			}
+			client = *answer;
+		}
+		if (client && client->getItemDefinitionMode() != ItemDefinitionMode::DatRon) {
+			throw std::runtime_error(
+				std::format(
+					"This map belongs to a TFS-RUST server. Client {} does not read items.ron, so its items would be wrong.",
+					client->getName()
+				)
+			);
+		}
+		return MapClient{
+			.client = client,
+			.item_catalog = client ? client->getItemCatalogSource(data) : ItemCatalogSource{},
+			.certain = client != nullptr,
+			.remember = !by_name,
+		};
+	}
+
+	// Nothing when the user cancels.
+	[[nodiscard]] std::optional<MapClient> FindMapClient(const FileName& file, const MapVersion& ver, const std::string& chosen_id) {
+		if (const auto data = rme::tfs_rust::FindDataRoot(file.GetFullPath().ToStdWstring())) {
+			return FindServerMapClient(file, *data, chosen_id);
+		}
+
+		ClientVersion* client = chosen_id.empty() ? MatchClientByNumbers(ver) : ClientVersion::get(chosen_id);
+		bool certain = false;
+		if (rme::app::client_config::MustAskForClient(
+				false,
+				!chosen_id.empty(),
+				rme::app::client_config::HasConfiguredServerClient(ClientVersion::getCandidates()),
+				static_cast<uint32_t>(ver.otbm),
+				ver.items_major,
+				static_cast<uint32_t>(ver.client)
+			)) {
+			std::vector<ClientVersion*> clients = GetServerMapClients();
+			if (ClientVersion* standard = IsLoadedStandardClientFor(ver) ? g_version.getLoadedVersion() : client) {
+				clients.push_back(standard);
+			}
+			const auto answer = AskForClient(
+				wxstr(
+					std::format(
+						"Which client does {} need?\n\nThe file does not say it. For a copy of a TFS-RUST map choose a TFS-RUST client.\n"
+						"With the wrong client its items are wrong.",
+						nstr(file.GetFullName())
+					)
+				),
+				clients
+			);
+			if (!answer) {
+				return std::nullopt;
+			}
+			client = *answer;
+			certain = true;
+		}
+		return MapClient{
+			.client = client,
+			.item_catalog = client ? client->getItemCatalogSource() : ItemCatalogSource{},
+			.certain = certain,
+		};
+	}
+
+	void RememberServerMap(const ClientVersion& client, const FileName& file) {
+		auto candidates = ClientVersion::getCandidates();
+		rme::app::client_config::AssignServerMap(candidates, client.getID(), MapStem(file));
+		const ClientVersionList saved = ClientVersion::getAll();
+		for (size_t i = 0; i < saved.size(); ++i) {
+			saved[i]->setServerMaps(std::move(candidates[i].serverMaps));
+		}
+		if (!ClientVersion::saveVersions()) {
+			DialogUtil::PopupDialog(
+				g_gui.root,
+				"Warning",
+				wxstr(
+					std::format(
+						"The client for {} could not be saved in saved_clients.toml.\nThe editor may ask for it again after a restart.",
+						nstr(file.GetFullName())
+					)
+				),
+				wxOK
+			);
+		}
+	}
 
 } // namespace
 
@@ -275,10 +430,8 @@ std::optional<MapVersionID> EditorManager::ForceLoadReferenceOtbm() const
     return SelectForceLoadReferenceOtbm(candidates);
 }
 
-bool EditorManager::SwitchClientVersionForLoad(ClientVersion& target)
-{
-    wxString error;
-	const ItemCatalogSource item_catalog = target.getItemCatalogSource();
+bool EditorManager::SwitchClientVersionForLoad(ClientVersion& target, const ItemCatalogSource& item_catalog) {
+	wxString error;
 	if (!g_version.CheckModularClientData(target, item_catalog, error)) {
 		g_status.SetStatusText("Failed to switch client version.");
         DialogUtil::PopupDialog(g_gui.root, "Cannot Switch Client", error, wxOK | wxICON_WARNING);
@@ -524,28 +677,31 @@ bool EditorManager::LoadMap(const FileName& fileName, const MapLoadOptions& init
 			throw std::runtime_error(std::format("Could not open file \"{}\".\nThis is not a valid OTBM file or it does not exist.", nstr(fileName.GetFullPath())));
 		}
 
-		ClientVersion* target = nullptr;
-		if (load_options.hasSelectedClient()) {
-            target = ClientVersion::get(load_options.selected_client_id);
-        } else {
-            target = ClientVersion::getByItemsVersionOrCatalog(ver.items_major, ver.client);
-            if (!target) {
-                target = ClientVersion::getBestMatchOrCatalog(ver.client);
-            }
-        }
+		const auto map_client = FindMapClient(fileName, ver, load_options.selected_client_id);
+		if (!map_client) {
+			g_status.SetStatusText("Map load cancelled.");
+			return false;
+		}
+		ClientVersion* target = map_client->client;
+		const ItemCatalogSource& item_catalog = map_client->item_catalog;
+		if (map_client->certain) {
+			load_options.selected_client_id = target->getID();
+		}
 
-        ClientVersion* current = g_version.getLoadedVersion();
-        const MapLoadDecisionInput decision_input {
-            .loaded_client_id = current ? current->getID() : "",
-            .resolved_target_id = target ? target->getID() : "",
-            .loaded_protocol = current ? current->getProtocolID() : 0,
-            .loaded_items_major = current ? static_cast<uint32_t>(current->getOTBVersion().format_version) : 0,
-            .map_protocol = ver.client,
-            .map_items_major = ver.items_major,
-            .options = load_options,
-        };
+		ClientVersion* current = g_version.getLoadedVersion();
+		const MapLoadDecisionInput decision_input{
+			.loaded_client_id = current ? current->getID() : "",
+			.resolved_target_id = target ? target->getID() : "",
+			.loaded_protocol = current ? current->getProtocolID() : 0,
+			.loaded_items_major = current ? static_cast<uint32_t>(current->getOTBVersion().format_version) : 0,
+			.map_protocol = ver.client,
+			.map_items_major = ver.items_major,
+			.options = load_options,
+			.map_catalog = item_catalog,
+			.loaded_catalog = g_version.getLoadedItemCatalog(),
+		};
 
-        const auto decision = DecideMapLoadAction(decision_input);
+		const auto decision = DecideMapLoadAction(decision_input);
         if (decision.resolution == MapLoadResolution::UnsupportedVersion) {
             if (load_options.hasSelectedClient()) {
                 throw std::runtime_error(std::format("Unsupported client selection: {}", load_options.selected_client_id));
@@ -555,7 +711,7 @@ bool EditorManager::LoadMap(const FileName& fileName, const MapLoadOptions& init
 
         if (decision.resolution == MapLoadResolution::PromptMismatch) {
             wxString modular_error;
-			const bool has_modular_data = g_version.CheckModularClientData(*target, target->getItemCatalogSource(), modular_error);
+			const bool has_modular_data = g_version.CheckModularClientData(*target, item_catalog, modular_error);
 			const bool has_configured_paths = target->hasConfiguredClientPath() && target->getClientPath().DirExists();
             const SwitchPreconditionStatus switch_status = EvaluateSwitchPrecondition(SwitchPreconditionInput {
                 .is_same_client = current->getID() == target->getID(),
@@ -572,27 +728,27 @@ bool EditorManager::LoadMap(const FileName& fileName, const MapLoadOptions& init
                 // Re-read loaded version in case another load ran while the modal dialog was open.
                 ClientVersion* active_current = g_version.getLoadedVersion();
                 if (!active_current) {
-                    if (!SwitchClientVersionForLoad(*target)) {
-                        return false;
-                    }
-                } else {
+					if (!SwitchClientVersionForLoad(*target, item_catalog)) {
+						return false;
+					}
+				} else {
                     load_options.selected_client_id = active_current->getID();
                     load_options.force_client_mismatch = true;
                     load_options.reference_otbm = ForceLoadReferenceOtbm();
                 }
             } else if (choice == ClientMismatchChoice::SwitchVersion) {
-                if (!SwitchClientVersionForLoad(*target)) {
-                    return false;
-                }
-            } else {
+				if (!SwitchClientVersionForLoad(*target, item_catalog)) {
+					return false;
+				}
+			} else {
                 g_status.SetStatusText("Map load cancelled.");
                 return false;
             }
         } else if (decision.requires_switch) {
-            if (!SwitchClientVersionForLoad(*target)) {
-                return false;
-            }
-        }
+			if (!SwitchClientVersionForLoad(*target, item_catalog)) {
+				return false;
+			}
+		}
 
         if (MapTab* active_tab = GetCurrentMapTab();
             active_tab && active_tab->IsUniqueReference() && active_tab->GetMap() && !IsRealOpenMap(*active_tab->GetMap())) {
@@ -600,7 +756,11 @@ bool EditorManager::LoadMap(const FileName& fileName, const MapLoadOptions& init
         }
 
         editor = EditorFactory::LoadFromFile(g_gui.copybuffer, fileName, load_options);
-    } catch (std::runtime_error& e) {
+		// A map that could not be read has no file.
+		if (map_client->remember && editor->map.hasFile()) {
+			RememberServerMap(*target, fileName);
+		}
+	} catch (std::runtime_error& e) {
         g_status.SetStatusText("Failed to load map.");
 		DialogUtil::PopupDialog(g_gui.root, "Error!", wxString(e.what(), wxConvUTF8), wxOK);
 		return false;

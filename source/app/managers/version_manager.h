@@ -51,6 +51,11 @@ public:
 		return last_missing_items;
 	}
 
+	/// The item list of the loaded client. Empty for a client without items.ron.
+	[[nodiscard]] const ItemCatalogSource& getLoadedItemCatalog() const noexcept {
+		return loaded_item_catalog;
+	}
+
 	// Check if the last loaded version uses OTB
 	bool lastLoadHasOtb() const {
 		return last_load_has_otb;

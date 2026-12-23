@@ -11,6 +11,8 @@
 #include <string_view>
 #include <vector>
 
+#include "app/client_config/client_version_selector.h"
+
 namespace rme::ui::welcome {
 
 	struct StartupPathDisplay {
@@ -33,6 +35,20 @@ namespace rme::ui::welcome {
 		uint32_t otbMajor = 0;
 		uint32_t otbMinor = 0;
 		bool isDefault = false;
+		bool usesItemsRon = false;
+	};
+
+	struct StartupMapHeader {
+		uint32_t itemsMajor = 0;
+		uint32_t itemsMinor = 0;
+		uint32_t otbmVersion = 0; // as shown, one more than in the file
+		bool inServerFolder = false;
+	};
+
+	enum class StartupClientFit {
+		Mismatch,
+		Possible, // only the user can say whether this is a copy of a server map
+		Match,
 	};
 
 	/// Splits a map path into a prominent filename and a compact trailing folder summary.
@@ -154,7 +170,32 @@ namespace rme::ui::welcome {
 		return supported ? FieldCompatHighlight::Match : FieldCompatHighlight::Mismatch;
 	}
 
-	/// Chooses the active client index honoring Manual mode or matching the selected map in Auto mode.
+	[[nodiscard]] constexpr StartupClientFit
+	EvaluateStartupClientFit(const StartupClientCandidate& client, const StartupMapHeader& map) noexcept {
+		if (map.inServerFolder) {
+			return client.usesItemsRon ? StartupClientFit::Match : StartupClientFit::Mismatch;
+		}
+		if (client.usesItemsRon) {
+			const bool possible
+				= map.otbmVersion > 0 && app::client_config::HasServerMapHeader(map.otbmVersion - 1, map.itemsMajor, map.itemsMinor);
+			return possible ? StartupClientFit::Possible : StartupClientFit::Mismatch;
+		}
+		const bool same = client.otbMajor == map.itemsMajor && client.otbMinor == map.itemsMinor;
+		return same ? StartupClientFit::Match : StartupClientFit::Mismatch;
+	}
+
+	/// The active client for a map inside a server folder. `mapClient` is the one SelectServerMapProfileId names.
+	[[nodiscard]] inline std::optional<std::size_t> SelectStartupServerMapClient(
+		std::span<const StartupClientCandidate> clients,
+		std::optional<std::size_t> mapClient,
+		std::optional<std::size_t> currentManualIndex,
+		ClientMatchMode mode
+	) noexcept {
+		const bool chosen = mode == ClientMatchMode::Manual && currentManualIndex.has_value() && *currentManualIndex < clients.size();
+		return chosen && clients[*currentManualIndex].usesItemsRon ? currentManualIndex : mapClient;
+	}
+
+	/// Chooses the active client index for a map outside a server folder, honoring Manual mode or matching the map in Auto mode.
 	[[nodiscard]] inline std::optional<std::size_t> SelectStartupClientIndex(
 		std::span<const StartupClientCandidate> clients,
 		std::optional<uint32_t> mapItemsMajor,
@@ -173,7 +214,7 @@ namespace rme::ui::welcome {
 
 		if (mapItemsMajor.has_value() && mapItemsMinor.has_value()) {
 			for (std::size_t i = 0; i < clients.size(); ++i) {
-				if (clients[i].otbMajor == *mapItemsMajor && clients[i].otbMinor == *mapItemsMinor) {
+				if (!clients[i].usesItemsRon && clients[i].otbMajor == *mapItemsMajor && clients[i].otbMinor == *mapItemsMinor) {
 					return i;
 				}
 			}
@@ -181,7 +222,7 @@ namespace rme::ui::welcome {
 
 		if (mapItemsMinor.has_value()) {
 			for (std::size_t i = 0; i < clients.size(); ++i) {
-				if (clients[i].otbMinor == *mapItemsMinor) {
+				if (!clients[i].usesItemsRon && clients[i].otbMinor == *mapItemsMinor) {
 					return i;
 				}
 			}

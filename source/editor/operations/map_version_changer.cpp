@@ -40,20 +40,8 @@ namespace {
 
     ClientVersion* ResolveConversionTarget(const MapVersion& new_ver, const ClientVersionID& preferred_client_id)
     {
-        std::vector<rme::app::client_config::ClientVersionCandidate> candidates;
-        for (const auto* cv : ClientVersion::getAll()) {
-            if (!cv) {
-                continue;
-            }
-            candidates.push_back(rme::app::client_config::ClientVersionCandidate {
-                .id = cv->getName(),
-                .otbMajor = cv->getOtbMajor(),
-                .otbId = static_cast<uint32_t>(cv->getOtbId()),
-                .visible = cv->isVisible(),
-                .hasConfiguredPath = cv->hasConfiguredClientPath(),
-            });
-        }
-        const ClientVersion* latest = ClientVersion::getLatestVersion();
+		const auto candidates = ClientVersion::getCandidates();
+		const ClientVersion* latest = ClientVersion::getLatestVersion();
         const std::string_view latestId = latest ? std::string_view(latest->getName()) : std::string_view {};
         const auto selectedId = rme::app::client_config::SelectMapConversionTargetId(
             candidates, preferred_client_id, new_ver.items_major, static_cast<uint32_t>(new_ver.client), latestId

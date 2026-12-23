@@ -5,10 +5,11 @@
 #ifndef RME_UI_DIALOG_UTIL_H_
 #define RME_UI_DIALOG_UTIL_H_
 
+#include <wx/wx.h>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
-#include <wx/wx.h>
 
 class DialogUtil {
 public:
@@ -17,6 +18,15 @@ public:
 
 	// Asks before something is lost. Cancel is the default; true when the user chose the other button.
 	static bool ConfirmDialog(const wxString& title, const wxString& text, const wxString& confirm_label);
+
+	// Lets the user pick one of `choices`. Nothing when cancelled.
+	[[nodiscard]] static std::optional<size_t> ChoiceDialog(
+		wxWindow* parent,
+		const wxString& title,
+		const wxString& text,
+		const std::vector<std::string>& choices,
+		size_t preselected
+	);
 
 	static void ListDialog(wxWindow* parent, wxString title, const std::vector<std::string>& vec);
 	static void ListDialog(const wxString& title, const std::vector<std::string>& vec) {

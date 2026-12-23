@@ -2,6 +2,7 @@
 #define RME_MAP_LOAD_DECISION_H_
 
 #include "editor/persistence/map_load_options.h"
+#include "item_definitions/core/item_definition_types.h"
 #include "map/map_version_id.h"
 #include <cstdint>
 #include <optional>
@@ -22,6 +23,8 @@ struct MapLoadDecisionInput {
     int map_protocol = 0;
     uint32_t map_items_major = 0;
     MapLoadOptions options;
+	ItemCatalogSource map_catalog; // empty for a client without items.ron
+	ItemCatalogSource loaded_catalog;
 };
 
 struct MapLoadDecisionResult {
@@ -65,6 +68,14 @@ IsClientCompatibleWithMap(int loaded_protocol, uint32_t loaded_items_major, int 
             .requires_switch = true,
         };
     }
+
+	// The loaded items are not those of the map, whatever the client is called. There is nothing to choose here.
+	if (input.map_catalog != input.loaded_catalog) {
+		return MapLoadDecisionResult{
+			.resolution = MapLoadResolution::ProceedDirectly,
+			.requires_switch = true,
+		};
+	}
 
 	// If the user already provided an explicit client version in options, respect it.
 	if (input.options.hasSelectedClient()) {

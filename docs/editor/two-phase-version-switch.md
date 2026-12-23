@@ -16,7 +16,7 @@ Don't:
 ## 3. Minimal Usage
 ```cpp
 PreparedVersionLoad prepared;
-if (!g_version.PrepareVersionLoad(target.getID(), target.getItemCatalogSource(), prepared, error, warnings)) {
+if (!g_version.PrepareVersionLoad(target.getID(), item_catalog, prepared, error, warnings)) {
 	return false; // Active tabs and loaded client remain untouched
 }
 if (!CloseAllEditors()) {

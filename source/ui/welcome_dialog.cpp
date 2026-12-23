@@ -9,6 +9,7 @@
 #include <wx/menu.h>
 #include <wx/utils.h>
 
+#include "app/client_config/client_version_selector.h"
 #include "app/client_version.h"
 #include "app/definitions.h"
 #include "app/main.h"
@@ -39,13 +40,48 @@ constexpr int ID_CTX_OPEN_FOLDER = wxID_HIGHEST + 108;
 constexpr int ID_CTX_REMOVE_RECENT = wxID_HIGHEST + 109;
 constexpr int ID_CTX_CLEAR_MISSING = wxID_HIGHEST + 110;
 
-bool DoesClientMatchMap(const ClientVersion* client, const OTBMStartupPeekResult* map_info)
-{
-    if (!client || !map_info || map_info->has_error) {
-        return false;
-    }
-    return client->getOtbMajor() == map_info->items_major_version && client->getOtbId() == map_info->items_minor_version;
+rme::ui::welcome::StartupClientCandidate ToStartupCandidate(const ClientVersion* client, bool is_default) {
+	if (!client) {
+		return {.isDefault = is_default};
 	}
+	return {
+		.otbMajor = client->getOtbMajor(),
+		.otbMinor = static_cast<uint32_t>(client->getOtbId()),
+		.isDefault = is_default,
+		.usesItemsRon = client->getItemDefinitionMode() == ItemDefinitionMode::DatRon,
+	};
+}
+
+rme::ui::welcome::StartupClientFit EvaluateClientFit(const ClientVersion* client, const OTBMStartupPeekResult* map_info) {
+	if (!client || !map_info || map_info->has_error) {
+		return rme::ui::welcome::StartupClientFit::Mismatch;
+	}
+	return rme::ui::welcome::EvaluateStartupClientFit(
+		ToStartupCandidate(client, false),
+		{
+			.itemsMajor = map_info->items_major_version,
+			.itemsMinor = map_info->items_minor_version,
+			.otbmVersion = static_cast<uint32_t>(map_info->otbm_version),
+			.inServerFolder = map_info->in_server_folder,
+		}
+	);
+}
+
+/// Reading the map with a client the user did not choose for it could be wrong without any sign of it.
+bool MayBeServerMap(const OTBMStartupPeekResult* map_info) {
+	if (!map_info || map_info->has_error) {
+		return false;
+	}
+	return map_info->in_server_folder
+		|| rme::app::client_config::MustAskForClient(
+			   false,
+			   false,
+			   rme::app::client_config::HasConfiguredServerClient(ClientVersion::getCandidates()),
+			   static_cast<uint32_t>(map_info->otbm_version - 1),
+			   map_info->items_major_version,
+			   map_info->items_minor_version
+		);
+}
 
 std::vector<StartupConfiguredClientEntry> CollectConfiguredClients()
 {
@@ -130,7 +166,9 @@ void WelcomeDialog::RefreshConfiguredClients(const std::optional<std::string>& p
     m_configured_clients = CollectConfiguredClients();
 	RefreshClientList();
 
-	if (!selected_client_id.empty()) {
+	// The rule for a server map may name another client now.
+	const bool match_again = m_match_mode == rme::ui::welcome::ClientMatchMode::Auto && MayBeServerMap(GetSelectedMapInfo());
+	if (!selected_client_id.empty() && !match_again) {
 		const auto selected_it = std::ranges::find_if(m_configured_clients, [&](const auto& entry) {
 			return entry.client != nullptr && entry.client->getID() == selected_client_id;
 		});
@@ -141,7 +179,7 @@ void WelcomeDialog::RefreshConfiguredClients(const std::optional<std::string>& p
 		}
 	}
 
-    m_match_mode = rme::ui::welcome::ClientMatchMode::Auto;
+	m_match_mode = rme::ui::welcome::ClientMatchMode::Auto;
     AutoSelectMatchingClient();
     RefreshMapInfoPanel();
     RefreshClientInfoPanel();
@@ -589,9 +627,12 @@ void WelcomeDialog::RefreshClientList() {
 	std::vector<StartupListItem> items;
 	items.reserve(m_configured_clients.size());
 
-	for (const auto& client_entry : m_configured_clients) {
-        const bool matches_map = DoesClientMatchMap(client_entry.client, map_info);
-        wxString badge_text;
+	const std::optional<size_t> server_map_client = map_info && map_info->in_server_folder ? FindServerMapClient() : std::nullopt;
+	for (size_t index = 0; index < m_configured_clients.size(); ++index) {
+		const auto& client_entry = m_configured_clients[index];
+		const bool matches_map = EvaluateClientFit(client_entry.client, map_info) == rme::ui::welcome::StartupClientFit::Match
+			&& server_map_client.value_or(index) == index;
+		wxString badge_text;
         wxColour badge_colour = wxNullColour;
         if (client_entry.is_default && matches_map) {
             badge_text = "Default | Match";
@@ -677,7 +718,8 @@ void WelcomeDialog::RefreshFooterState() {
         m_status_badge->SetToolTip(BuildCompatibilityTooltip());
     }
 
-	const bool mismatch = status == StartupCompatibilityStatus::ForceRequired || status == StartupCompatibilityStatus::Forced;
+	const bool mismatch
+		= IsForceLoadOffered() && (status == StartupCompatibilityStatus::ForceRequired || status == StartupCompatibilityStatus::Forced);
 	if (!mismatch && m_force_load_checkbox->GetValue()) {
 		m_force_load_checkbox->SetValue(false);
 	}
@@ -740,7 +782,10 @@ void WelcomeDialog::SetSelectedClientIndex(int index, rme::ui::welcome::ClientMa
     }
 
     m_match_mode = mode;
-    RefreshMapInfoPanel();
+	if (mode == rme::ui::welcome::ClientMatchMode::Manual) {
+		m_client_chosen_for = GetSelectedMapPath();
+	}
+	RefreshMapInfoPanel();
 	RefreshClientInfoPanel();
 	RefreshFooterState();
 }
@@ -755,22 +800,23 @@ void WelcomeDialog::AutoSelectMatchingClient() {
     std::vector<rme::ui::welcome::StartupClientCandidate> candidates;
     candidates.reserve(m_configured_clients.size());
     for (const auto& entry : m_configured_clients) {
-        candidates.push_back({
-            entry.client ? entry.client->getOtbMajor() : 0,
-            entry.client ? entry.client->getOtbId() : 0,
-            entry.is_default,
-		});
+		candidates.push_back(ToStartupCandidate(entry.client, entry.is_default));
 	}
 
     const OTBMStartupPeekResult* info = GetSelectedMapInfo();
-    const std::optional<uint32_t> major = (info && !info->has_error) ? std::optional<uint32_t>(info->items_major_version) : std::nullopt;
+	if (MayBeServerMap(info) && m_client_chosen_for != GetSelectedMapPath()) {
+		m_match_mode = rme::ui::welcome::ClientMatchMode::Auto;
+	}
+	const std::optional<uint32_t> major = (info && !info->has_error) ? std::optional<uint32_t>(info->items_major_version) : std::nullopt;
     const std::optional<uint32_t> minor = (info && !info->has_error) ? std::optional<uint32_t>(info->items_minor_version) : std::nullopt;
     const std::optional<size_t> manual_idx
         = m_selected_client_index >= 0 ? std::optional<size_t>(static_cast<size_t>(m_selected_client_index)) : std::nullopt;
 
-    const std::optional<size_t> chosen = rme::ui::welcome::SelectStartupClientIndex(candidates, major, minor, manual_idx, m_match_mode);
+	const std::optional<size_t> chosen = info && info->in_server_folder
+		? rme::ui::welcome::SelectStartupServerMapClient(candidates, FindServerMapClient(), manual_idx, m_match_mode)
+		: rme::ui::welcome::SelectStartupClientIndex(candidates, major, minor, manual_idx, m_match_mode);
 
-    m_selected_client_index = chosen.has_value() ? static_cast<int>(*chosen) : wxNOT_FOUND;
+	m_selected_client_index = chosen.has_value() ? static_cast<int>(*chosen) : wxNOT_FOUND;
     m_client_list->SetSelection(m_selected_client_index);
     if (m_selected_client_index != wxNOT_FOUND && !m_client_list->IsRowVisible(static_cast<size_t>(m_selected_client_index))) {
         m_client_list->ScrollToRow(static_cast<size_t>(m_selected_client_index));
@@ -815,18 +861,18 @@ bool WelcomeDialog::AttemptLoad(bool show_message) {
 	const StartupCompatibilityStatus status = GetCompatibilityStatus();
 	if (status == StartupCompatibilityStatus::ForceRequired) {
 		if (show_message) {
-            DialogUtil::PopupDialog(
-                this, "Client Mismatch", "The selected client does not match the map items version. Enable Force Load to continue.",
-                wxOK | wxICON_WARNING
-            );
+			const wxString message = IsForceLoadOffered()
+				? wxString("The selected client does not match the map items version. Enable Force Load to continue.")
+				: BuildCompatibilityMessage();
+			DialogUtil::PopupDialog(this, "Client Mismatch", message, wxOK | wxICON_WARNING);
 		}
 		return false;
 	}
 
-	m_pending_load_request = StartupLoadRequest {
-        entry.path,
-		MapLoadOptions {
-			.selected_client_id = selected_client->getID(),
+	m_pending_load_request = StartupLoadRequest{
+		entry.path,
+		MapLoadOptions{
+			.selected_client_id = LoadAsksForClient() ? ClientVersionID{} : selected_client->getID(),
 			.force_client_mismatch = status == StartupCompatibilityStatus::Forced,
 		},
 	};
@@ -964,6 +1010,31 @@ ClientVersion* WelcomeDialog::GetSelectedClient() const {
     return m_configured_clients[static_cast<size_t>(m_selected_client_index)].client;
 }
 
+wxString WelcomeDialog::GetSelectedMapPath() const {
+	if (m_selected_map_index < 0 || m_selected_map_index >= static_cast<int>(m_recent_maps.size())) {
+		return {};
+	}
+	return m_recent_maps[static_cast<size_t>(m_selected_map_index)].path;
+}
+
+bool WelcomeDialog::LoadAsksForClient() const {
+	const OTBMStartupPeekResult* map_info = GetSelectedMapInfo();
+	return m_match_mode == rme::ui::welcome::ClientMatchMode::Auto && MayBeServerMap(map_info) && !map_info->in_server_folder;
+}
+
+std::optional<size_t> WelcomeDialog::FindServerMapClient() const {
+	const std::string stem = nstr(wxFileName(GetSelectedMapPath()).GetName());
+	const auto id = rme::app::client_config::SelectServerMapProfileId(ClientVersion::getCandidates(), stem);
+	const auto found = std::ranges::find_if(m_configured_clients, [&](const auto& entry) { return id && entry.client->getID() == *id; });
+	return found == m_configured_clients.end() ? std::nullopt : std::optional(static_cast<size_t>(found - m_configured_clients.begin()));
+}
+
+bool WelcomeDialog::IsForceLoadOffered() const {
+	const OTBMStartupPeekResult* map_info = GetSelectedMapInfo();
+	const ClientVersion* client = GetSelectedClient();
+	return !(map_info && map_info->in_server_folder) && !(client && client->getItemDefinitionMode() == ItemDefinitionMode::DatRon);
+}
+
 StartupCompatibilityStatus WelcomeDialog::GetCompatibilityStatus() const {
     if (m_selected_map_index != wxNOT_FOUND && m_selected_map_index < static_cast<int>(m_recent_maps.size())
         && !m_recent_maps[static_cast<size_t>(m_selected_map_index)].exists) {
@@ -980,11 +1051,11 @@ StartupCompatibilityStatus WelcomeDialog::GetCompatibilityStatus() const {
 		return StartupCompatibilityStatus::MapError;
 	}
 
-    const bool matches = DoesClientMatchMap(client, map_info);
-	if (matches) {
+	if (LoadAsksForClient() || EvaluateClientFit(client, map_info) != rme::ui::welcome::StartupClientFit::Mismatch) {
 		return StartupCompatibilityStatus::Compatible;
 	}
-	return m_force_load_checkbox->GetValue() ? StartupCompatibilityStatus::Forced : StartupCompatibilityStatus::ForceRequired;
+	return IsForceLoadOffered() && m_force_load_checkbox->GetValue() ? StartupCompatibilityStatus::Forced
+																	 : StartupCompatibilityStatus::ForceRequired;
 }
 
 wxString WelcomeDialog::BuildCompatibilityMessage() const {
@@ -1005,16 +1076,34 @@ wxString WelcomeDialog::BuildCompatibilityMessage() const {
 	if (map_info->has_error) {
         return "Map header unreadable. Select a valid OTBM file.";
 	}
+	if (!client && map_info->in_server_folder) {
+		return BuildServerMapMessage();
+	}
 	if (!client) {
         return "Configure or select a client to continue.";
 	}
 
 	switch (GetCompatibilityStatus()) {
 		case StartupCompatibilityStatus::Compatible:
-            return "Client matches map items version. Ready to load.";
+			if (LoadAsksForClient()) {
+				return "This may be a copy of a TFS-RUST map. The editor will ask for its client.";
+			}
+			if (map_info->in_server_folder) {
+				return "TFS-RUST map. Ready to load.";
+			}
+			if (EvaluateClientFit(client, map_info) == rme::ui::welcome::StartupClientFit::Possible) {
+				return "Will be read as a copy of a TFS-RUST map.";
+			}
+			return "Client matches map items version. Ready to load.";
 		case StartupCompatibilityStatus::Forced:
             return "Client mismatch ignored (Force Load enabled).";
 		case StartupCompatibilityStatus::ForceRequired:
+			if (map_info->in_server_folder) {
+				return "This TFS-RUST map needs a client that reads items.ron.";
+			}
+			if (!IsForceLoadOffered()) {
+				return "This client only reads TFS-RUST maps. Choose another one.";
+			}
 			return wxstr(std::format(
                 "Mismatch: map expects {}.{}, client provides {}.{}. Enable Force Load.", map_info->items_major_version,
                 map_info->items_minor_version, client->getOtbMajor(), client->getOtbId()
@@ -1027,17 +1116,30 @@ wxString WelcomeDialog::BuildCompatibilityMessage() const {
 	}
 }
 
+wxString WelcomeDialog::BuildServerMapMessage() const {
+	const auto candidates = ClientVersion::getCandidates();
+	const std::string stem = nstr(wxFileName(GetSelectedMapPath()).GetName());
+	if (const auto id = rme::app::client_config::SelectServerMapProfileId(candidates, stem)) {
+		return wxstr(std::format("Set the folder of client {} in Client Configuration.", *id));
+	}
+	if (!rme::app::client_config::HasConfiguredServerClient(candidates)) {
+		return "This TFS-RUST map needs a client that reads items.ron. Add one in Client Configuration.";
+	}
+	return "Select the client for this TFS-RUST map. The editor remembers it.";
+}
+
 wxString WelcomeDialog::BuildCompatibilityTooltip() const
 {
     const OTBMStartupPeekResult* map_info = GetSelectedMapInfo();
     ClientVersion* client = GetSelectedClient();
-    if (map_info && !map_info->has_error && client && GetCompatibilityStatus() == StartupCompatibilityStatus::ForceRequired) {
-        return wxstr(std::format(
+	if (map_info && !map_info->has_error && client && IsForceLoadOffered()
+		&& GetCompatibilityStatus() == StartupCompatibilityStatus::ForceRequired) {
+		return wxstr(std::format(
             "Map header expects items {}.{} while client '{}' provides {}.{}. Enable Force Load to load anyway.",
             map_info->items_major_version, map_info->items_minor_version, client->getName(), client->getOtbMajor(), client->getOtbId()
         ));
-    }
-    return BuildCompatibilityMessage();
+	}
+	return BuildCompatibilityMessage();
 }
 
 int WelcomeDialog::VisibleIndexToModelIndex(int visible_index) const

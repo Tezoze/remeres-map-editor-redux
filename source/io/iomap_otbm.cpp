@@ -41,6 +41,7 @@
 #include "io/iomap_otbm.h"
 #include "io/map_xml_io.h"
 #include "io/otbm/item_serialization_otbm.h"
+#include "io/tfs_rust_data.h"
 
 // New specialized serialization classes
 #include "io/otbm/header_serialization_otbm.h"
@@ -175,6 +176,7 @@ bool IOMapOTBM::peekStartupInfo(const FileName& identifier, OTBMStartupPeekResul
 	}
 
 	out_info.is_compressed = Compression::isGzipFile(toPath(identifier));
+	out_info.in_server_folder = rme::tfs_rust::FindDataRoot(toPath(identifier)).has_value();
 
 	const auto parsed = parseHeaderPrefix(identifier, [&](NodeFileReadHandle& f) { return HeaderSerializationOTBM::peekStartupInfo(f, out_info); });
 	if (!parsed) {

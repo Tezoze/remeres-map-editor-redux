@@ -18,6 +18,7 @@
 #include <spdlog/spdlog.h>
 #include <wx/datetime.h>
 
+#include <wx/choicdlg.h>
 #include <wx/clipbrd.h>
 #include <wx/dataobj.h>
 #include <wx/file.h>
@@ -191,6 +192,25 @@ bool DialogUtil::ConfirmDialog(const wxString& title, const wxString& text, cons
 	wxMessageDialog dlg(static_cast<wxApp*>(wxTheApp)->GetTopWindow(), text, title, wxOK | wxCANCEL | wxCANCEL_DEFAULT | wxICON_WARNING);
 	dlg.SetOKLabel(confirm_label);
 	return dlg.ShowModal() == wxID_OK;
+}
+
+std::optional<size_t> DialogUtil::ChoiceDialog(
+	wxWindow* parent,
+	const wxString& title,
+	const wxString& text,
+	const std::vector<std::string>& choices,
+	size_t preselected
+) {
+	wxArrayString labels;
+	for (const std::string& choice : choices) {
+		labels.Add(wxstr(choice));
+	}
+	wxSingleChoiceDialog dlg(parent, text, title, labels);
+	dlg.SetSelection(static_cast<int>(preselected));
+	if (dlg.ShowModal() != wxID_OK) {
+		return std::nullopt;
+	}
+	return static_cast<size_t>(dlg.GetSelection());
 }
 
 void DialogUtil::LoadWarningsDialog(wxWindow* parent, const wxString& title, const std::vector<std::string>& warnings) {
