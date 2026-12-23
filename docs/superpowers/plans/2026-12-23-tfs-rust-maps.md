@@ -467,10 +467,10 @@ Rules for `TfsRust` only:
 - `merge` of two tiles with spawns appends the entries, and so does `importSpawns`.
 - Until Task 22 nothing may change a spawn on these maps except move, copy, paste and delete. Creature and spawn brushes do not draw. The spawn window, the radius field of the docked panel, the bulk radius and timer commands and "Validate Spawns" are disabled: they would cut radius 50 to 30. Lua `setSpawn` and `setCreature` raise an error.
 
-- [ ] **Step 1: Write the failing tests.** `test_spawn_home_xml`: `round_trip_is_byte_identical` on a text with 18 equal monsters, radius 0, 50, 99 and 5000, an NPC with and without direction, a comment in and between blocks, a `<monsters>` group, a `<tvpspawn>`, an entry without `spawntime`, an unknown attribute and blocks out of order. The same text also goes through `MapXMLIO::loadSpawns(Map&, const wxFileName&)`. `test_spawn_homes`: `loading_radius_5000_touches_no_tiles` (tile and floor count unchanged), `move_copy_paste_undo_keep_entries`, `paste_onto_spawn_joins_entries`, `old_spawn_tools_leave_radius_alone`, `leftover_creature_stops_save`, `standard_map_spawns_unchanged`.
-- [ ] **Step 2: Run and see them fail.**
-- [ ] **Step 3: Implement.** Branch at the top of `loadSpawns(Map&, pugi::xml_document&)` and `saveSpawns(...)`.
-- [ ] **Step 4: Run and see them pass.** Then with real files (`[real]`): copies of both spawn files come back byte for byte, apart from one newline at the end of `spawns.xml`.
+- [x] **Step 1: Write the failing tests.** `test_spawn_home_xml`: `round_trip_is_byte_identical` on a text with 18 equal monsters, radius 0, 50, 99 and 5000, an NPC with and without direction, a comment in and between blocks, a `<monsters>` group, a `<tvpspawn>`, an entry without `spawntime`, an unknown attribute and blocks out of order. The same text also goes through `MapXMLIO::loadSpawns(Map&, const wxFileName&)`. `test_spawn_homes`: `loading_radius_5000_touches_no_tiles` (tile and floor count unchanged), `move_copy_paste_undo_keep_entries`, `paste_onto_spawn_joins_entries`, `old_spawn_tools_leave_radius_alone`, `leftover_creature_stops_save`, `standard_map_spawns_unchanged`.
+- [x] **Step 2: Run and see them fail.**
+- [x] **Step 3: Implement.** Branch at the top of `loadSpawns(Map&, pugi::xml_document&)` and `saveSpawns(...)`.
+- [x] **Step 4: Run and see them pass.** Then with real files (`[real]`): copies of both spawn files come back byte for byte, apart from one newline at the end of `spawns.xml`.
 
 ### Task 12: Houses keep their size and their file
 

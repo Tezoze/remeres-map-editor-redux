@@ -35,7 +35,8 @@ namespace EditorOperations {
 		template <typename PredicateFn, typename MutateFn>
 		[[nodiscard]] std::size_t ApplySelectedTileMutation(Editor& editor, PredicateFn&& should_mutate, MutateFn&& mutate_tile)
 		{
-			if (!editor.actionQueue) {
+			// The spawns of a TFS-RUST map cannot be edited yet.
+			if (!editor.actionQueue || editor.map.isTfsRust()) {
 				return 0;
 			}
 

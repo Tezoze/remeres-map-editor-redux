@@ -795,8 +795,9 @@ bool IOMapOTBM::saveMapToDisk(Map& map, const FileName& identifier) {
 		g_gui.SetLoadDone(percent, wxstr(std::format("Saving spawns ({})...", file)));
 	};
 
-	if (!MapXMLIO::saveSpawns(map, identifier, shouldAbortSave, on_spawn_progress)) {
-		spdlog::error("Failed to save spawns!");
+	if (const auto saved = MapXMLIO::saveSpawns(map, identifier, shouldAbortSave, on_spawn_progress); !saved) {
+		spdlog::error("Failed to save spawns! {}", saved.error());
+		errorstr = wxstr(saved.error());
 		return false;
 	}
 

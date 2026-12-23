@@ -515,6 +515,19 @@ TEST_CASE("compressed_server_map_counts_as_uncompressed", "[dat_ron][mark]") {
 	CHECK_FALSE(warned(standard));
 }
 
+TEST_CASE("warnings_of_the_spawn_file_reach_the_user", "[dat_ron][mark]") {
+	RonFixture fixture;
+	fixture.loadClient();
+	const FileName file = fixture.writeMap(fixture.root / "copy" / "a.otbm");
+	constexpr std::string_view kSpawn = R"(<spawn centerx="100" centery="100" centerz="7" radius="5" />)";
+	write(fixture.root / "copy" / "a-spawn.xml", std::format("<spawns>{0}{0}</spawns>", kSpawn));
+	CopyBuffer copybuffer;
+	const auto editor = EditorFactory::LoadFromFile(copybuffer, file);
+	REQUIRE(editor->map.getWarnings().size() == 1);
+	CHECK_THAT(editor->map.getWarnings()[0], ContainsSubstring("100, 100, 7"));
+	CHECK_FALSE(editor->map.hasChanged());
+}
+
 TEST_CASE("map_properties_keep_the_mark", "[dat_ron][mark]") {
 	RonFixture fixture;
 	fixture.loadClient();

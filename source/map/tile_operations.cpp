@@ -173,6 +173,7 @@ namespace TileOperations {
 	}
 
 	void merge(Tile* dest, Tile* src, const BaseMap* target_map) {
+		const bool server_map = target_map && target_map->isTfsRust();
 		if (src->isPZ()) {
 			dest->setPZ(true);
 		}
@@ -189,7 +190,11 @@ namespace TileOperations {
 		}
 
 		if (src->spawn) {
-			dest->spawn = std::move(src->spawn);
+			if (dest->spawn && server_map) {
+				dest->spawn->join(std::move(*src->spawn));
+			} else {
+				dest->spawn = std::move(src->spawn);
+			}
 		}
 		if (src->extra && (!target_map || target_map->supportsZones())) {
 			for (const uint16_t zoneId : src->getZoneIds()) {
@@ -218,7 +223,6 @@ namespace TileOperations {
 		}
 		src->extra.reset();
 
-		const bool server_map = target_map && target_map->isTfsRust();
 		const bool keep_order = server_map && dest->items.empty();
 		dest->items.reserve(dest->items.size() + src->items.size());
 		for (auto& item : src->items) {

@@ -5,6 +5,7 @@
 #ifndef RME_MAP_XML_IO_H_
 #define RME_MAP_XML_IO_H_
 
+#include <expected>
 #include <filesystem>
 #include <functional>
 #include <string>
@@ -36,7 +37,9 @@ public:
 	// shouldCancel is polled while the document is built; returning true aborts.
 	// report follows the whole stage, so the monster pass covers its first half
 	// and the NPC pass the second one.
-	static bool saveSpawns(const Map& map, const wxFileName& dir, const CancelCheck& shouldCancel = {}, const ProgressReport& report = {});
+	// The error is empty when the save was cancelled or a file could not be written.
+	static std::expected<void, std::string>
+	saveSpawns(Map& map, const wxFileName& dir, const CancelCheck& shouldCancel = {}, const ProgressReport& report = {});
 
 	// Houses
 	static bool loadHouses(Map& map, const wxFileName& dir);
@@ -58,6 +61,11 @@ public:
 	static std::pair<std::string, std::string> normalizeMapFilePaths(const wxFileName& dir, const std::string& filename);
 	// Where the companion file of the map is read and written.
 	static std::filesystem::path companionPath(const wxFileName& map_file, const std::string& filename);
+
+private:
+	// TFS-RUST maps keep each spawn with its creatures as the file has it.
+	static bool loadSpawnHomes(Map& map, const pugi::xml_document& doc);
+	static std::expected<void, std::string> buildSpawnHomes(Map& map, pugi::xml_document& doc);
 };
 
 #endif // RME_MAP_XML_IO_H_

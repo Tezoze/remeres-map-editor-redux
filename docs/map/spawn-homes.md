@@ -1,0 +1,37 @@
+# Spawns of a TFS-RUST Map
+
+## 1. Pattern & Key Files
+- `game/spawn_entry.h`: `SpawnEntry`, one creature of a spawn, and `SpawnRawBlock`, a part of the file kept as text. No map, no wx.
+- `io/spawn_home_xml.{h,cpp}`: `ReadSpawnFile` and `WriteSpawnFile`, the spawn file to plain data and back. No map, no wx.
+- `io/map_xml_io.cpp`: `loadSpawnHomes` and `buildSpawnHomes` move that data onto the map and off it.
+- `game/spawn.h`: `Spawn::entries`, `extra`, `file_order`, `getRadius()` and `join()`.
+- `map/map.h`: `Map::spawn_raw_blocks`, the parts that belong to no spawn.
+- `tests/test_spawn_home_xml.cpp`, `tests/test_spawn_homes.cpp` (tag `[real]` needs `RME_TFS_DATA`).
+
+## 2. When to Use It
+Do:
+- Read the creatures of a marked map (`map.isTfsRust()`) from `tile->spawn->entries`; `Tile::creature` is always empty there.
+- Use `getRadius()` when a missing radius matters. `getSize()` is 0 then.
+- Use `join()` when two spawns meet on one tile, or the creatures of one are lost.
+Don't:
+- Don't ask `TileLocation::getSpawnCount()` or `Map::getSpawnList()` on a marked map: covered tiles are not counted, because a radius of 5000 would create millions of floors.
+- Don't add an editing path around the locks. Until spawns can be edited as a whole, tools of standard maps would cut a radius or place a creature that belongs to no spawn.
+
+## 3. Minimal Usage
+```cpp
+if (map.isTfsRust() && tile->spawn) {
+	for (const SpawnEntry& entry : tile->spawn->entries) {
+		if (entry.kind != SpawnEntry::Kind::Raw) {
+			count(entry.name);
+		}
+	}
+}
+```
+
+## 4. Invariants & Pitfalls
+- A file is written back byte for byte, apart from one newline at its end. Whatever does not fit the fields exactly, such as `x="+1"`, a second `name` or `<tvpspawn>`, stays text. Never guess a value.
+- Two spawns with one centre become one with the larger radius, and the map gets a warning.
+- Saving fails when a tile has a `Tile::creature`, or when fewer parts were written than the map holds.
+- Order in the file is `file_order`, then position. New and imported spawns come last.
+- Importing a map does not take over its `spawn_raw_blocks`; the message at the end gives their number.
+- The brushes, windows, bulk commands, "Validate Spawns" and Lua setters refuse marked maps. Only move, copy, paste and delete change a spawn.

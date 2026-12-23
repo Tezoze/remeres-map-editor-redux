@@ -20,6 +20,21 @@
 #include "map/tile.h"
 #include "game/spawn.h"
 
+void Spawn::join(Spawn&& other) {
+	if (const auto radius = other.getRadius(); radius && radius > getRadius()) {
+		setSize(*radius);
+	}
+	std::ranges::move(other.entries, std::back_inserter(entries));
+	for (auto& attribute : other.extra) {
+		// Two attributes with one name would make the file unreadable.
+		if (!std::ranges::contains(extra, attribute.first, &SpawnAttributes::value_type::first)) {
+			extra.push_back(std::move(attribute));
+		}
+	}
+	file_order = std::min(file_order, other.file_order);
+	selected = selected || other.selected;
+}
+
 Spawns::Spawns() {
 	////
 }

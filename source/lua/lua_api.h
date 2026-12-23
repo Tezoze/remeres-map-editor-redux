@@ -43,6 +43,9 @@ namespace LuaAPI {
 	// For edits that no transaction records
 	void markMapChanged();
 
+	// Raises an error on a TFS-RUST map, whose spawns can only be moved, copied and deleted yet.
+	void requireEditableSpawns();
+
 	void registerColor(sol::state& lua);
 	void registerCreature(sol::state& lua);
 	void registerBrush(sol::state& lua);

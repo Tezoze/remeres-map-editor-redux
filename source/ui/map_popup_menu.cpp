@@ -65,7 +65,8 @@ namespace {
 		facts.can_paste = editor.copybuffer.canPaste();
 
 		for (const Tile* selected_tile : editor.selection.getTiles()) {
-			if (!selected_tile) {
+			// The spawns of a TFS-RUST map cannot be edited yet.
+			if (!selected_tile || editor.map.isTfsRust()) {
 				continue;
 			}
 			if (selected_tile->spawn && selected_tile->spawn->isSelected()) {

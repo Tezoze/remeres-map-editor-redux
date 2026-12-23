@@ -7,6 +7,7 @@
 #include <wx/wx.h>
 
 #include "ui/dialog_helper.h"
+#include "brushes/creature/creature_placement.h"
 #include "editor/editor.h"
 #include "editor/action_queue.h"
 #include "map/tile.h"
@@ -49,7 +50,8 @@ void DialogHelper::OpenProperties(Editor& editor, Tile* tile) {
 	std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(tile, editor.map);
 	wxDialog* w = nullptr;
 
-	if (new_tile->spawn && g_settings.getInteger(Config::SHOW_SPAWNS)) {
+	const bool spawns_locked = editor.map.isTfsRust();
+	if (new_tile->spawn && !spawns_locked && g_settings.getInteger(Config::SHOW_SPAWNS)) {
 		w = new SpawnPropertiesWindow(g_gui.root, &editor.map, new_tile.get(), new_tile->spawn.get());
 	} else if (new_tile->creature && g_settings.getInteger(Config::SHOW_CREATURES)) {
 		w = new CreaturePropertiesWindow(g_gui.root, &editor.map, new_tile.get(), new_tile->creature.get());
@@ -70,6 +72,8 @@ void DialogHelper::OpenProperties(Editor& editor, Tile* tile) {
 
 		if (item) {
 			w = CreateItemPropertiesDialog(g_gui.root, &editor.map, new_tile.get(), item);
+		} else if (new_tile->spawn && spawns_locked) {
+			g_gui.SetStatusText(CreaturePlacement::Describe(CreaturePlacement::Result::SpawnsLocked));
 		}
 	}
 

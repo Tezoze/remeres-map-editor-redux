@@ -96,6 +96,7 @@ bool Map::open(const std::string& file) {
 
 	generation = g_nextMapGeneration.fetch_add(1, std::memory_order_relaxed);
 	tilecount = 0;
+	warnings.clear();
 
 	IOMapOTBM maploader(getVersion());
 
@@ -103,7 +104,8 @@ bool Map::open(const std::string& file) {
 
 	mapVersion = maploader.version;
 
-	warnings = maploader.getWarnings();
+	// The readers of the companion files may already have added theirs.
+	std::ranges::copy(maploader.getWarnings(), std::back_inserter(warnings));
 
 	if (!success) {
 		error = maploader.getError();

@@ -20,7 +20,6 @@ SpawnPropertyPanel::SpawnPropertyPanel(wxWindow* parent) :
 
 	radius_sizer = new wxStaticBoxSizer(wxVERTICAL, this, "Spawn Radius");
 	radius_spin = new wxSpinCtrl(radius_sizer->GetStaticBox(), wxID_ANY);
-	radius_spin->SetRange(1, 99);
 	radius_sizer->Add(radius_spin, wxSizerFlags(1).Expand().Border(wxALL, 5));
 
 	main_sizer->Add(radius_sizer, wxSizerFlags().Expand().Border(wxALL, 5));
@@ -44,7 +43,11 @@ void SpawnPropertyPanel::SetSpawn(Spawn* spawn, Tile* tile, Map* map) {
 
 	if (spawn) {
 		GetSizer()->Show(radius_sizer, true);
+		// Shown as it is, but the spawns of a TFS-RUST map cannot be edited yet.
+		const bool locked = map && map->isTfsRust();
+		radius_spin->SetRange(locked ? 0 : 1, locked ? spawn->getSize() : 99);
 		radius_spin->SetValue(spawn->getSize());
+		radius_spin->Enable(!locked);
 	} else {
 		GetSizer()->Show(radius_sizer, false);
 	}
@@ -53,7 +56,7 @@ void SpawnPropertyPanel::SetSpawn(Spawn* spawn, Tile* tile, Map* map) {
 }
 
 void SpawnPropertyPanel::OnRadiusChange(wxSpinEvent& event) {
-	if (current_spawn && current_tile && current_map) {
+	if (current_spawn && current_tile && current_map && !current_map->isTfsRust()) {
 		Editor* editor = g_gui.GetCurrentEditor();
 		if (!editor) {
 			return;

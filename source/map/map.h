@@ -231,6 +231,8 @@ public:
 	Towns towns;
 	Houses houses;
 	Spawns spawns;
+	// Parts of the spawn file of a TFS-RUST map that belong to no spawn on the map.
+	std::vector<SpawnRawBlock> spawn_raw_blocks;
 
 	// What the save guard needs to know about the files of this map
 	std::vector<FileStamp> file_stamps;

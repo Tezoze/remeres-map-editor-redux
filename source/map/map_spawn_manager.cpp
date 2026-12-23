@@ -9,6 +9,13 @@ bool MapSpawnManager::addSpawn(Map& map, Tile* tile) {
 
 	Spawn* spawn = tile->spawn.get();
 	if (spawn) {
+		if (map.isTfsRust()) {
+			// Creatures belong to their spawn here, so nobody asks which spawns cover a tile. A radius of 5000 would
+			// create millions of floors.
+			map.spawns.addSpawn(tile);
+			return true;
+		}
+
 		int z = tile->getZ();
 		int start_x = tile->getX() - spawn->getSize();
 		int start_y = tile->getY() - spawn->getSize();
@@ -28,7 +35,7 @@ bool MapSpawnManager::addSpawn(Map& map, Tile* tile) {
 }
 
 void MapSpawnManager::removeSpawnInternal(Map& map, Tile* tile) {
-	if (!tile || !tile->spawn) {
+	if (!tile || !tile->spawn || map.isTfsRust()) {
 		return;
 	}
 

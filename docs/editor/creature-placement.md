@@ -27,7 +27,8 @@ if (const CreatureBrush* brush = current ? current->as<CreatureBrush>() : nullpt
 ```
 
 ## 4. Invariants & Pitfalls
-- Rules are checked in a fixed order (no creature type, no tile, blocking tile, no spawn, monster in PZ) and the first failure wins, so `Describe` always names one concrete reason.
+- Rules are checked in a fixed order (spawns locked, no creature type, no tile, blocking tile, no spawn, monster in PZ) and the first failure wins, so `Describe` always names one concrete reason.
 - `Describe(Result::Allowed)` is empty and every other result has a non-empty text; the test enforces this.
 - A tile outside every spawn is allowed only while "Place spawn with creature" (`AUTO_CREATE_SPAWN`, default on) is enabled; then drawing creates the spawn.
 - NPCs may stand in protection zones; monsters may not.
+- On a TFS-RUST map every placement is `SpawnsLocked`, because creatures belong to a [spawn](../map/spawn-homes.md) there. The spawn brush shows the same text.

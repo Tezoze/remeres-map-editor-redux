@@ -7,6 +7,8 @@ namespace CreaturePlacement {
 
 	enum class Result {
 		Allowed,
+		// The spawns of a TFS-RUST map can only be moved, copied and deleted.
+		SpawnsLocked,
 		NoCreatureType,
 		NoTile,
 		TileBlocking,
@@ -17,6 +19,7 @@ namespace CreaturePlacement {
 	};
 
 	struct Input {
+		bool spawns_locked = false;
 		bool has_creature_type = false;
 		bool has_tile = false;
 		bool tile_blocking = false;
@@ -29,6 +32,9 @@ namespace CreaturePlacement {
 	};
 
 	constexpr Result Check(const Input& input) {
+		if (input.spawns_locked) {
+			return Result::SpawnsLocked;
+		}
 		if (!input.has_creature_type) {
 			return Result::NoCreatureType;
 		}
@@ -52,6 +58,8 @@ namespace CreaturePlacement {
 		switch (result) {
 			case Result::Allowed:
 				return "";
+			case Result::SpawnsLocked:
+				return "The spawns of a TFS-RUST map cannot be edited yet.";
 			case Result::NoCreatureType:
 				return "No creature selected.";
 			case Result::NoTile:

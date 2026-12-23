@@ -492,3 +492,13 @@ rme_add_full_editor_test(test_tfs_rust_items tests/test_tfs_rust_items.cpp ${RME
 target_include_directories(test_tfs_rust_items PRIVATE tests tools)
 target_link_libraries(test_tfs_rust_items PRIVATE Catch2::Catch2WithMain)
 add_test(NAME test_tfs_rust_items COMMAND test_tfs_rust_items)
+
+# --- Unit tests for reading and writing the spawn file of a TFS-RUST map ---
+rme_add_catch2_test(test_spawn_home_xml tests/test_spawn_home_xml.cpp source/io/spawn_home_xml.cpp source/ext/pugixml.cpp)
+target_include_directories(test_spawn_home_xml PRIVATE tests)
+
+# --- Full-editor tests that the spawns of a TFS-RUST map keep their creatures ---
+rme_add_full_editor_test(test_spawn_homes tests/test_spawn_homes.cpp)
+target_include_directories(test_spawn_homes PRIVATE tests)
+target_link_libraries(test_spawn_homes PRIVATE Catch2::Catch2WithMain)
+add_test(NAME test_spawn_homes COMMAND test_spawn_homes)

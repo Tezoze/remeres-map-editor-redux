@@ -18,6 +18,7 @@
 #include "editor/selection.h"
 #include "io/iomap.h"
 #include "io/map_xml_io.h"
+#include "io/spawn_home_xml.h"
 #include "io/tfs_rust_data.h"
 #include "lua/lua_script_manager.h"
 #include "map/map.h"
@@ -692,6 +693,8 @@ void EditorPersistence::importSpawns(Editor& editor, Map& imported_map, const Po
 				Tile* imported_tile = imported_map.getTile(old_spawn_pos);
 				if (imported_tile) {
 					ASSERT(imported_tile->spawn);
+					// Its place in the other file means nothing here.
+					imported_tile->spawn->file_order = Spawn::LAST_IN_FILE;
 					spawn_map[new_spawn_pos] = std::move(imported_tile->spawn);
 				}
 				break;
@@ -856,11 +859,13 @@ bool EditorPersistence::importMap(
 		}
 
 		Tile* old_tile = editor.map.getTile(new_pos);
-		if (old_tile) {
+		import_tile->spawn.reset();
+		if (old_tile && editor.map.isTfsRust()) {
+			// The imported spawns join it below.
+			import_tile->spawn = std::move(old_tile->spawn);
+		} else if (old_tile) {
 			editor.map.removeSpawn(old_tile);
 		}
-
-		import_tile->spawn.reset();
 
 		if (editor.map.getVersion().otbm == MAP_OTBM_5) {
 			if (import_tile->hasZones()) {
@@ -884,10 +889,16 @@ bool EditorPersistence::importMap(
 
 	for (auto& spawn_entry : spawn_map) {
 		Position pos = spawn_entry.first;
+		if (editor.map.isTfsRust() && !pos.isValid()) {
+			continue;
+		}
 		TileLocation* location = editor.map.createTileL(pos);
 		Tile* tile = location->get();
 		if (!tile) {
 			tile = editor.map.createTile(pos.x, pos.y, pos.z);
+		} else if (tile->spawn && editor.map.isTfsRust()) {
+			tile->spawn->join(std::move(*spawn_entry.second));
+			continue;
 		} else if (tile->spawn) {
 			editor.map.removeSpawn(tile);
 			tile->spawn.reset();
@@ -909,7 +920,12 @@ bool EditorPersistence::importMap(
 	editor.map.setHeight(newsize_y);
 	editor.map.doChange();
 	editor.notifyStateChange();
-	DialogUtil::PopupDialog("Success", "Map imported successfully, " + std::to_string(discarded_tiles) + " tiles were discarded as invalid.", wxOK);
+	std::string result = std::format("Map imported successfully, {} tiles were discarded as invalid.", discarded_tiles);
+	const auto left_behind = std::ranges::count_if(imported_map.spawn_raw_blocks, IsXmlElement, &SpawnRawBlock::xml);
+	if (spawn_import_type != IMPORT_DONT && left_behind > 0) {
+		result += std::format("\n\nParts of the spawn file the editor cannot show, which were not imported: {}", left_behind);
+	}
+	DialogUtil::PopupDialog("Success", wxstr(result), wxOK);
 
 	g_gui.RefreshPalettes();
 	g_gui.FitViewToMap();

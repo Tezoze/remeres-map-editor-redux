@@ -91,6 +91,7 @@ bool CreatureBrush::placesNpc() const {
 CreaturePlacement::Result CreatureBrush::checkPlacement(BaseMap* map, const Position& position) const {
 	const Tile* tile = map ? map->getTile(position) : nullptr;
 	CreaturePlacement::Input input;
+	input.spawns_locked = map && map->isTfsRust();
 	input.has_creature_type = creature_type != nullptr;
 	input.has_tile = tile != nullptr;
 	if (tile) {

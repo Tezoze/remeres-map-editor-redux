@@ -23,6 +23,7 @@
 #include "editor/action_queue.h"
 #include "map/map.h"
 #include "brushes/brush.h"
+#include "brushes/creature/creature_placement.h"
 #include "editor/action.h"
 #include "map/tile.h"
 #include "editor/selection.h"
@@ -256,6 +257,13 @@ namespace LuaAPI {
 		Editor* editor = g_gui.GetCurrentEditor();
 		if (editor && editor->map.doChange()) {
 			editor->notifyStateChange();
+		}
+	}
+
+	void requireEditableSpawns() {
+		const Editor* editor = g_gui.GetCurrentEditor();
+		if (editor && editor->map.isTfsRust()) {
+			throw sol::error(CreaturePlacement::Describe(CreaturePlacement::Result::SpawnsLocked));
 		}
 	}
 

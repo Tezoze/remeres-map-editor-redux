@@ -129,6 +129,7 @@ namespace LuaAPI {
 		if (!tile) {
 			throw sol::error("Invalid tile");
 		}
+		requireEditableSpawns();
 
 		// Check if creature type exists
 		CreatureType* type = g_creatures[creatureName];
@@ -175,6 +176,7 @@ namespace LuaAPI {
 		if (!tile) {
 			throw sol::error("Invalid tile");
 		}
+		requireEditableSpawns();
 
 		// Mark tile for undo before modification
 		markTileForUndo(tile);

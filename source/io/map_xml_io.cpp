@@ -4,6 +4,7 @@
 
 #include "app/main.h"
 #include "map_xml_io.h"
+#include "io/spawn_home_xml.h"
 #include "map/map.h"
 #include "map/tile.h"
 #include "map/map_region.h"
@@ -63,11 +64,16 @@ namespace {
 		CreatureFilter filter;
 	};
 
-	bool loadXMLFile(pugi::xml_document& doc, const std::string& path_utf8, const std::string& path_local) {
+	bool loadXMLFile(
+		pugi::xml_document& doc,
+		const std::string& path_utf8,
+		const std::string& path_local,
+		unsigned int options = pugi::parse_default
+	) {
 #if defined(_WIN32)
-		return doc.load_file(wxstr(path_utf8).wc_str());
+		return doc.load_file(wxstr(path_utf8).wc_str(), options);
 #else
-		return doc.load_file(path_utf8.c_str());
+		return doc.load_file(path_utf8.c_str(), options);
 #endif
 	}
 
@@ -99,7 +105,7 @@ namespace {
 		}
 
 		pugi::xml_document doc;
-		if (!loadXMLFile(doc, paths.first, paths.second)) {
+		if (!loadXMLFile(doc, paths.first, paths.second, map.isTfsRust() ? kSpawnParseFlags : pugi::parse_default)) {
 			return false;
 		}
 		return MapXMLIO::loadSpawns(map, doc);
@@ -417,7 +423,87 @@ bool MapXMLIO::loadNpcSpawns(Map& map, const wxFileName& dir) {
 	return loadSpawnFile(map, dir, map.getNpcFilename());
 }
 
+bool MapXMLIO::loadSpawnHomes(Map& map, const pugi::xml_document& doc) {
+	auto file = ReadSpawnFile(doc);
+	if (!file) {
+		map.warnings.push_back(file.error());
+		return false;
+	}
+
+	size_t hidden = std::ranges::count_if(file->raw, IsXmlElement, &SpawnRawBlock::xml);
+	for (SpawnHome& home : file->homes) {
+		hidden += std::ranges::count_if(home.entries, IsXmlElement, &SpawnEntry::raw_xml);
+
+		auto spawn = std::make_unique<Spawn>(home.radius.value_or(0));
+		if (!home.radius) {
+			spawn->clearRadius();
+		}
+		spawn->file_order = home.file_order;
+		spawn->extra = std::move(home.extra);
+		spawn->entries = std::move(home.entries);
+
+		Tile* tile = map.getOrCreateTile(home.centre);
+		if (tile->spawn) {
+			tile->spawn->join(std::move(*spawn));
+			map.warnings.push_back(
+				std::format("Two spawns at {}, {}, {} were joined into one.", home.centre.x, home.centre.y, home.centre.z)
+			);
+		} else {
+			tile->spawn = std::move(spawn);
+			map.addSpawn(tile);
+		}
+	}
+	if (hidden > 0) {
+		map.warnings.push_back(std::format("Parts of the spawn file the editor cannot show, but keeps as they are: {}", hidden));
+	}
+	map.spawn_raw_blocks = std::move(file->raw);
+	return true;
+}
+
+std::expected<void, std::string> MapXMLIO::buildSpawnHomes(Map& map, pugi::xml_document& doc) {
+	size_t expected = map.spawn_raw_blocks.size();
+	for (const TileLocation& location : map.tiles()) {
+		const Tile& tile = *location.get();
+		const Position position = tile.getPosition();
+		const char* problem = nullptr;
+		if (tile.creature) {
+			problem = "creature that belongs to no spawn";
+		} else if (tile.spawn && std::as_const(map.spawns).find(position) == map.spawns.end()) {
+			problem = "spawn that is missing in the list of spawns";
+		}
+		if (problem) {
+			return std::unexpected(std::format("the tile {}, {}, {} has a {}", position.x, position.y, position.z, problem));
+		}
+		if (tile.spawn) {
+			expected += 1 + tile.spawn->entries.size();
+		}
+	}
+
+	SpawnFile file{.homes = {}, .raw = map.spawn_raw_blocks};
+	for (const Position& position : map.spawns) {
+		const Tile* tile = map.getTile(position);
+		if (tile && tile->spawn) {
+			const Spawn& spawn = *tile->spawn;
+			file.homes.push_back({
+				.file_order = spawn.file_order,
+				.centre = position,
+				.radius = spawn.getRadius(),
+				.extra = spawn.extra,
+				.entries = spawn.entries,
+			});
+		}
+	}
+	if (const size_t written = WriteSpawnFile(file, doc); written != expected) {
+		return std::unexpected(std::format("only {} of {} parts of the spawn file could be written", written, expected));
+	}
+	return {};
+}
+
 bool MapXMLIO::loadSpawns(Map& map, pugi::xml_document& doc) {
+	if (map.isTfsRust()) {
+		return loadSpawnHomes(map, doc);
+	}
+
 	pugi::xml_node node;
 	SpawnFileFormat format = STANDARD_SPAWN_FILE;
 	for (const auto& candidate : { STANDARD_SPAWN_FILE, MONSTERS_SPAWN_FILE, NPCS_SPAWN_FILE }) {
@@ -570,7 +656,9 @@ bool MapXMLIO::loadSpawns(Map& map, pugi::xml_document& doc) {
 	return true;
 }
 
-bool MapXMLIO::saveSpawns(const Map& map, const wxFileName& dir, const CancelCheck& shouldCancel, const ProgressReport& report) {
+std::expected<void, std::string>
+MapXMLIO::saveSpawns(Map& map, const wxFileName& dir, const CancelCheck& shouldCancel, const ProgressReport& report) {
+	const std::unexpected<std::string> failed(std::string{});
 	// The stage reports against the spawn list; the label travels with it so the
 	// dialog can name what is being written.
 	const auto withLabel = [&report](const std::string& label) -> ItemProgress {
@@ -590,21 +678,35 @@ bool MapXMLIO::saveSpawns(const Map& map, const wxFileName& dir, const CancelChe
 		pugi::xml_document npcDoc;
 		const auto started = std::chrono::steady_clock::now();
 		if (!writeOtbm5SpawnDocuments(map, monsterDoc, npcDoc, shouldCancel, withLabel(std::format("{}, {}", monsterFile, npcFile)))) {
-			return false;
+			return failed;
 		}
 
 		const auto monsterPaths = normalizeMapFilePaths(dir, monsterFile);
 		const auto npcPaths = normalizeMapFilePaths(dir, npcFile);
 		if (!saveXMLFile(monsterDoc, monsterPaths.first, monsterPaths.second) || !saveXMLFile(npcDoc, npcPaths.first, npcPaths.second)) {
-			return false;
+			return failed;
 		}
 		spdlog::info("MapXMLIO: Wrote spawns '{}' and '{}' in {:.0f} ms", monsterPaths.second, npcPaths.second,
 			std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count());
-		return true;
+		return {};
 	}
 
 	const std::string spawnFile = map.getSpawnFilename().empty() ? (nstr(dir.GetName()) + "-spawn.xml") : map.getSpawnFilename();
-	return saveSpawnFile(map, dir, spawnFile, STANDARD_SPAWN_FILE, shouldCancel, withLabel(spawnFile));
+	if (map.isTfsRust()) {
+		pugi::xml_document doc;
+		if (const auto built = buildSpawnHomes(map, doc); !built) {
+			return built;
+		}
+		const auto paths = normalizeMapFilePaths(dir, spawnFile);
+		if ((shouldCancel && shouldCancel()) || !saveXMLFile(doc, paths.first, paths.second)) {
+			return failed;
+		}
+		return {};
+	}
+	if (!saveSpawnFile(map, dir, spawnFile, STANDARD_SPAWN_FILE, shouldCancel, withLabel(spawnFile))) {
+		return failed;
+	}
+	return {};
 }
 
 bool MapXMLIO::loadHouses(Map& map, const wxFileName& dir) {

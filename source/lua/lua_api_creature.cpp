@@ -87,12 +87,14 @@ namespace LuaAPI {
 
 			// Properties (read/write)
 			"size", sol::property([](Spawn* s) -> int { return s ? s->getSize() : 0; }, [](Spawn* s, int size) {
+				requireEditableSpawns();
 				if (s && size > 0 && size < 100) {
 					s->setSize(size);
 					markMapChanged();
 				} }),
 			// Alias for size
 			"radius", sol::property([](Spawn* s) -> int { return s ? s->getSize() : 0; }, [](Spawn* s, int size) {
+				requireEditableSpawns();
 				if (s && size > 0 && size < 100) {
 					s->setSize(size);
 					markMapChanged();

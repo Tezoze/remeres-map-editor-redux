@@ -18,6 +18,8 @@
 #ifndef RME_SPAWN_H_
 #define RME_SPAWN_H_
 
+#include "game/spawn_entry.h"
+
 class Tile;
 
 class Spawn {
@@ -28,6 +30,8 @@ public:
 		NPCS = 2,
 	};
 
+	static constexpr uint32_t LAST_IN_FILE = UINT32_MAX;
+
 	Spawn(int size = 3) :
 		size(0), selected(false) {
 		setSize(size);
@@ -35,11 +39,7 @@ public:
 	~Spawn() { }
 
 	std::unique_ptr<Spawn> deepCopy() {
-		std::unique_ptr<Spawn> copy = std::make_unique<Spawn>(size);
-		copy->selected = selected;
-		copy->kinds = kinds;
-		copy->npc_size = npc_size;
-		return copy;
+		return std::make_unique<Spawn>(*this);
 	}
 
 	uint8_t getKinds() const {
@@ -78,15 +78,35 @@ public:
 	void setSize(int newsize) {
 		ASSERT(newsize >= 0);
 		size = newsize;
+		has_radius = true;
 	}
 	int getSize() const {
 		return size;
 	}
 
+	// Nothing when the file of a TFS-RUST map gives none; the size is 0 then
+	[[nodiscard]] std::optional<int> getRadius() const {
+		return has_radius ? std::optional(size) : std::nullopt;
+	}
+	void clearRadius() {
+		size = 0;
+		has_radius = false;
+	}
+
+	// Takes over what belongs to another spawn of a TFS-RUST map with the same centre
+	void join(Spawn&& other);
+
+	// Only for TFS-RUST maps, where creatures belong to a spawn and not to the tile they stand on
+	std::vector<SpawnEntry> entries;
+	// Place in the spawn file
+	uint32_t file_order = LAST_IN_FILE;
+	SpawnAttributes extra;
+
 protected:
 	int size;
 	int npc_size = 0;
 	uint8_t kinds = 0;
+	bool has_radius = true;
 	bool selected;
 };
 

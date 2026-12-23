@@ -137,9 +137,12 @@ void DrawingController::HandleClick(const Position& mouse_map_pos, bool shift_do
 					}
 
 					bool refresh_cleared_status = false;
-					if (const CreatureBrush* creature_brush = brush->as<CreatureBrush>()) {
+					const CreatureBrush* creature_brush = brush->as<CreatureBrush>();
+					if (creature_brush || (brush->is<SpawnBrush>() && editor.map.isTfsRust())) {
 						// Explain a rejected placement instead of silently doing nothing.
-						const CreaturePlacement::Result placement = creature_brush->checkPlacement(&editor.map, mouse_map_pos);
+						const CreaturePlacement::Result placement = creature_brush
+							? creature_brush->checkPlacement(&editor.map, mouse_map_pos)
+							: CreaturePlacement::Result::SpawnsLocked;
 						if (placement != CreaturePlacement::Result::Allowed) {
 							shown_placement_rejection = wxstr(CreaturePlacement::Describe(placement));
 							g_status.SetStatusText(shown_placement_rejection);
