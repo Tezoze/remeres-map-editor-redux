@@ -4,6 +4,7 @@
 #include "app/managers/version_manager.h"
 #include "editor/editor.h"
 #include "editor/operations/map_version_changer.h"
+#include "game/map_text.h"
 #include "map/map.h"
 #include "ui/dialog_util.h"
 #include "ui/gui.h"
@@ -48,7 +49,15 @@ MapPropertiesWindow::MapPropertiesWindow(wxWindow* parent, MapTab* view, Editor&
 
 	// Description
 	grid_sizer->Add(new wxStaticText(this, wxID_ANY, "Map Description"));
-	description_ctrl = new wxTextCtrl(this, wxID_ANY, wxstr(map.getMapDescription()), wxDefaultPosition, wxDefaultSize, wxTE_MULTILINE);
+	description_ctrl = new wxTextCtrl(
+		this,
+		wxID_ANY,
+		wxstr(MapTextToUtf8(map.getMapDescription(), map.getVersion().dialect)),
+		wxDefaultPosition,
+		wxDefaultSize,
+		wxTE_MULTILINE
+	);
+	shown_description = description_ctrl->GetValue();
 	description_ctrl->SetToolTip("Enter a description for the map");
 	grid_sizer->Add(description_ctrl, wxSizerFlags(1).Expand());
 
@@ -304,6 +313,13 @@ void MapPropertiesWindow::OnChangeVersion(wxCommandEvent&) {
 void MapPropertiesWindow::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
 	Map& map = editor.map;
 
+	const auto description
+		= EditedMapText(shown_description.utf8_string(), description_ctrl->GetValue().utf8_string(), map.getVersion().dialect);
+	if (!description) {
+		DialogUtil::PopupDialog(this, "Error", wxstr(MapTextRefusal(description.error())), wxOK);
+		return;
+	}
+
 	MapVersion old_ver = map.getVersion();
 	MapVersion new_ver = old_ver;
 
@@ -354,7 +370,9 @@ void MapPropertiesWindow::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
 		}
 	}
 
-	map.setMapDescription(nstr(description_ctrl->GetValue()));
+	if (*description) {
+		map.setMapDescription(**description);
+	}
 	map.setHouseFilename(house_fn);
 	map.setSpawnFilename(spawn_fn);
 	map.setMonsterFilename(monster_fn);

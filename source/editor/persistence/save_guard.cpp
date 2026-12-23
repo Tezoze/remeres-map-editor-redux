@@ -17,12 +17,6 @@ namespace {
 		return (ec ? path : absolute).lexically_normal();
 	}
 
-	bool hasItemListBeside(const fs::path& map_file) {
-		const fs::path folder = map_file.parent_path();
-		std::error_code ec;
-		return folder.filename() == "world" && fs::exists(folder.parent_path() / "items" / "items.ron", ec);
-	}
-
 	bool isUnchanged(const FileStamp& before, const FileStamp& now) {
 		return before.existed == now.existed && before.size == now.size && before.time == now.time;
 	}
@@ -64,25 +58,7 @@ std::vector<fs::path> FilesChangedSince(std::span<const FileStamp> stamps, std::
 	return changed;
 }
 
-bool IsInServerFolder(const fs::path& map_file) {
-	if (map_file.empty()) {
-		return false;
-	}
-	if (hasItemListBeside(normalized(map_file))) {
-		return true;
-	}
-	// The map or its folder may be a link into a server folder.
-	std::error_code ec;
-	const fs::path resolved = fs::weakly_canonical(map_file, ec);
-	return !ec && hasItemListBeside(resolved);
-}
-
-std::optional<std::string>
-WhySaveIsRefused(std::span<const CompanionFile> companions, const fs::path& opened_from, const fs::path& target, MapDialect dialect) {
-	if (dialect == MapDialect::TfsRust || IsInServerFolder(opened_from) || IsInServerFolder(target)) {
-		return "Saving TFS-RUST maps is switched off until the editor can do it without loss.";
-	}
-
+std::optional<std::string> WhySaveIsRefused(std::span<const CompanionFile> companions) {
 	std::string unreadable;
 	for (const CompanionFile& companion : companions) {
 		if (companion.state == CompanionState::Unreadable) {

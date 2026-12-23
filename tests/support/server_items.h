@@ -249,6 +249,11 @@ namespace rme::test {
 			REQUIRE(g_brushes.unserializeBorder(border.document_element(), warnings));
 			REQUIRE(g_item_definitions.get(kFloorWithEdge).hasFlag(ItemFlag::AlwaysOnBottom));
 		}
+		/// For tests that save through the editor: its crash marker stays out of the real user folder.
+		void keepMarkersHere() const {
+			g_settings.setInteger(Config::INDIRECTORY_INSTALLATION, 1);
+			g_settings.setString(Config::DATA_DIRECTORY, (root / "").string());
+		}
 		~ItemsFixture() {
 			g_materials.clear();
 			g_brushes.clear();

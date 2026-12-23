@@ -11,7 +11,6 @@
 #include "editor/operations/map_version_changer.h"
 #include "editor/persistence/crash_marker.h"
 #include "editor/persistence/editor_persistence.h"
-#include "editor/persistence/map_backup_service.h"
 #include "editor/persistence/map_import_decision.h"
 #include "game/complexitem.h"
 #include "io/iomap_otbm.h"
@@ -115,6 +114,9 @@ Item(id: 300, name: "lost", disguise: 4000))";
 		RonFixture() {
 			fs::remove_all(root);
 			g_settings.setDefaults();
+			// Keeps the crash marker out of the real user folder.
+			g_settings.setInteger(Config::INDIRECTORY_INSTALLATION, 1);
+			g_settings.setString(Config::DATA_DIRECTORY, (root / "").string());
 			g_item_definitions.clear();
 			write(root / "client" / "Tibia.dat", datFile());
 			write(root / "client" / "Tibia.spr", sprFile());
@@ -590,30 +592,32 @@ TEST_CASE("converting_keeps_the_mark", "[dat_ron][mark]") {
 	CHECK(standard.getVersion().otbm == MAP_OTBM_5);
 }
 
-TEST_CASE("marked_map_refuses_to_save", "[dat_ron][mark]") {
+TEST_CASE("marked_map_saves_in_and_outside_a_server_folder", "[dat_ron][mark]") {
 	RonFixture fixture;
+	const fs::path server = fixture.root / "server" / "data";
+	write(server / "items" / "items.ron", catalog(kRows));
 	fixture.loadClient();
-	const fs::path path = fixture.root / "copy" / "a.otbm";
+	const bool in_server_folder = GENERATE(true, false);
+	const fs::path path = (in_server_folder ? server / "world" : fixture.root / "copy") / "a.otbm";
 	CopyBuffer copybuffer;
 	const auto editor = EditorFactory::LoadFromFile(copybuffer, fixture.writeMap(path));
-	const std::string before = bytesOf(path);
-	const auto files = [&] { return std::distance(fs::directory_iterator(path.parent_path()), {}); };
-	const auto files_before = files();
+	const auto descriptionOf = [&](const fs::path& map) {
+		return EditorFactory::LoadFromFile(copybuffer, FileName(wxString(map.wstring())))->map.getMapDescription();
+	};
+
+	DialogAnswers dialogs(wxID_CANCEL);
 	editor->map.setMapDescription("changed");
+	CHECK(EditorPersistence::saveMap(*editor, FileName(), false));
+	CHECK_FALSE(editor->map.hasChanged());
+	CHECK(descriptionOf(path) == "changed");
 
-	DialogAnswers dialogs(wxID_OK);
-	CHECK_FALSE(EditorPersistence::saveMap(*editor, FileName(), false));
-	CHECK_FALSE(EditorPersistence::saveMap(*editor, FileName(wxString((path.parent_path() / "b.otbm").wstring())), false));
-	REQUIRE(dialogs.messages.size() == 2);
-	CHECK_THAT(dialogs.messages[0], ContainsSubstring("Saving TFS-RUST maps is switched off"));
-
-	std::string snapshot;
-	std::string error;
-	CHECK_FALSE(MapBackupService::CreateSnapshot(*editor, snapshot, error));
-	CHECK_THAT(error, ContainsSubstring("Saving TFS-RUST maps is switched off"));
-	CHECK(bytesOf(path) == before);
-	CHECK(files() == files_before);
-	CHECK(editor->map.hasChanged());
+	const fs::path other = path.parent_path() / "b.otbm";
+	editor->map.setMapDescription("other");
+	CHECK(EditorPersistence::saveMap(*editor, FileName(wxString(other.wstring())), false));
+	CHECK(descriptionOf(other) == "other");
+	CHECK(descriptionOf(path) == "changed");
+	CHECK(fs::exists(path.parent_path() / "b-houses.xml"));
+	CHECK(dialogs.messages.empty());
 }
 
 TEST_CASE("marked_map_is_written_in_the_format_of_the_server", "[dat_ron][mark]") {

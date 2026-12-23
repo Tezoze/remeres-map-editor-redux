@@ -244,7 +244,6 @@ public:
 	// What the save guard needs to know about the files of this map
 	std::vector<FileStamp> file_stamps;
 	std::vector<CompanionFile> companions;
-	std::filesystem::path opened_from;
 
 	// Set by the reader when the items of a standard map look like client ids.
 	bool looks_like_client_ids = false;

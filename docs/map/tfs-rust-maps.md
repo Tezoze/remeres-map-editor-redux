@@ -12,7 +12,7 @@ Do:
 - Ask `map.isTfsRust()` (the mark) for a special rule. The mark comes from a client that reads `items.ron`, not from the file.
 Don't:
 - Don't write anything the contract below does not list. The server refuses a map with an unknown map or tile attribute.
-- Don't lift the lock in `WhySaveIsRefused` yet: borders, walls and text windows can still throw values away.
+- Don't write a text of the map back from a window when the user did not change it, see [texts](tfs-rust-text-and-liquids.md).
 
 To add a client:
 1. Generate its brush folder `data/tfs-<client>`, see [brush data](../editor/client-id-brush-data.md).
@@ -29,6 +29,7 @@ ctest --test-dir build-arch -R test_tfs_rust_r --output-on-failure   # without t
 ## 4. Invariants & Pitfalls
 - File contract: OTBM header version 2 (`MAP_OTBM_3`), items 2.7, uncompressed. Map attributes 1, 11, 13; tile attributes 3, 9; below a tile only items (node 6); item attributes 4 to 8, 10, 14, 15, 23 to 28, then the bytes the editor does not know.
 - A save writes the map, its spawn file and its house file, nothing else. Waypoints always go into the map, whatever the preferences say.
+- A snapshot, as made by "Remove unreachable tiles", is a whole map with files named after it. It lies beside the map.
 - A `<map>-waypoint.xml` or `<map>-zones.xml` beside the map is neither read, written nor moved away: the server does not know them.
 - The first save changes bytes but no meaning: tiles are grouped anew, towns are sorted by number and waypoints by name, a wrong house file name in the header is corrected. The second save is identical to the first.
 - A tile that only a spawn, a waypoint or a house entrance needs is not written, nor is an empty tile.

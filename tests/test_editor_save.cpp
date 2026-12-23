@@ -556,53 +556,6 @@ TEST_CASE("unreadable_companion_blocks_save_and_snapshot", "[editor_save]") {
 	CHECK(fixture.files() == files_before);
 }
 
-TEST_CASE("server_folder_map_is_not_saved_anywhere", "[editor_save]") {
-	SaveFixture fixture;
-	const fs::path server_map = fixture.root / "server" / "world" / "a.otbm";
-	fs::create_directories(server_map.parent_path());
-	saveNewMap(fixture, server_map);
-	write(fixture.root / "server" / "items" / "items.ron", "()");
-	const std::string before = read(server_map);
-
-	Editor editor(fixture.copybuffer, fixture.version);
-	load(editor, server_map);
-	editor.map.setMapDescription("second");
-
-	DialogAnswers dialogs(wxID_OK);
-	CHECK_FALSE(save(editor, server_map));
-	CHECK_FALSE(save(editor, fixture.maps / "copy.otbm"));
-	CHECK(dialogs.messages.size() == 2);
-
-	std::string snapshot;
-	std::string error;
-	CHECK_FALSE(MapBackupService::CreateSnapshot(editor, snapshot, error));
-	CHECK(error == dialogs.messages[0]);
-
-	CHECK(read(server_map) == before);
-	CHECK(fixture.files().empty());
-}
-
-TEST_CASE("map_from_elsewhere_is_not_saved_into_a_server_folder", "[editor_save]") {
-	SaveFixture fixture;
-	const fs::path world = fixture.root / "server" / "world";
-	write(fixture.root / "server" / "items" / "items.ron", "()");
-	write(world / "a.otbm", "the real map");
-	const fs::path target = world / GENERATE("a.otbm", "new.otbm");
-
-	Editor editor(fixture.copybuffer, fixture.version);
-	REQUIRE(save(editor, fixture.maps / "a.otbm"));
-	DialogAnswers dialogs(wxID_OK);
-	CHECK_FALSE(save(editor, target));
-	REQUIRE(dialogs.messages.size() == 1);
-	CHECK(dialogs.messages[0] == "Saving TFS-RUST maps is switched off until the editor can do it without loss.");
-	CHECK(read(world / "a.otbm") == "the real map");
-	CHECK(std::distance(fs::directory_iterator(world), {}) == 1);
-
-	CHECK(editor.map.getName() == "a.otbm");
-	CHECK(save(editor));
-	CHECK(dialogs.messages.size() == 1);
-}
-
 TEST_CASE("crash_marker_carries_our_process_id", "[editor_save]") {
 	SaveFixture fixture;
 	MapBackupService::WriteCrashMarker({"a.otbm~", "", "a-spawn.xml~"});

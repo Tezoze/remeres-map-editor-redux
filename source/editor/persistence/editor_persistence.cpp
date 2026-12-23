@@ -369,8 +369,7 @@ bool EditorPersistence::saveMap(Editor& editor, FileName filename, bool showdial
 	}
 
 	const FileName map_file(wxstr(savefile));
-	const std::filesystem::path target = map_file.GetFullPath().ToStdWstring();
-	if (const auto reason = WhySaveIsRefused(editor.map.companions, editor.map.opened_from, target, editor.map.getVersion().dialect)) {
+	if (const auto reason = WhySaveIsRefused(editor.map.companions)) {
 		DialogUtil::PopupDialog("Map not saved", wxstr(*reason), wxOK | wxICON_ERROR);
 		return false;
 	}

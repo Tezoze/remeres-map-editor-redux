@@ -31,6 +31,7 @@ protected:
 	wxChoice* protocol_choice;
 	wxChoice* compression_choice;
 	wxTextCtrl* description_ctrl;
+	wxString shown_description;
 	wxTextCtrl* house_filename_ctrl;
 	wxStaticText* spawn_label;
 	wxTextCtrl* spawn_filename_ctrl;

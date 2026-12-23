@@ -7,6 +7,7 @@
 #include "editor/action_queue.h"
 #include "editor/copybuffer.h"
 #include "editor/editor.h"
+#include "editor/operations/unreachable_cleaner.h"
 #include "editor/persistence/editor_persistence.h"
 #include "game/house.h"
 #include "game/materials.h"
@@ -339,6 +340,61 @@ TEST_CASE("files_the_server_does_not_know_are_not_read", "[roundtrip]") {
 		CHECK((loaded.waypoints.getWaypoint("Old") != nullptr) == (!own_waypoints && !damaged));
 		CHECK(loaded.zones.size() == (damaged ? 0 : 1));
 	}
+}
+
+TEST_CASE("saving_in_the_editor_asks_nothing_and_leaves_foreign_files_alone", "[roundtrip]") {
+	Files before = everything();
+	before["a-waypoint.xml"] = R"(<?xml version="1.0"?><waypoints><waypoint name="Old" x="5" y="6" z="7"/></waypoints>)";
+	before["a-zones.xml"] = R"(<?xml version="1.0"?><zones><zone name="Old" zoneid="1"/></zones>)";
+	const RoundTrip trip(before);
+	trip.items.keepMarkersHere();
+	const FileName file(wxString((trip.folder / "a.otbm").wstring()));
+	DialogAnswers dialogs(wxID_CANCEL);
+	CopyBuffer copybuffer;
+	Editor editor(copybuffer, versionOf(MapDialect::TfsRust));
+	trip.load(editor.map);
+	REQUIRE(EditorPersistence::saveMap(editor, file, false));
+	CHECK(trip.changesSince(before) == "");
+	CHECK_FALSE(editor.map.hasChanged());
+
+	// Another program may change them while the map is open.
+	before["a-waypoint.xml"] += "\n";
+	before["a-zones.xml"] += "\n";
+	writeAll(trip.folder, {{"a-waypoint.xml", before["a-waypoint.xml"]}, {"a-zones.xml", before["a-zones.xml"]}});
+	REQUIRE(EditorPersistence::saveMap(editor, FileName(), false));
+	CHECK(dialogs.messages.empty());
+
+	Files after = filesIn(trip.folder);
+	for (const char* name : {"a.otbm", "a-spawn.xml", "a-houses.xml"}) {
+		before.erase(name);
+		after.erase(name);
+	}
+	CHECK((after == before));
+}
+
+TEST_CASE("snapshot_before_cleaning_holds_the_whole_map", "[roundtrip]") {
+	const Files before = everything();
+	const RoundTrip trip(before);
+	trip.items.keepMarkersHere();
+	const FileName file(wxString((trip.folder / "a.otbm").wstring()));
+	DialogAnswers dialogs(wxID_YES);
+	CopyBuffer copybuffer;
+	Editor editor(copybuffer, versionOf(MapDialect::TfsRust));
+	trip.load(editor.map);
+	REQUIRE(EditorPersistence::saveMap(editor, file, false));
+
+	const auto result = EditorOperations::UnreachableCleaner::Clean(editor, {.create_backup = true});
+	CHECK(result.error_message == "");
+	CHECK(result.tiles_removed > 0);
+	REQUIRE(result.backup_created);
+	CHECK(trip.changesSince(before) == "");
+
+	const fs::path snapshot(result.backup_path);
+	Map kept;
+	trip.load(kept, snapshot.filename().string());
+	EditorPersistence::nameCompanions(kept, "a");
+	trip.save(kept);
+	CHECK(trip.changesSince(before) == "");
 }
 
 TEST_CASE("places_that_would_be_lost_are_named", "[roundtrip]") {

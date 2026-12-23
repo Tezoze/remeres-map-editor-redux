@@ -569,9 +569,9 @@ The drawing code has no map at hand. Only one item list can be loaded at a time,
 - Modify: `source/editor/persistence/save_guard.{h,cpp}`, `tests/test_save_guard.cpp`, `docs/map/tfs-rust-maps.md`
 - In `/home/jessec/TFS-RUST` (left uncommitted there unless the user asks for a commit): `crates/tfs-rust-content/src/bin/convert_sector_map.rs`, `crates/tfs-rust-content/tests/map_door_values.rs:1-3`
 
-- [ ] **Step 1: Run the gate again** (Task 13, Step 3). Expected: still no difference.
-- [ ] **Step 2: Keep the converter off the edited map** (decided by the user, 2026-12-23). Its help text names `data/world/map750-converted.otbm` as the output, and it stops when the output file exists, unless `--force` is given. Test: `refuses_to_overwrite`. Correct the comment in `map_door_values.rs` that recommends "Remere's Map Editor": name this fork instead. Check `git status` there first, because other sessions work in that repository, and touch only these files.
-- [ ] **Step 3: Remove the lock** from `WhySaveIsRefused` (server folder and mark). The refusal for unreadable companion files stays.
+- [x] **Step 1: Run the gate again** (Task 13, Step 3). Expected: still no difference.
+- [x] **Step 2: Keep the converter off the edited map** (decided by the user, 2026-12-23). Its help text names `data/world/map750-converted.otbm` as the output, and it stops when the output file exists, unless `--force` is given. Test: `refuses_to_overwrite`. Correct the comment in `map_door_values.rs` that recommends "Remere's Map Editor": name this fork instead. Check `git status` there first, because other sessions work in that repository, and touch only these files.
+- [x] **Step 3: Remove the lock** from `WhySaveIsRefused` (server folder and mark). The refusal for unreadable companion files stays.
 - [ ] **Step 4: Hand over.** The user opens both real maps, presses OK in Map Properties without a change, saves, and runs `git status` in the server repository. Expected: changed are the two `.otbm` files and `spawns.xml` (one newline at its end), and `map_diff` against `git show HEAD:...` reports nothing beyond Task 13, Step 3. The bytes of `map750.otbm` move once, because the editor groups tiles differently.
 
 ### Task 17: Refresh tiles: see them

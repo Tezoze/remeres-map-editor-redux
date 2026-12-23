@@ -221,7 +221,6 @@ Config::WaypointStorageFormat IOMapOTBM::waypointStorage(const Map& map) {
 bool IOMapOTBM::loadMapFromDisk(Map& map, const FileName& filename) {
 	spdlog::debug("Loading OTBM map from disk: {}", filename.GetFullPath().ToStdString());
 	const auto path = toPath(filename);
-	map.opened_from = path;
 	map.companions.clear();
 	map.file_stamps = {StampFile(path)};
 
