@@ -69,3 +69,20 @@ TEST_CASE("broken_utf8_shows_a_replacement_for_each_bad_byte", "[map_text]") {
 	CHECK(DecodeMapText("\xED\xA0\x80", Standard) == U"���"); // half of a pair
 	CHECK(DecodeMapText("\xF4\x90\x80\x80", Standard) == U"����"); // above U+10FFFF
 }
+
+TEST_CASE("only_whole_utf8_is_utf8", "[map_text]") {
+	CHECK(IsUtf8(""));
+	CHECK(IsUtf8("S\xC3\xA3o \xE2\x82\xAC"));
+	// A replacement character that stands in the text is fine.
+	CHECK(IsUtf8("\xEF\xBF\xBD"));
+	CHECK_FALSE(IsUtf8("S\xE3o"));
+	CHECK_FALSE(IsUtf8("cut off \xC3"));
+	CHECK_FALSE(IsUtf8("\xC0\x80"));
+}
+
+TEST_CASE("refusal_names_the_item_that_keeps_its_text", "[map_text]") {
+	const std::string message = MapTextRefusal(U'\u20AC', "2819 (parchment)");
+	CHECK(message.starts_with(MapTextRefusal(U'\u20AC')));
+	CHECK(message.contains("2819 (parchment)"));
+	CHECK(message.contains("keeps its old text"));
+}

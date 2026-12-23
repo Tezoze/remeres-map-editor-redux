@@ -13,6 +13,7 @@
 #include "brushes/managers/brush_manager.h"
 #include "map/map.h"
 #include "map/tile.h"
+#include "game/map_text.h"
 
 #include <nanovg.h>
 #include <wx/menu.h>
@@ -194,7 +195,7 @@ protected:
 			nvgFontFace(vg, "sans");
 			nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 			nvgFillColor(vg, NvgUtils::ToNvColor(text_wx));
-			nvgText(vg, text_x, top_y, item.name.c_str(), nullptr);
+			nvgText(vg, text_x, top_y, MapTextToUtf8(item.name, MapDialect::Standard).c_str(), nullptr);
 
 			// Bottom line: Position
 			nvgFontSize(vg, 12.0f);
@@ -538,7 +539,7 @@ Waypoint* WaypointPalettePanel::GetSelectedWaypoint() const {
 void WaypointPalettePanel::OnClickAddWaypoint() {
 	if (!map_) return;
 
-	const std::string name = nstr(wxGetTextFromUser("Waypoint name:", "Add Waypoint", wxEmptyString, this).Trim().Trim(false));
+	const std::string name = wxGetTextFromUser("Waypoint name:", "Add Waypoint", wxEmptyString, this).Trim().Trim(false).utf8_string();
 	if (name.empty()) return;
 
 	if (map_->waypoints.getWaypoint(name)) {
@@ -562,7 +563,12 @@ void WaypointPalettePanel::OnClickRenameWaypoint() {
 	if (!map_ || !wp) return;
 
 	const std::string old_name = wp->name;
-	const std::string new_name = nstr(wxGetTextFromUser("New waypoint name:", "Rename Waypoint", wxstr(old_name), this).Trim().Trim(false));
+	const wxString shown_name = wxstr(old_name);
+	wxString typed_name = wxGetTextFromUser("New waypoint name:", "Rename Waypoint", shown_name, this);
+	if (typed_name == shown_name) {
+		return;
+	}
+	const std::string new_name = typed_name.Trim().Trim(false).utf8_string();
 	if (new_name.empty() || new_name == old_name) return;
 
 	if (map_->waypoints.getWaypoint(new_name)) {

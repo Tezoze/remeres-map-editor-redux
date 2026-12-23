@@ -110,7 +110,12 @@ namespace {
 				);
 			}
 			const auto answer = AskForClient(
-				wxstr(std::format("Which client does {} need?\nThe editor remembers your choice for this map.", nstr(file.GetFullName()))),
+				wxstr(
+					std::format(
+						"Which client does {} need?\nThe editor remembers your choice for this map.",
+						file.GetFullName().utf8_string()
+					)
+				),
 				clients
 			);
 			if (!answer) {
@@ -159,7 +164,7 @@ namespace {
 					std::format(
 						"Which client does {} need?\n\nThe file does not say it. For a copy of a TFS-RUST map choose a TFS-RUST client.\n"
 						"With the wrong client its items are wrong.",
-						nstr(file.GetFullName())
+						file.GetFullName().utf8_string()
 					)
 				),
 				clients
@@ -191,7 +196,7 @@ namespace {
 				wxstr(
 					std::format(
 						"The client for {} could not be saved in saved_clients.toml.\nThe editor may ask for it again after a restart.",
-						nstr(file.GetFullName())
+						file.GetFullName().utf8_string()
 					)
 				),
 				wxOK
@@ -665,9 +670,9 @@ void EditorManager::SaveMapAsGzip() {
 
 bool EditorManager::LoadMap(const FileName& fileName, const MapLoadOptions& initial_load_options)
 {
-    spdlog::info("EditorManager::LoadMap - Loading map: {}", nstr(fileName.GetFullPath()));
-    const auto load_started = std::chrono::steady_clock::now();
-    g_status.SetStatusText("Loading map...");
+	spdlog::info("EditorManager::LoadMap - Loading map: {}", fileName.GetFullPath().utf8_string());
+	const auto load_started = std::chrono::steady_clock::now();
+	g_status.SetStatusText("Loading map...");
 	if (g_gui.root) {
 		g_gui.root->Update();
 	}
@@ -679,7 +684,12 @@ bool EditorManager::LoadMap(const FileName& fileName, const MapLoadOptions& init
     try {
         MapVersion ver;
 		if (!IOMapOTBM::getVersionInfo(fileName, ver)) {
-			throw std::runtime_error(std::format("Could not open file \"{}\".\nThis is not a valid OTBM file or it does not exist.", nstr(fileName.GetFullPath())));
+			throw std::runtime_error(
+				std::format(
+					"Could not open file \"{}\".\nThis is not a valid OTBM file or it does not exist.",
+					fileName.GetFullPath().utf8_string()
+				)
+			);
 		}
 
 		const auto map_client = FindMapClient(fileName, ver, load_options.selected_client_id);
@@ -795,7 +805,7 @@ bool EditorManager::LoadMap(const FileName& fileName, const MapLoadOptions& init
 	g_gui.FitViewToMap(mapTab);
 	g_gui.root->UpdateMenubar();
 
-	const Position initial_pos = MapInitialPositionResolver::Resolve(*mapTab->GetMap(), fileName.GetFullPath().ToStdString());
+	const Position initial_pos = MapInitialPositionResolver::Resolve(*mapTab->GetMap(), fileName.GetFullPath().utf8_string());
 	mapTab->SetScreenCenterPosition(initial_pos);
 
 	mapTab->GetView()->ResetMinimapViewportToCurrentView();
@@ -805,8 +815,10 @@ bool EditorManager::LoadMap(const FileName& fileName, const MapLoadOptions& init
 	const uint64_t loaded_tiles = mapTab->GetMap()->getTileCount();
 	const double load_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - load_started).count();
 	if (loaded_tiles > 0) {
-		g_status.SetStatusText(std::format("Map loaded: {} ({} tiles) in {:.1f} s.", nstr(fileName.GetFullName()), loaded_tiles, load_seconds));
-		spdlog::info("Map loaded: {} ({} tiles) in {:.1f} s", nstr(fileName.GetFullName()), loaded_tiles, load_seconds);
+		g_status.SetStatusText(
+			std::format("Map loaded: {} ({} tiles) in {:.1f} s.", fileName.GetFullName().utf8_string(), loaded_tiles, load_seconds)
+		);
+		spdlog::info("Map loaded: {} ({} tiles) in {:.1f} s", fileName.GetFullName().utf8_string(), loaded_tiles, load_seconds);
 	} else {
 		std::error_code size_ec;
 		const auto bytes = std::filesystem::file_size(std::filesystem::path(fileName.GetFullPath().utf8_string()), size_ec);
@@ -814,8 +826,10 @@ bool EditorManager::LoadMap(const FileName& fileName, const MapLoadOptions& init
 			g_status.SetStatusText("Map loaded successfully.");
 		} else {
 			const double megabytes = static_cast<double>(bytes) / (1024.0 * 1024.0);
-			g_status.SetStatusText(std::format("Map loaded: {} ({:.1f} MB) in {:.1f} s.", nstr(fileName.GetFullName()), megabytes, load_seconds));
-			spdlog::info("Map loaded: {} ({:.1f} MB) in {:.1f} s", nstr(fileName.GetFullName()), megabytes, load_seconds);
+			g_status.SetStatusText(
+				std::format("Map loaded: {} ({:.1f} MB) in {:.1f} s.", fileName.GetFullName().utf8_string(), megabytes, load_seconds)
+			);
+			spdlog::info("Map loaded: {} ({:.1f} MB) in {:.1f} s", fileName.GetFullName().utf8_string(), megabytes, load_seconds);
 		}
 	}
 	return true;

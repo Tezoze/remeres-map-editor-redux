@@ -219,7 +219,7 @@ Config::WaypointStorageFormat IOMapOTBM::waypointStorage(const Map& map) {
 }
 
 bool IOMapOTBM::loadMapFromDisk(Map& map, const FileName& filename) {
-	spdlog::debug("Loading OTBM map from disk: {}", filename.GetFullPath().ToStdString());
+	spdlog::debug("Loading OTBM map from disk: {}", filename.GetFullPath().utf8_string());
 	const auto path = toPath(filename);
 	map.companions.clear();
 	map.file_stamps = {StampFile(path)};
@@ -232,7 +232,7 @@ bool IOMapOTBM::loadMapFromDisk(Map& map, const FileName& filename) {
 
 	const auto buffer = is_gzip ? Compression::decompressGzipFile(path) : Compression::readRawFile(path);
 	if (!buffer) {
-		spdlog::error("Couldn't read{} map file: {}", is_gzip ? " compressed" : "", filename.GetFullPath().ToStdString());
+		spdlog::error("Couldn't read{} map file: {}", is_gzip ? " compressed" : "", filename.GetFullPath().utf8_string());
 		errorstr = "The file could not be read.";
 		return false;
 	}
@@ -244,7 +244,7 @@ bool IOMapOTBM::loadMapFromDisk(Map& map, const FileName& filename) {
 	}
 
 	if (!loadMapFast(map, buffer->data() + 4, buffer->size() - 4)) {
-		spdlog::error("Failed to load OTBM map: {}", filename.GetFullPath().ToStdString());
+		spdlog::error("Failed to load OTBM map: {}", filename.GetFullPath().utf8_string());
 		errorstr = "The map is damaged or cut off.";
 		return false;
 	}
@@ -278,10 +278,10 @@ bool IOMapOTBM::loadMapFromDisk(Map& map, const FileName& filename) {
 			std::error_code ec;
 			return std::filesystem::is_regular_file(path.parent_path() / wxstr(name).ToStdWstring(), ec);
 		};
-		target = rme::tfs_rust::CompanionName(kind, nstr(filename.GetName()), target, exists);
+		target = rme::tfs_rust::CompanionName(kind, filename.GetName().utf8_string(), target, exists);
 		if (!exists(target)) {
 			map.companions.push_back({label, target, CompanionState::Absent});
-		} else if (std::filesystem::path(target).has_parent_path()) {
+		} else if (std::filesystem::path(wxstr(target).ToStdWstring()).has_parent_path()) {
 			warnings.push_back(std::format("The {} file must lie in the folder of the map.", label));
 			recordCompanion(label, target, false);
 		} else {
@@ -291,7 +291,7 @@ bool IOMapOTBM::loadMapFromDisk(Map& map, const FileName& filename) {
 
 	// Read auxiliary files
 	auto loadAux = [&](Reader func, const std::string& suffix, const std::string& label, std::string& target) {
-		std::string defaultFile = nstr(filename.GetName()) + "-" + suffix + ".xml";
+		std::string defaultFile = filename.GetName().utf8_string() + "-" + suffix + ".xml";
 		bool expected = !target.empty();
 
 		if (expected) {
@@ -354,19 +354,19 @@ bool IOMapOTBM::loadMapFromDisk(Map& map, const FileName& filename) {
 
 	// Ensure all auxiliary filenames have defaults so converting between OTBM versions never encounters empty paths
 	if (map.spawnfile.empty()) {
-		map.spawnfile = nstr(filename.GetName()) + "-spawn.xml";
+		map.spawnfile = filename.GetName().utf8_string() + "-spawn.xml";
 	}
 	if (map.monsterfile.empty()) {
-		map.monsterfile = nstr(filename.GetName()) + "-monster.xml";
+		map.monsterfile = filename.GetName().utf8_string() + "-monster.xml";
 	}
 	if (map.npcfile.empty()) {
-		map.npcfile = nstr(filename.GetName()) + "-npc.xml";
+		map.npcfile = filename.GetName().utf8_string() + "-npc.xml";
 	}
 	if (map.housefile.empty()) {
-		map.housefile = nstr(filename.GetName()) + "-house.xml";
+		map.housefile = filename.GetName().utf8_string() + "-house.xml";
 	}
 	if (map.zonefile.empty()) {
-		map.zonefile = nstr(filename.GetName()) + "-zones.xml";
+		map.zonefile = filename.GetName().utf8_string() + "-zones.xml";
 	}
 
 	// Waypoints handling: if OTBM has waypoints, it is the authority and XML is ignored entirely.
@@ -374,7 +374,7 @@ bool IOMapOTBM::loadMapFromDisk(Map& map, const FileName& filename) {
 	if (map.waypoints.empty() && !map.isTfsRust()) {
 		std::string waypointFile = map.waypointfile;
 		if (waypointFile.empty()) {
-			waypointFile = nstr(filename.GetName()) + "-waypoint.xml";
+			waypointFile = filename.GetName().utf8_string() + "-waypoint.xml";
 		}
 
 		auto waypointPaths = MapXMLIO::normalizeMapFilePaths(filename, waypointFile);
@@ -394,7 +394,7 @@ bool IOMapOTBM::loadMapFromDisk(Map& map, const FileName& filename) {
 			map.waypointfile = waypointFile;
 		}
 	} else if (map.waypointfile.empty()) {
-		map.waypointfile = nstr(filename.GetName()) + "-waypoint.xml";
+		map.waypointfile = filename.GetName().utf8_string() + "-waypoint.xml";
 	}
 	map.getChangeTracker().markAllDirty();
 
@@ -801,7 +801,7 @@ bool IOMapOTBM::saveMapToDisk(Map& map, const FileName& identifier) {
 	// Zones created in the editor on a map that had none still need a file for the header to reference
 	if (map.getVersion().otbm == MAP_OTBM_5 && !map.zones.empty()) {
 		if (map.zonefile.empty()) {
-			map.zonefile = nstr(identifier.GetName() + "-zones.xml");
+			map.zonefile = identifier.GetName().utf8_string() + "-zones.xml";
 		} else {
 			const std::filesystem::path zone_p(map.zonefile);
 			if (zone_p.is_absolute()) {
@@ -827,7 +827,7 @@ bool IOMapOTBM::saveMapToDisk(Map& map, const FileName& identifier) {
 	}
 
 	const auto failWrite = [&] {
-		const std::string message = std::format("{}: {}", nstr(identifier.GetFullName()), f->getErrorMessage());
+		const std::string message = std::format("{}: {}", identifier.GetFullName().utf8_string(), f->getErrorMessage());
 		spdlog::error("Failed to write map {}", message);
 		errorstr = wxstr(message);
 		return false;
@@ -836,12 +836,12 @@ bool IOMapOTBM::saveMapToDisk(Map& map, const FileName& identifier) {
 		return failWrite();
 	}
 
-	g_gui.SetLoadText(wxstr(std::format("Writing tiles into {}...", nstr(identifier.GetFullName()))));
+	g_gui.SetLoadText(wxstr(std::format("Writing tiles into {}...", identifier.GetFullName().utf8_string())));
 	if (!saveMap(map, *f)) {
 		return f->isOk() ? false : failWrite();
 	}
 
-	if (!reportSaveStage(kFinalizeStagePercent, wxstr(std::format("Finishing file ({})...", nstr(identifier.GetFullName()))))) {
+	if (!reportSaveStage(kFinalizeStagePercent, wxstr(std::format("Finishing file ({})...", identifier.GetFullName().utf8_string())))) {
 		return false;
 	}
 
@@ -852,7 +852,7 @@ bool IOMapOTBM::saveMapToDisk(Map& map, const FileName& identifier) {
 
 	// Auxiliary companion files: name them in the stages so the dialog says
 	// which files are being written, not just which kind of data.
-	const std::string map_name = nstr(identifier.GetName());
+	const std::string map_name = identifier.GetName().utf8_string();
 	const bool otbm5 = map.getVersion().otbm == MAP_OTBM_5;
 	auto aux_name = [&map_name](const std::string& configured, std::string_view suffix) {
 		return configured.empty() ? map_name + std::string(suffix) : configured;
@@ -898,7 +898,7 @@ bool IOMapOTBM::saveMapToDisk(Map& map, const FileName& identifier) {
 
 	if (map.getVersion().otbm == MAP_OTBM_5 && !map.zones.empty()) {
 		if (map.zonefile.empty()) {
-			map.zonefile = identifier.GetName() + "-zones.xml";
+			map.zonefile = identifier.GetName().utf8_string() + "-zones.xml";
 			spdlog::info("Auto-created zone file: {}", map.zonefile);
 		}
 		g_gui.SetLoadText(wxstr(std::format("Saving zones ({})...", map.zonefile)));
@@ -916,7 +916,7 @@ bool IOMapOTBM::saveMapToDisk(Map& map, const FileName& identifier) {
 		}
 		if (map.waypoints.size() > 0) {
 			if (map.waypointfile.empty()) {
-				map.waypointfile = identifier.GetName() + "-waypoint.xml";
+				map.waypointfile = identifier.GetName().utf8_string() + "-waypoint.xml";
 				spdlog::info("Auto-created waypoint file: {}", map.waypointfile);
 			}
 			if (!MapXMLIO::saveWaypoints(map, identifier, shouldAbortSave)) {

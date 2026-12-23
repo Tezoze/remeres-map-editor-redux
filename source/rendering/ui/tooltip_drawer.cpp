@@ -20,6 +20,7 @@
 #include "rendering/core/graphics.h"
 #include "rendering/core/normal_image.h"
 #include "rendering/core/text_renderer.h"
+#include "game/map_text.h"
 #include "rendering/indicators/indicator_drawing_utils.h"
 #include "ui/theme.h"
 #include <nanovg.h>
@@ -120,8 +121,8 @@ void TooltipDrawer::addWaypointTooltip(Position pos, std::string_view name) {
 	TooltipData& data = requestTooltipData();
 	data.pos = pos;
 	data.category = TooltipCategory::WAYPOINT;
-	data.waypointName = name;
-	data.itemName = name;
+	MapTextToUtf8(name, MapDialect::Standard, data.waypointName);
+	data.itemName = data.waypointName;
 	data.badgeType = rme::rendering::TileIndicatorType::Waypoint;
 	commitTooltip();
 }

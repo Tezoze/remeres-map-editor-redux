@@ -239,6 +239,21 @@ TEST_CASE("set_values_replace_kept_bytes", "[tfs_rust_items]") {
 		becomes(*open, kCoin)->setSubtype(3);
 		isSaved(*open, kCoin, U8Attribute(kCount, 3));
 	}
+	SECTION("cleared numbers do not bring the kept bytes back") {
+		const auto depot = load(kLocker, Attributes({U16Attribute(kDepot, 700), action, U8Attribute(kHouseDoor, 9), unknown}));
+		itemOf(*depot)->asDepot()->setDepotID(0);
+		isSaved(*depot, kLocker, Attributes({U16Attribute(kDepot, 700), action, U8Attribute(kHouseDoor, 9), unknown}));
+		itemOf(*depot)->asDepot()->setDepotID(5);
+		itemOf(*depot)->asDepot()->setDepotID(0);
+		isSaved(*depot, kLocker, Attributes({action, U8Attribute(kHouseDoor, 9), unknown}));
+
+		const auto open = load(kSign, U8Attribute(kHouseDoor, 9));
+		Door* door = becomes(*open, kClosedDoor)->asDoor();
+		door->setDoorID(4);
+		door->setDoorID(0);
+		isSaved(*open, kClosedDoor, {});
+		CHECK_FALSE(door->carriesValues());
+	}
 	SECTION("the last of two depot numbers counts") {
 		const Bytes small = U16Attribute(kDepot, 5);
 		const Bytes large = U16Attribute(kDepot, 700);

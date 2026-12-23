@@ -6,9 +6,9 @@
 #define RME_EDITOR_PERSISTENCE_MAP_BACKUP_SERVICE_H_
 
 #include <string>
-#include <vector>
 
 class Editor;
+struct InterruptedSave;
 
 class MapBackupService {
 public:
@@ -26,7 +26,7 @@ public:
 	static std::string GenerateTimestampString(bool compact = true);
 
 	/// Writes this editor's crash recovery marker with tracked backup files.
-	static void WriteCrashMarker(const std::vector<std::string>& files);
+	static void WriteCrashMarker(const InterruptedSave& save);
 
 	/// Clears this editor's crash recovery marker.
 	static void ClearCrashMarker();

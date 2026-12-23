@@ -190,7 +190,7 @@ void TilesetGridToolbar::SetFilterQuery(const std::string& query) {
 }
 
 std::string TilesetGridToolbar::GetFilterQuery() const {
-	return m_searchCtrl ? m_searchCtrl->GetValue().ToStdString() : std::string();
+	return m_searchCtrl ? m_searchCtrl->GetValue().utf8_string() : std::string();
 }
 
 void TilesetGridToolbar::FocusSearch() {

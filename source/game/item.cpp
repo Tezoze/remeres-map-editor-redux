@@ -23,6 +23,7 @@
 #include "map/tile.h"
 #include "game/complexitem.h"
 #include "io/iomap.h"
+#include "io/otbm/kept_values.h"
 #include "game/item.h"
 #include "game/liquids.h"
 #include "brushes/managers/brush_manager.h"
@@ -219,6 +220,16 @@ void Item::setRawTail(std::vector<uint8_t> bytes) {
 		invalidOtbmData = std::make_unique<InvalidOTBMItemData>();
 	}
 	invalidOtbmData->rawTail = std::move(bytes);
+}
+
+void Item::dropKeptValue(uint8_t attribute) {
+	if (getRawTail().empty()) {
+		return;
+	}
+	invalidOtbmData->rawTail = KeptValuesWithout(getRawTail(), [attribute](uint8_t kept) { return kept == attribute; });
+	if (*invalidOtbmData == InvalidOTBMItemData{}) {
+		invalidOtbmData.reset();
+	}
 }
 
 bool Item::hasSubtype() const {

@@ -38,8 +38,23 @@ public:
 	// Every file a save replaces or removes, the map itself first.
 	static std::vector<std::filesystem::path> filesOfSave(const Map& map, const FileName& map_file);
 
+	// The house file of a map without extension and folder: the server and other editors look for different names.
+	[[nodiscard]] static std::string houseFileName(const Map& map, const std::string& stem);
+
 	// Names the companion files of a map after its new file name.
 	static void nameCompanions(Map& map, const std::string& stem);
+
+	struct CompanionNames {
+		wxString house;
+		wxString spawn;
+		wxString monster;
+		wxString npc;
+		wxString waypoint;
+		wxString zone;
+	};
+
+	// Takes the names from a window. One that the user left as it was shown keeps its bytes.
+	static void setCompanionNames(Map& map, const CompanionNames& typed, MapVersionID otbm);
 
 private:
     static void alignForceLoadedMapVersion(Map& map, std::optional<MapVersionID> reference_otbm, int active_protocol, uint32_t active_items_major);

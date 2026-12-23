@@ -156,7 +156,10 @@ EditTownDialog::EditTownDialog(wxWindow* parent, Map* map, Town* town, bool is_n
 	// Name
 	town_name = wxstr(town->getName());
 	detailsGrid->Add(new wxStaticText(detailsBox->GetStaticBox(), wxID_ANY, "Name:"), wxSizerFlags(0).CenterVertical().Border(wxLEFT, 5));
-	name_field = new wxTextCtrl(detailsBox->GetStaticBox(), wxID_ANY, town_name, wxDefaultPosition, wxDefaultSize, 0, wxTextValidator(wxFILTER_ASCII));
+	name_field = new wxTextCtrl(detailsBox->GetStaticBox(), wxID_ANY, town_name);
+	if (!map->isTfsRust()) {
+		name_field->SetValidator(wxTextValidator(wxFILTER_ASCII));
+	}
 	name_field->SetToolTip("Town display name");
 	detailsGrid->Add(name_field, wxSizerFlags(1).Expand());
 
@@ -207,7 +210,7 @@ EditTownDialog::EditTownDialog(wxWindow* parent, Map* map, Town* town, bool is_n
 EditTownDialog::~EditTownDialog() = default;
 
 std::string EditTownDialog::GetTownName() const {
-	return name_field ? name_field->GetValue().ToStdString() : "";
+	return name_field ? name_field->GetValue().utf8_string() : "";
 }
 
 uint32_t EditTownDialog::GetTownID() const {
@@ -233,7 +236,8 @@ void EditTownDialog::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
 		return;
 	}
 
-	wxString new_name = name_field->GetValue().Trim();
+	const bool name_changed = name_field->GetValue() != town_name;
+	const wxString new_name = name_field->GetValue().Trim();
 	if (new_name.IsEmpty()) {
 		DialogUtil::PopupDialog(this, "Error", "Town name cannot be empty.", wxOK);
 		return;
@@ -255,7 +259,7 @@ void EditTownDialog::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
 			return;
 		}
 
-		town->setName(nstr(new_name));
+		town->setName(new_name.utf8_string());
 		town->setTemplePosition(new_temple);
 		town->setID(new_id);
 		EndModal(wxID_OK);
@@ -300,8 +304,10 @@ void EditTownDialog::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
 		}
 	}
 
-	// Update Name
-	town->setName(nstr(new_name));
+	// A name with bad bytes is not shown as it is stored.
+	if (name_changed) {
+		town->setName(new_name.utf8_string());
+	}
 
 	// Update Temple Position
 	Position old_temple = town->getTemplePosition();

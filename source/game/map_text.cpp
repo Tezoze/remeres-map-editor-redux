@@ -122,3 +122,18 @@ std::string MapTextRefusal(char32_t character) {
 	AppendUtf8(shown, character);
 	return std::format("The server cannot store the character \"{}\" (U+{:04X}) in a text.", shown, static_cast<uint32_t>(character));
 }
+
+std::string MapTextRefusal(char32_t character, std::string_view item) {
+	return std::format("{}\n\nItem {} keeps its old text.", MapTextRefusal(character), item);
+}
+
+bool IsUtf8(std::string_view bytes) {
+	while (!bytes.empty()) {
+		const size_t size_before = bytes.size();
+		// A real U+FFFD takes three bytes.
+		if (TakeUtf8(bytes) == kReplacement && size_before - bytes.size() == 1) {
+			return false;
+		}
+	}
+	return true;
+}

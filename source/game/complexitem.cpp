@@ -20,6 +20,7 @@
 #include "game/complexitem.h"
 
 #include "io/iomap.h"
+#include "io/otbm/otbm_types.h"
 #include "brushes/brush_enums.h"
 #include "brushes/wall/wall_brush.h"
 
@@ -114,7 +115,11 @@ std::unique_ptr<Item> Door::deepCopy() const {
 }
 
 void Door::setDoorID(uint8_t id) {
-	doorId = isRealDoor() ? id : 0;
+	const uint8_t new_id = isRealDoor() ? id : 0;
+	if (new_id != doorId) {
+		doorId = new_id;
+		dropKeptValue(OTBM_ATTR_HOUSEDOORID);
+	}
 }
 
 uint8_t Door::getDoorID() const {
@@ -164,6 +169,13 @@ std::unique_ptr<Item> Depot::deepCopy() const {
 		copy_depot->depotId = depotId;
 	}
 	return copy;
+}
+
+void Depot::setDepotID(uint8_t id) {
+	if (id != depotId) {
+		depotId = id;
+		dropKeptValue(OTBM_ATTR_DEPOT_ID);
+	}
 }
 
 bool Depot::carriesValues() const {

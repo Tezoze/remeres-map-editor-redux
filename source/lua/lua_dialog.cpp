@@ -439,8 +439,7 @@ private:
 };
 
 LuaDialog::LuaDialog(const std::string& title, sol::this_state ts) :
-	wxDialog(g_gui.root, wxID_ANY, wxString(title), wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER),
-	lua(ts) {
+	wxDialog(g_gui.root, wxID_ANY, wxstr(title), wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER), lua(ts) {
 	SetBackgroundColour(Theme::Get(Theme::Role::Surface));
 	SetForegroundColour(Theme::Get(Theme::Role::Text));
 	Bind(wxEVT_CLOSE_WINDOW, &LuaDialog::OnClose, this);
@@ -449,7 +448,15 @@ LuaDialog::LuaDialog(const std::string& title, sol::this_state ts) :
 
 // Overload constructor to handle options
 LuaDialog::LuaDialog(sol::table options, sol::this_state ts) :
-	wxDialog(g_gui.root, wxID_ANY, wxString(options.get_or(std::string("title"), "Script Dialog"s)), wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE | (options.get_or(std::string("resizable"), true) ? wxRESIZE_BORDER : 0) | (options.get_or(std::string("topmost"), false) ? wxSTAY_ON_TOP : 0)),
+	wxDialog(
+		g_gui.root,
+		wxID_ANY,
+		wxstr(options.get_or(std::string("title"), "Script Dialog"s)),
+		wxDefaultPosition,
+		wxDefaultSize,
+		wxDEFAULT_DIALOG_STYLE | (options.get_or(std::string("resizable"), true) ? wxRESIZE_BORDER : 0)
+			| (options.get_or(std::string("topmost"), false) ? wxSTAY_ON_TOP : 0)
+	),
 	lua(ts) {
 
 	SetBackgroundColour(Theme::Get(Theme::Role::Surface));
@@ -605,7 +612,8 @@ LuaDialog* LuaDialog::box(sol::table options) {
 	wxSizer* sizer;
 	if (!label.empty()) {
 		// Static box sizer
-		wxStaticBoxSizer* staticBox = new wxStaticBoxSizer(orient == "horizontal" ? wxHORIZONTAL : wxVERTICAL, getParentForWidget(), wxString(label));
+		wxStaticBoxSizer* staticBox
+			= new wxStaticBoxSizer(orient == "horizontal" ? wxHORIZONTAL : wxVERTICAL, getParentForWidget(), wxstr(label));
 		sizer = staticBox;
 
 		// In modern wxWidgets, children of wxStaticBoxSizer should be children of the static box itself
@@ -708,7 +716,7 @@ LuaDialog* LuaDialog::label(sol::table options) {
 	std::string text = options.get_or(std::string("text"), "label"s);
 	std::string id = options.get_or(std::string("id"), ""s);
 
-	wxStaticText* label = new wxStaticText(getParentForWidget(), wxID_ANY, wxString(text));
+	wxStaticText* label = new wxStaticText(getParentForWidget(), wxID_ANY, wxstr(text));
 	currentRowSizer->Add(label, 0, getSizerFlags(options, wxALIGN_CENTER_VERTICAL | wxRIGHT, currentRowSizer), getSizerBorder(options));
 
 	if (!id.empty()) {
@@ -737,7 +745,7 @@ LuaDialog* LuaDialog::mapCanvas(sol::table options) {
 	std::string labelText = options.get_or(std::string("label"), ""s);
 
 	if (!labelText.empty()) {
-		wxStaticText* label = new wxStaticText(getParentForWidget(), wxID_ANY, wxString(labelText));
+		wxStaticText* label = new wxStaticText(getParentForWidget(), wxID_ANY, wxstr(labelText));
 		currentRowSizer->Add(label, wxSizerFlags().CenterVertical().Border(wxRIGHT, 5));
 	}
 
@@ -773,11 +781,11 @@ LuaDialog* LuaDialog::input(sol::table options) {
 	bool focus = options.get_or(std::string("focus"), false);
 
 	if (!labelText.empty()) {
-		wxStaticText* label = new wxStaticText(getParentForWidget(), wxID_ANY, wxString(labelText));
+		wxStaticText* label = new wxStaticText(getParentForWidget(), wxID_ANY, wxstr(labelText));
 		currentRowSizer->Add(label, wxSizerFlags().CenterVertical().Border(wxRIGHT, 5));
 	}
 
-	wxTextCtrl* input = new wxTextCtrl(getParentForWidget(), wxID_ANY, wxString(text), wxDefaultPosition, wxSize(150, -1));
+	wxTextCtrl* input = new wxTextCtrl(getParentForWidget(), wxID_ANY, wxstr(text), wxDefaultPosition, wxSize(150, -1));
 	currentRowSizer->Add(input, 1, getSizerFlags(options, wxALIGN_CENTER_VERTICAL | wxRIGHT, currentRowSizer), getSizerBorder(options));
 
 	input->Bind(wxEVT_SET_FOCUS, [this](wxFocusEvent& event) {
@@ -825,7 +833,7 @@ LuaDialog* LuaDialog::number(sol::table options) {
 	double maxVal = options.get_or(std::string("max"), 999999.0);
 
 	if (!labelText.empty()) {
-		wxStaticText* label = new wxStaticText(getParentForWidget(), wxID_ANY, wxString(labelText));
+		wxStaticText* label = new wxStaticText(getParentForWidget(), wxID_ANY, wxstr(labelText));
 		currentRowSizer->Add(label, wxSizerFlags().CenterVertical().Border(wxRIGHT, 5));
 	}
 
@@ -862,7 +870,7 @@ LuaDialog* LuaDialog::slider(sol::table options) {
 	int maxVal = options.get_or(std::string("max"), 100);
 
 	if (!labelText.empty()) {
-		wxStaticText* label = new wxStaticText(getParentForWidget(), wxID_ANY, wxString(labelText));
+		wxStaticText* label = new wxStaticText(getParentForWidget(), wxID_ANY, wxstr(labelText));
 		currentRowSizer->Add(label, wxSizerFlags().CenterVertical().Border(wxRIGHT, 5));
 	}
 
@@ -895,7 +903,7 @@ LuaDialog* LuaDialog::check(sol::table options) {
 	std::string text = options.get_or(std::string("text"), ""s);
 	bool selected = options.get_or(std::string("selected"), false);
 
-	wxCheckBox* checkbox = new wxCheckBox(getParentForWidget(), wxID_ANY, wxString(text));
+	wxCheckBox* checkbox = new wxCheckBox(getParentForWidget(), wxID_ANY, wxstr(text));
 	checkbox->SetValue(selected);
 	currentRowSizer->Add(checkbox, 0, getSizerFlags(options, wxALIGN_CENTER_VERTICAL | wxRIGHT, currentRowSizer), getSizerBorder(options));
 
@@ -928,7 +936,7 @@ LuaDialog* LuaDialog::radio(sol::table options) {
 	std::string text = options.get_or(std::string("text"), ""s);
 	bool selected = options.get_or(std::string("selected"), false);
 
-	wxRadioButton* radio = new wxRadioButton(getParentForWidget(), wxID_ANY, wxString(text));
+	wxRadioButton* radio = new wxRadioButton(getParentForWidget(), wxID_ANY, wxstr(text));
 	radio->SetValue(selected);
 	currentRowSizer->Add(radio, 0, getSizerFlags(options, wxALIGN_CENTER_VERTICAL | wxRIGHT, currentRowSizer), getSizerBorder(options));
 
@@ -963,26 +971,26 @@ LuaDialog* LuaDialog::combobox(sol::table options) {
 		sol::table opts = options["options"];
 		for (size_t i = 1; i <= opts.size(); ++i) {
 			if (opts[i].valid()) {
-				choices.Add(wxString(opts[i].get<std::string>()));
+				choices.Add(wxstr(opts[i].get<std::string>()));
 			}
 		}
 	}
 
 	if (!labelText.empty()) {
-		wxStaticText* label = new wxStaticText(getParentForWidget(), wxID_ANY, wxString(labelText));
+		wxStaticText* label = new wxStaticText(getParentForWidget(), wxID_ANY, wxstr(labelText));
 		currentRowSizer->Add(label, wxSizerFlags().CenterVertical().Border(wxRIGHT, 5));
 	}
 
 	wxChoice* choice = new wxChoice(getParentForWidget(), wxID_ANY, wxDefaultPosition, wxSize(150, -1), choices);
 
 	if (!selected.empty()) {
-		int idx = choice->FindString(wxString(selected));
+		int idx = choice->FindString(wxstr(selected));
 		if (idx != wxNOT_FOUND) {
 			choice->SetSelection(idx);
 		}
 	} else if (choices.GetCount() > 0) {
 		choice->SetSelection(0);
-		selected = choices[0].ToStdString();
+		selected = choices[0].utf8_string();
 	}
 
 	currentRowSizer->Add(choice, 0, getSizerFlags(options, wxALIGN_CENTER_VERTICAL | wxRIGHT, currentRowSizer), getSizerBorder(options));
@@ -1020,7 +1028,7 @@ LuaDialog* LuaDialog::button(sol::table options) {
 	wxWindow* finalWidget = nullptr;
 
 	if (useCustom) {
-		CustomButton* btn = new CustomButton(getParentForWidget(), wxID_ANY, wxString(text));
+		CustomButton* btn = new CustomButton(getParentForWidget(), wxID_ANY, wxstr(text));
 		btn->SetBackgroundColour(hasCustomColor ? btn->GetBackgroundColour() : Theme::Get(Theme::Role::PrimaryButton));
 		btn->SetForegroundColour(options["fgcolor"].valid() ? btn->GetForegroundColour() : Theme::Get(Theme::Role::TextOnAccent));
 		if (rounded) {
@@ -1060,7 +1068,7 @@ LuaDialog* LuaDialog::button(sol::table options) {
 		}
 		finalWidget = btn;
 	} else {
-		wxButton* btn = new wxButton(getParentForWidget(), wxID_ANY, wxString(text));
+		wxButton* btn = new wxButton(getParentForWidget(), wxID_ANY, wxstr(text));
 		if (options.get_or("focus", false)) {
 			btn->SetDefault();
 		}
@@ -1104,7 +1112,7 @@ LuaDialog* LuaDialog::color(sol::table options) {
 	}
 
 	if (!labelText.empty()) {
-		wxStaticText* label = new wxStaticText(getParentForWidget(), wxID_ANY, wxString(labelText));
+		wxStaticText* label = new wxStaticText(getParentForWidget(), wxID_ANY, wxstr(labelText));
 		currentRowSizer->Add(label, wxSizerFlags().CenterVertical().Border(wxRIGHT, 5));
 	}
 
@@ -1253,7 +1261,7 @@ public:
 			if (n != lastTooltipItem) {
 				const std::string& tip = items[n].tooltip;
 				if (!tip.empty()) {
-					SetToolTip(wxString(tip));
+					SetToolTip(wxstr(tip));
 				} else {
 					UnsetToolTip();
 				}
@@ -1305,7 +1313,7 @@ public:
 				dc.SetTextForeground(wxSystemSettings::GetColour(wxSYS_COLOUR_LISTBOXTEXT));
 			}
 
-			wxString text = wxString(item.text);
+			wxString text = wxstr(item.text);
 			wxSize extent = dc.GetTextExtent(text);
 			dc.DrawText(text, textX, rect.y + (rect.height - extent.y) / 2);
 		}
@@ -1363,7 +1371,7 @@ public:
 		if (index != wxNOT_FOUND) {
 			if (index != lastTooltipItem) {
 				if (tooltips.count(index)) {
-					SetToolTip(wxString(tooltips[index]));
+					SetToolTip(wxstr(tooltips[index]));
 				} else {
 					UnsetToolTip();
 				}
@@ -1588,7 +1596,7 @@ LuaDialog* LuaDialog::file(sol::table options) {
 	bool save = options.get_or(std::string("save"), false);
 
 	if (!labelText.empty()) {
-		wxStaticText* label = new wxStaticText(getParentForWidget(), wxID_ANY, wxString(labelText));
+		wxStaticText* label = new wxStaticText(getParentForWidget(), wxID_ANY, wxstr(labelText));
 		currentRowSizer->Add(label, 0, getSizerFlags(options, wxALIGN_CENTER_VERTICAL | wxRIGHT, currentRowSizer), getSizerBorder(options));
 	}
 
@@ -1629,7 +1637,7 @@ LuaDialog* LuaDialog::image(sol::table options) {
 	bool smooth = options.get_or(std::string("smooth"), true); // Default to smooth scaling
 
 	if (!labelText.empty()) {
-		wxStaticText* label = new wxStaticText(getParentForWidget(), wxID_ANY, wxString(labelText));
+		wxStaticText* label = new wxStaticText(getParentForWidget(), wxID_ANY, wxstr(labelText));
 		currentRowSizer->Add(label, 0, getSizerFlags(options, wxALIGN_CENTER_VERTICAL | wxRIGHT, currentRowSizer), getSizerBorder(options));
 	}
 
@@ -1709,7 +1717,7 @@ LuaDialog* LuaDialog::item(sol::table options) {
 	int itemId = options.get_or(std::string("itemid"), 0);
 
 	if (!labelText.empty()) {
-		wxStaticText* label = new wxStaticText(getParentForWidget(), wxID_ANY, wxString(labelText));
+		wxStaticText* label = new wxStaticText(getParentForWidget(), wxID_ANY, wxstr(labelText));
 		currentRowSizer->Add(label, 0, getSizerFlags(options, wxALIGN_CENTER_VERTICAL | wxRIGHT, currentRowSizer), getSizerBorder(options));
 	}
 
@@ -1886,10 +1894,10 @@ LuaDialog* LuaDialog::tab(sol::table options) {
 		} else if (zeroBased > pageCount) {
 			zeroBased = pageCount;
 		}
-		currentNotebook->InsertPage(zeroBased, currentTabPanel, wxString(text));
+		currentNotebook->InsertPage(zeroBased, currentTabPanel, wxstr(text));
 		pageIndex = zeroBased;
 	} else {
-		currentNotebook->AddPage(currentTabPanel, wxString(text));
+		currentNotebook->AddPage(currentTabPanel, wxstr(text));
 		pageIndex = currentNotebook->GetPageCount() - 1;
 	}
 
@@ -2028,7 +2036,7 @@ void LuaDialog::popupContextMenu(const sol::function& callback, sol::table info,
 		}
 
 		int id = nextId++;
-		wxMenuItem* menuItem = menu.Append(id, wxString(text));
+		wxMenuItem* menuItem = menu.Append(id, wxstr(text));
 		bool enabled = item.get_or(std::string("enabled"), true);
 		menuItem->Enable(enabled);
 
@@ -2253,7 +2261,7 @@ LuaDialog* LuaDialog::modify(sol::table options) {
 				} else if (widget.type == "input") {
 					wxTextCtrl* ctrl = static_cast<wxTextCtrl*>(widget.widget);
 					if (props["text"].valid()) {
-						ctrl->SetValue(wxString(props.get_or(std::string("text"), ""s)));
+						ctrl->SetValue(wxstr(props.get_or(std::string("text"), ""s)));
 					}
 				} else if (widget.type == "number") {
 					wxSpinCtrlDouble* ctrl = static_cast<wxSpinCtrlDouble*>(widget.widget);
@@ -2275,7 +2283,7 @@ LuaDialog* LuaDialog::modify(sol::table options) {
 				} else if (widget.type == "label") {
 					wxStaticText* ctrl = static_cast<wxStaticText*>(widget.widget);
 					if (props["text"].valid()) {
-						ctrl->SetLabelText(wxString(props.get_or(std::string("text"), ""s)));
+						ctrl->SetLabelText(wxstr(props.get_or(std::string("text"), ""s)));
 					}
 				} else if (widget.type == "combobox") {
 					wxChoice* ctrl = static_cast<wxChoice*>(widget.widget);
@@ -2285,21 +2293,21 @@ LuaDialog* LuaDialog::modify(sol::table options) {
 						sol::table opts = props["options"];
 						for (size_t i = 1; i <= opts.size(); ++i) {
 							if (opts[i].valid()) {
-								ctrl->Append(wxString(opts[i].get<std::string>()));
+								ctrl->Append(wxstr(opts[i].get<std::string>()));
 							}
 						}
 						ctrl->Thaw();
 					}
 					if (props["option"].valid()) {
 						std::string selected = props.get_or(std::string("option"), ""s);
-						int idx = ctrl->FindString(wxString(selected));
+						int idx = ctrl->FindString(wxstr(selected));
 						if (idx != wxNOT_FOUND) {
 							ctrl->SetSelection(idx);
 							values[id] = sol::make_object(lua, selected);
 						}
 					} else if (ctrl->GetCount() > 0 && ctrl->GetSelection() == wxNOT_FOUND) {
 						ctrl->SetSelection(0);
-						values[id] = sol::make_object(lua, ctrl->GetString(0).ToStdString());
+						values[id] = sol::make_object(lua, ctrl->GetString(0).utf8_string());
 					}
 				} else if (widget.type == "list") {
 					LuaDialogListBox* ctrl = static_cast<LuaDialogListBox*>(widget.widget);
@@ -2581,7 +2589,7 @@ LuaDialog* LuaDialog::grid(sol::table options) {
 	}
 
 	if (!labelText.empty()) {
-		wxStaticText* label = new wxStaticText(getParentForWidget(), wxID_ANY, wxString(labelText));
+		wxStaticText* label = new wxStaticText(getParentForWidget(), wxID_ANY, wxstr(labelText));
 		currentRowSizer->Add(label, wxSizerFlags().CenterVertical().Border(wxRIGHT, 5));
 	}
 
@@ -2713,7 +2721,7 @@ LuaDialog* LuaDialog::grid(sol::table options) {
 		sol::table info = lua.create_table();
 		info["type"] = "grid";
 		info["index"] = static_cast<int>(index + 1);
-		info["text"] = grid->GetItemText(index).ToStdString();
+		info["text"] = grid->GetItemText(index).utf8_string();
 		std::string tooltip = static_cast<LuaGridCtrl*>(grid)->GetTooltip(index);
 		if (!tooltip.empty()) {
 			info["tooltip"] = tooltip;
@@ -2745,7 +2753,7 @@ LuaDialog* LuaDialog::grid(sol::table options) {
 		sol::table info = lua.create_table();
 		info["type"] = "grid";
 		info["index"] = static_cast<int>(index + 1);
-		info["text"] = grid->GetItemText(index).ToStdString();
+		info["text"] = grid->GetItemText(index).utf8_string();
 		std::string tooltip = static_cast<LuaGridCtrl*>(grid)->GetTooltip(index);
 		if (!tooltip.empty()) {
 			info["tooltip"] = tooltip;
@@ -2778,7 +2786,7 @@ LuaDialog* LuaDialog::grid(sol::table options) {
 		sol::table info = lua.create_table();
 		info["type"] = "grid";
 		info["index"] = static_cast<int>(index + 1);
-		info["text"] = grid->GetItemText(index).ToStdString();
+		info["text"] = grid->GetItemText(index).utf8_string();
 		std::string tooltip = static_cast<LuaGridCtrl*>(grid)->GetTooltip(index);
 		if (!tooltip.empty()) {
 			info["tooltip"] = tooltip;
@@ -2866,7 +2874,7 @@ sol::object LuaDialog::getActiveTab() {
 	}
 
 	wxString text = notebook->GetPageText(selection);
-	return sol::make_object(lua, text.ToStdString());
+	return sol::make_object(lua, text.utf8_string());
 }
 
 void LuaDialog::setBounds(sol::table bounds) {
@@ -2882,7 +2890,7 @@ void LuaDialog::updateValue(const std::string& id) {
 		if (widget.id == id) {
 			if (widget.type == "input") {
 				wxTextCtrl* ctrl = static_cast<wxTextCtrl*>(widget.widget);
-				values[id] = sol::make_object(lua, ctrl->GetValue().ToStdString());
+				values[id] = sol::make_object(lua, ctrl->GetValue().utf8_string());
 			} else if (widget.type == "number") {
 				wxSpinCtrlDouble* ctrl = static_cast<wxSpinCtrlDouble*>(widget.widget);
 				values[id] = sol::make_object(lua, ctrl->GetValue());
@@ -2897,7 +2905,7 @@ void LuaDialog::updateValue(const std::string& id) {
 				values[id] = sol::make_object(lua, ctrl->GetValue());
 			} else if (widget.type == "combobox") {
 				wxChoice* ctrl = static_cast<wxChoice*>(widget.widget);
-				values[id] = sol::make_object(lua, ctrl->GetStringSelection().ToStdString());
+				values[id] = sol::make_object(lua, ctrl->GetStringSelection().utf8_string());
 			} else if (widget.type == "color") {
 				wxColourPickerCtrl* ctrl = static_cast<wxColourPickerCtrl*>(widget.widget);
 				wxColour c = ctrl->GetColour();
@@ -2997,7 +3005,7 @@ int LuaDialog::getSizerBorder(sol::table options) {
 
 void LuaDialog::applyCommonOptions(wxWindow* widget, sol::table options) {
 	if (options["tooltip"].valid()) {
-		widget->SetToolTip(wxString(options.get<std::string>("tooltip")));
+		widget->SetToolTip(wxstr(options.get<std::string>("tooltip")));
 	}
 	if (options["enabled"].valid()) {
 		widget->Enable(options.get<bool>("enabled"));
@@ -3026,7 +3034,7 @@ void LuaDialog::applyCommonOptions(wxWindow* widget, sol::table options) {
 				}
 				return wxColour((hexValue >> 16) & 0xFF, (hexValue >> 8) & 0xFF, hexValue & 0xFF);
 			}
-			return wxColour(wxString(colorStr));
+			return wxColour(wxstr(colorStr));
 		}
 		return wxColour();
 	};

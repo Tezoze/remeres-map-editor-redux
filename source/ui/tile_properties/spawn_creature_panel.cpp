@@ -62,7 +62,7 @@ void SpawnCreaturePanel::SetTile(Tile* tile) {
 	}
 
 	if (tile && tile->creature) {
-		creature_text->SetLabelText(wxString(tile->creature->getName()));
+		creature_text->SetLabelText(wxstr(tile->creature->getName()));
 		// A look type without a sprite shows the dragon icon (OutfitView fallback).
 		creature_view->SetOutfit(tile->creature->getLookType());
 		creature_view->Show();

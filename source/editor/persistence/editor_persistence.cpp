@@ -10,6 +10,7 @@
 #include "editor/action.h"
 #include "editor/action_queue.h"
 #include "editor/editor.h"
+#include "editor/persistence/crash_marker.h"
 #include "editor/persistence/editor_persistence.h"
 #include "editor/persistence/map_backup_service.h"
 #include "editor/persistence/map_import_decision.h"
@@ -40,7 +41,7 @@
 std::vector<std::filesystem::path> EditorPersistence::filesOfSave(const Map& map, const FileName& map_file) {
 	std::vector<std::filesystem::path> files{map_file.GetFullPath().ToStdWstring()};
 	const auto add = [&](const std::string& companion, std::string_view suffix) {
-		const std::string name = companion.empty() ? nstr(map_file.GetName()) + std::string(suffix) : companion;
+		const std::string name = companion.empty() ? map_file.GetName().utf8_string() + std::string(suffix) : companion;
 		std::filesystem::path file = MapXMLIO::companionPath(map_file, name);
 		// Two companions may have the same name.
 		if (std::ranges::find(files, file) == files.end()) {
@@ -70,6 +71,22 @@ std::vector<std::filesystem::path> EditorPersistence::filesOfSave(const Map& map
 }
 
 namespace {
+	// The file a link leads to, also when that does not exist yet. Renaming the link itself would cut it off from its file.
+	std::filesystem::path behindLinks(std::filesystem::path path) {
+		constexpr int kMostLinks = 40;
+		std::error_code ec;
+		for (int links = 0; links < kMostLinks && std::filesystem::is_symlink(path, ec); ++links) {
+			// The folder may itself be behind a link, and what the link says is relative to the real one.
+			const std::filesystem::path folder = std::filesystem::canonical(path.parent_path(), ec);
+			const std::filesystem::path next = ec ? std::filesystem::path() : std::filesystem::read_symlink(path, ec);
+			if (ec) {
+				break;
+			}
+			path = folder / next;
+		}
+		return path;
+	}
+
 	// A file of a save and what the save set aside to undo it.
 	struct SavedFile {
 		std::filesystem::path target;
@@ -158,13 +175,18 @@ namespace {
 		}
 	}
 
-	// One line for each file, empty when it has no backup. The map comes first.
-	void writeCrashMarker(std::span<const SavedFile> files) {
-		std::vector<std::string> backups;
-		for (const SavedFile& file : files) {
-			backups.push_back(FileSystem::PathToUtf8(file.backup));
+	// The map is the first of the files, but the user may have opened it through a link.
+	void writeCrashMarker(const std::filesystem::path& map_file, std::span<const SavedFile> files) {
+		InterruptedSave save;
+		if (!files.front().backup.empty()) {
+			save.map = map_file;
 		}
-		MapBackupService::WriteCrashMarker(backups);
+		for (const SavedFile& file : files) {
+			if (!file.backup.empty()) {
+				save.backups.push_back({.backup = file.backup, .target = file.target});
+			}
+		}
+		MapBackupService::WriteCrashMarker(save);
 	}
 
 	void showFailedRestores(std::span<const std::string> backups) {
@@ -226,7 +248,7 @@ namespace {
 
 	// Says why not, or asks when only the user can know.
 	bool confirmImport(const Map& map, const FileName& file, const MapVersion& file_version) {
-		const std::string name = nstr(file.GetFullName());
+		const std::string name = file.GetFullName().utf8_string();
 		std::string refusal;
 		switch (decideImport(map, file, file_version)) {
 			case MapImportDecision::Import:
@@ -258,7 +280,9 @@ namespace {
 void EditorPersistence::loadMap(Editor& editor, const FileName& fn, const MapLoadOptions& load_options) {
 	MapVersion ver;
 	if (!IOMapOTBM::getVersionInfo(fn, ver)) {
-		throw std::runtime_error("Could not open file \"" + nstr(fn.GetFullPath()) + "\".\nThis is not a valid OTBM file or it does not exist.");
+		throw std::runtime_error(
+			"Could not open file \"" + fn.GetFullPath().utf8_string() + "\".\nThis is not a valid OTBM file or it does not exist."
+		);
 	}
 
 	const auto loaded_major = static_cast<uint32_t>(g_version.GetCurrentVersion().getOTBVersion().format_version);
@@ -275,15 +299,17 @@ void EditorPersistence::loadMap(Editor& editor, const FileName& fn, const MapLoa
 	// reports its own stages (decompression, tile blocks, node types).
 	std::error_code size_ec;
 	const auto file_bytes = std::filesystem::file_size(std::filesystem::path(fn.GetFullPath().utf8_string()), size_ec);
-	wxString load_message = wxstr(std::format("Loading {}", nstr(fn.GetFullName())));
+	wxString load_message = wxstr(std::format("Loading {}", fn.GetFullName().utf8_string()));
 	if (!size_ec) {
-		load_message = wxstr(std::format("Loading {} ({:.1f} MB)", nstr(fn.GetFullName()), static_cast<double>(file_bytes) / (1024.0 * 1024.0)));
+		load_message = wxstr(
+			std::format("Loading {} ({:.1f} MB)", fn.GetFullName().utf8_string(), static_cast<double>(file_bytes) / (1024.0 * 1024.0))
+		);
 	}
 	{
 		ScopedLoadingBar loadingBar(load_message);
 		if (!editor.map.open(std::string(fn.GetFullPath().utf8_str()))) {
 			throw std::runtime_error(
-				std::format("Could not open file \"{}\".\n{}", nstr(fn.GetFullPath()), editor.map.getError().utf8_string())
+				std::format("Could not open file \"{}\".\n{}", fn.GetFullPath().utf8_string(), editor.map.getError().utf8_string())
 			);
 		}
 	}
@@ -342,18 +368,48 @@ void EditorPersistence::alignForceLoadedMapVersion(
 	}
 }
 
+std::string EditorPersistence::houseFileName(const Map& map, const std::string& stem) {
+	return map.isTfsRust() ? rme::tfs_rust::CompanionNameFor(rme::tfs_rust::Companion::Houses, stem) : stem + "-house.xml";
+}
+
 void EditorPersistence::nameCompanions(Map& map, const std::string& stem) {
 	using rme::tfs_rust::Companion;
 	map.setSpawnFilename(rme::tfs_rust::CompanionNameFor(Companion::Spawns, stem));
 	map.setMonsterFilename(stem + "-monster.xml");
 	map.setNpcFilename(stem + "-npc.xml");
-	map.setHouseFilename(map.isTfsRust() ? rme::tfs_rust::CompanionNameFor(Companion::Houses, stem) : stem + "-house.xml");
+	map.setHouseFilename(houseFileName(map, stem));
 	map.setZoneFilename(stem + "-zones.xml");
 	// Without a name there is no waypoints file.
 	if (!map.getWaypointFilename().empty()) {
 		map.setWaypointFilename(stem + "-waypoint.xml");
 	}
 	map.unnamed = false;
+}
+
+void EditorPersistence::setCompanionNames(Map& map, const CompanionNames& typed, MapVersionID otbm) {
+	const wxFileName map_file = wxstr(map.getFilename().empty() ? map.getName() : map.getFilename());
+	std::string stem = map_file.GetName().utf8_string();
+	if (stem.empty()) {
+		stem = "untitled";
+	}
+	const auto apply
+		= [&map](const std::string& current, const wxString& name, const std::string& fallback, void (Map::*set)(const std::string&)) {
+			  const std::string text = name.empty() ? fallback : name.utf8_string();
+			  if (name != wxstr(current) || text.empty() != current.empty()) {
+				  (map.*set)(text);
+			  }
+		  };
+
+	const bool otbm5 = otbm == MAP_OTBM_5;
+	// The server finds these two by the name of the map.
+	if (!map.isTfsRust()) {
+		apply(map.getHouseFilename(), typed.house, houseFileName(map, stem), &Map::setHouseFilename);
+		apply(map.getSpawnFilename(), typed.spawn, otbm5 ? "" : stem + "-spawn.xml", &Map::setSpawnFilename);
+	}
+	apply(map.getMonsterFilename(), typed.monster, otbm5 ? stem + "-monster.xml" : "", &Map::setMonsterFilename);
+	apply(map.getNpcFilename(), typed.npc, otbm5 ? stem + "-npc.xml" : "", &Map::setNpcFilename);
+	apply(map.getWaypointFilename(), typed.waypoint, "", &Map::setWaypointFilename);
+	apply(map.getZoneFilename(), typed.zone, otbm5 ? stem + "-zones.xml" : "", &Map::setZoneFilename);
 }
 
 bool EditorPersistence::saveMap(Editor& editor, FileName filename, bool showdialog) {
@@ -400,7 +456,7 @@ bool EditorPersistence::saveMap(Editor& editor, FileName filename, bool showdial
 
 	// The server looks first for spawns and houses that are named after the map.
 	if (editor.map.unnamed || (save_as && editor.map.isTfsRust())) {
-		nameCompanions(editor.map, nstr(map_file.GetName()));
+		nameCompanions(editor.map, map_file.GetName().utf8_string());
 	}
 
 	const std::vector<std::filesystem::path> save_files = filesOfSave(editor.map, map_file);
@@ -414,12 +470,12 @@ bool EditorPersistence::saveMap(Editor& editor, FileName filename, bool showdial
 	// Make temporary backups
 	std::vector<SavedFile> saved_files;
 	for (const auto& file : save_files) {
-		saved_files.push_back({.target = file, .extension = saved_files.empty() ? ".otbm" : ".xml"});
+		saved_files.push_back({.target = behindLinks(file), .extension = saved_files.empty() ? ".otbm" : ".xml"});
 	}
 	if (const auto problem = makeBackups(saved_files)) {
 		const std::vector<std::string> failed_restores = restoreBackups(saved_files);
 		if (!failed_restores.empty()) {
-			writeCrashMarker(saved_files);
+			writeCrashMarker(save_files.front(), saved_files);
 		}
 		DialogUtil::PopupDialog("Map not saved", wxstr(*problem), wxOK | wxICON_ERROR);
 		if (!failed_restores.empty()) {
@@ -430,7 +486,7 @@ bool EditorPersistence::saveMap(Editor& editor, FileName filename, bool showdial
 	}
 
 	// Save the map
-	writeCrashMarker(saved_files);
+	writeCrashMarker(save_files.front(), saved_files);
 
 	{
 

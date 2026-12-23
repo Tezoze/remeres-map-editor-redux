@@ -18,6 +18,7 @@
 #include "app/main.h"
 
 #include "util/common.h"
+#include "game/map_text.h"
 #include "map/position_format.h"
 #include "math.h"
 
@@ -126,7 +127,10 @@ void to_upper_str(std::string& source) {
 	std::transform(source.begin(), source.end(), source.begin(), [](unsigned char c) { return std::toupper(c); });
 }
 
-
+wxString wxstrWithBadBytes(std::string_view sv) {
+	const std::string text = MapTextToUtf8(sv, MapDialect::Standard);
+	return wxString::FromUTF8(text.data(), text.size());
+}
 
 std::string as_lower_str(std::string_view other) {
 	std::string ret(other);

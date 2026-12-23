@@ -565,6 +565,37 @@ TEST_CASE("house_file_in_another_folder_stops_saves", "[houses]") {
 	CHECK(houses->state == CompanionState::Unreadable);
 }
 
+TEST_CASE("server_files_are_read_as_utf8", "[houses]") {
+	const HouseFixture fixture;
+	// The server does not look at the encoding the file claims.
+	constexpr std::string_view kDeclaration = R"(<?xml version="1.0" encoding="ISO-8859-1"?>)";
+	const bool is_utf8 = GENERATE(true, false);
+	const std::string name = is_utf8 ? "S\xC3\xA3o" : "S\xE3o";
+	const std::string spawns = std::format(
+		R"({}<spawns><spawn centerx="100" centery="100" centerz="7" radius="1"><monster name="{}" x="0" y="0" z="7"/></spawn></spawns>)",
+		kDeclaration,
+		name
+	);
+	const std::string houses = std::format(R"({}<houses><house name="{}" houseid="1"/></houses>)", kDeclaration, name);
+	write(fixture.files.root / "forgotten-spawn.xml", spawns);
+	write(fixture.files.root / "forgotten-houses.xml", houses);
+
+	const auto map = fixture.load();
+	for (const char* label : {"spawns", "houses"}) {
+		INFO(label);
+		const auto file = std::ranges::find(map->companions, label, &CompanionFile::label);
+		REQUIRE(file != map->companions.end());
+		CHECK((file->state == CompanionState::Loaded) == is_utf8);
+	}
+	CHECK(
+		std::ranges::count_if(map->getWarnings(), [](const std::string& text) { return text.contains("not UTF-8"); }) == (is_utf8 ? 0 : 2)
+	);
+	if (is_utf8) {
+		CHECK(fixture.save(*map).contains("name=\"S\xC3\xA3o\""));
+		CHECK(read(fixture.files.root / "forgotten-spawn.xml").contains("name=\"S\xC3\xA3o\""));
+	}
+}
+
 TEST_CASE("house_file_round_trip", "[houses]") {
 	const HouseFixture fixture;
 	const std::string text = std::string(R"(<?xml version="1.0" encoding="UTF-8"?>

@@ -51,15 +51,19 @@ namespace rme::ui::welcome {
 		Match,
 	};
 
-	/// Splits a map path into a prominent filename and a compact trailing folder summary.
+	/// Splits a UTF-8 map path into a prominent filename and a compact trailing folder summary.
 	[[nodiscard]] inline StartupPathDisplay FormatMapListDisplay(std::string_view fullPath)
 	{
 		if (fullPath.empty()) {
 			return {};
 		}
 
-		const std::filesystem::path parsed(fullPath);
-		std::string fileName = parsed.filename().string();
+		const auto toUtf8 = [](const std::filesystem::path& path) {
+			const std::u8string text = path.u8string();
+			return std::string(text.begin(), text.end());
+		};
+		const std::filesystem::path parsed(std::u8string(fullPath.begin(), fullPath.end()));
+		std::string fileName = toUtf8(parsed.filename());
 		if (fileName.empty()) {
 			fileName = std::string(fullPath);
 		}
@@ -71,7 +75,7 @@ namespace rme::ui::welcome {
 
 		std::vector<std::string> segments;
 		for (const auto& part : parent) {
-			const std::string text = part.string();
+			const std::string text = toUtf8(part);
 			if (text.empty() || text == "/" || text == "\\") {
 				continue;
 			}
@@ -80,11 +84,11 @@ namespace rme::ui::welcome {
 
 		const char sep = static_cast<char>(std::filesystem::path::preferred_separator);
 		if (segments.empty()) {
-			return {std::move(fileName), parent.string()};
+			return {std::move(fileName), toUtf8(parent)};
 		}
 
 		if (segments.size() <= 2) {
-			return {std::move(fileName), parent.string()};
+			return {std::move(fileName), toUtf8(parent)};
 		}
 
 		const std::string& secondLast = segments[segments.size() - 2];

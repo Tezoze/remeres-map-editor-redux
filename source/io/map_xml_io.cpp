@@ -14,6 +14,7 @@
 #include "game/spawn.h"
 #include "game/town.h"
 #include "game/house.h"
+#include "game/map_text.h"
 #include "app/settings.h"
 #include "ui/gui.h"
 
@@ -23,6 +24,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <ranges>
 
 std::pair<std::string, std::string> MapXMLIO::normalizeMapFilePaths(const wxFileName& dir, const std::string& filename) {
@@ -42,14 +44,30 @@ std::pair<std::string, std::string> MapXMLIO::normalizeMapFilePaths(const wxFile
 		resolved = wxFileName(base_dir, resolved.GetFullName());
 	}
 
-	std::string utf8_path = resolved.GetFullPath().ToStdString();
-	std::string encoded_path = resolved.GetFullPath().ToStdString();
+	std::string utf8_path = resolved.GetFullPath().utf8_string();
+	std::string encoded_path = resolved.GetFullPath().utf8_string();
 
 	return { utf8_path, encoded_path };
 }
 
 std::filesystem::path MapXMLIO::companionPath(const wxFileName& map_file, const std::string& filename) {
 	return wxstr(normalizeMapFilePaths(map_file, filename).first).ToStdWstring();
+}
+
+bool MapXMLIO::loadServerFile(
+	Map& map,
+	pugi::xml_document& doc,
+	const wxFileName& map_file,
+	const std::string& filename,
+	unsigned int options
+) {
+	std::ifstream file(companionPath(map_file, filename), std::ios::binary);
+	const std::string bytes{std::istreambuf_iterator<char>(file), {}};
+	if (!IsUtf8(bytes)) {
+		map.warnings.push_back(std::format("The file \"{}\" is not UTF-8, so the server cannot read it.", filename));
+		return false;
+	}
+	return doc.load_buffer(bytes.data(), bytes.size(), options, pugi::encoding_utf8);
 }
 
 namespace {
@@ -65,17 +83,11 @@ namespace {
 		CreatureFilter filter;
 	};
 
-	bool loadXMLFile(
-		pugi::xml_document& doc,
-		const std::string& path_utf8,
-		const std::string& path_local,
-		unsigned int options = pugi::parse_default,
-		pugi::xml_encoding encoding = pugi::encoding_auto
-	) {
+	bool loadXMLFile(pugi::xml_document& doc, const std::string& path_utf8, const std::string& path_local) {
 #if defined(_WIN32)
-		return doc.load_file(wxstr(path_utf8).wc_str(), options, encoding);
+		return doc.load_file(wxstr(path_utf8).wc_str());
 #else
-		return doc.load_file(path_utf8.c_str(), options, encoding);
+		return doc.load_file(path_utf8.c_str());
 #endif
 	}
 
@@ -107,7 +119,9 @@ namespace {
 		}
 
 		pugi::xml_document doc;
-		if (!loadXMLFile(doc, paths.first, paths.second, map.isTfsRust() ? kSpawnParseFlags : pugi::parse_default)) {
+		const bool loaded = map.isTfsRust() ? MapXMLIO::loadServerFile(map, doc, dir, filename, kSpawnParseFlags)
+											: loadXMLFile(doc, paths.first, paths.second);
+		if (!loaded) {
 			return false;
 		}
 		return MapXMLIO::loadSpawns(map, doc);
@@ -701,8 +715,9 @@ MapXMLIO::saveSpawns(Map& map, const wxFileName& dir, const CancelCheck& shouldC
 	};
 
 	if (map.getVersion().otbm == MAP_OTBM_5) {
-		const std::string monsterFile = map.getMonsterFilename().empty() ? (nstr(dir.GetName()) + "-monster.xml") : map.getMonsterFilename();
-		const std::string npcFile = map.getNpcFilename().empty() ? (nstr(dir.GetName()) + "-npc.xml") : map.getNpcFilename();
+		const std::string monsterFile
+			= map.getMonsterFilename().empty() ? (dir.GetName().utf8_string() + "-monster.xml") : map.getMonsterFilename();
+		const std::string npcFile = map.getNpcFilename().empty() ? (dir.GetName().utf8_string() + "-npc.xml") : map.getNpcFilename();
 
 		pugi::xml_document monsterDoc;
 		pugi::xml_document npcDoc;
@@ -721,7 +736,7 @@ MapXMLIO::saveSpawns(Map& map, const wxFileName& dir, const CancelCheck& shouldC
 		return {};
 	}
 
-	const std::string spawnFile = map.getSpawnFilename().empty() ? (nstr(dir.GetName()) + "-spawn.xml") : map.getSpawnFilename();
+	const std::string spawnFile = map.getSpawnFilename().empty() ? (dir.GetName().utf8_string() + "-spawn.xml") : map.getSpawnFilename();
 	if (map.isTfsRust()) {
 		pugi::xml_document doc;
 		if (const auto built = buildSpawnHomes(map, doc); !built) {
@@ -746,9 +761,8 @@ bool MapXMLIO::loadHouses(Map& map, const wxFileName& dir) {
 	}
 
 	pugi::xml_document doc;
-	// The server reads UTF-8, whatever the first line of the file says.
-	const bool loaded = map.isTfsRust() ? loadXMLFile(doc, paths.first, paths.second, kHouseParseFlags, pugi::encoding_utf8)
-										: loadXMLFile(doc, paths.first, paths.second);
+	const bool loaded
+		= map.isTfsRust() ? loadServerFile(map, doc, dir, map.housefile, kHouseParseFlags) : loadXMLFile(doc, paths.first, paths.second);
 	if (!loaded) {
 #if defined(OTSERV_DEBUG_XML)
 		spdlog::warn("MapXMLIO::loadHouses: load_file failed for {}", paths.second);
@@ -827,7 +841,7 @@ bool MapXMLIO::loadHouses(Map& map, pugi::xml_document& doc) {
 }
 
 bool MapXMLIO::saveHouses(const Map& map, const wxFileName& dir, const CancelCheck& shouldCancel) {
-	const std::string houseFile = map.getHouseFilename().empty() ? (nstr(dir.GetName()) + "-house.xml") : map.getHouseFilename();
+	const std::string houseFile = map.getHouseFilename().empty() ? (dir.GetName().utf8_string() + "-house.xml") : map.getHouseFilename();
 	auto paths = normalizeMapFilePaths(dir, houseFile);
 
 	pugi::xml_document doc;

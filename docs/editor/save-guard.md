@@ -3,7 +3,7 @@
 ## 1. Pattern & Key Files
 - `editor/persistence/save_guard.{h,cpp}`: pure rules, free of wxWidgets. `WhySaveIsRefused` forbids a save when a companion file could not be read, `FilesChangedSince` names files that need a question. Both hold for every map, also for a [TFS-RUST map](../map/tfs-rust-maps.md).
 - `EditorPersistence::filesOfSave`: every file a save replaces or removes.
-- `editor/persistence/crash_marker.{h,cpp}`: one `.saving-<process id>.txt` per running save in the local data folder.
+- `editor/persistence/crash_marker.{h,cpp}`: one `.saving-<process id>.txt` per running save in the local data folder. It holds the map as the user opened it, and each backup with the file it came from. A save works on the file behind a link, so the two names can differ.
 - `map/map.h`: `file_stamps` and `companions`, filled by `IOMapOTBM::loadMapFromDisk` and refreshed by `EditorPersistence::saveMap`.
 - `ui/dialog_util.h`: `DialogUtil::ConfirmDialog`, a question with a named button and Cancel as default.
 - `tests/test_save_guard.cpp`, `tests/test_editor_save.cpp`, `tests/test_disk_write_errors.cpp`, `tests/test_map_changed.cpp`.

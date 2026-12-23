@@ -568,14 +568,14 @@ void WelcomeDialog::OnCharHook(wxKeyEvent& event)
 void WelcomeDialog::RebuildRecentFilter()
 {
     m_filtered_map_indices.clear();
-    const std::string query = m_recent_filter ? nstr(m_recent_filter->GetValue()) : std::string {};
-    for (size_t i = 0; i < m_recent_maps.size(); ++i) {
-        if (rme::ui::welcome::MatchesRecentFilter(nstr(m_recent_maps[i].path), query)) {
-            m_filtered_map_indices.push_back(static_cast<int>(i));
-        }
-    }
+	const std::string query = m_recent_filter ? m_recent_filter->GetValue().utf8_string() : std::string{};
+	for (size_t i = 0; i < m_recent_maps.size(); ++i) {
+		if (rme::ui::welcome::MatchesRecentFilter(m_recent_maps[i].path.utf8_string(), query)) {
+			m_filtered_map_indices.push_back(static_cast<int>(i));
+		}
+	}
 
-    if (m_recent_count_label) {
+	if (m_recent_count_label) {
         const wxString count_text = query.empty() ? wxstr(std::format("{}", m_recent_maps.size()))
                                                   : wxstr(std::format("{} / {}", m_filtered_map_indices.size(), m_recent_maps.size()));
         m_recent_count_label->SetLabelText(count_text);
@@ -591,12 +591,12 @@ void WelcomeDialog::RefreshRecentMapList() {
 
     for (const int model_index : m_filtered_map_indices) {
         const auto& map_entry = m_recent_maps[static_cast<size_t>(model_index)];
-        const auto display = rme::ui::welcome::FormatMapListDisplay(nstr(map_entry.path));
-        const std::string secondary
-            = rme::ui::welcome::FormatSecondaryRecentLine(display.folderSummary, nstr(map_entry.modified_label), map_entry.exists);
+		const auto display = rme::ui::welcome::FormatMapListDisplay(map_entry.path.utf8_string());
+		const std::string secondary
+			= rme::ui::welcome::FormatSecondaryRecentLine(display.folderSummary, map_entry.modified_label.utf8_string(), map_entry.exists);
 
-        wxString tooltip = map_entry.path;
-        if (!map_entry.exists) {
+		wxString tooltip = map_entry.path;
+		if (!map_entry.exists) {
             tooltip += "\nFile was not found on disk. Right-click to remove or clear missing entries.";
         } else {
             tooltip += "\nDouble-click to open";
@@ -887,12 +887,12 @@ bool WelcomeDialog::AddBrowsedMap(const wxString& path) {
 	const int existing_index = FindRecentMapIndex(path);
 	if (existing_index != wxNOT_FOUND) {
         m_recent_maps[static_cast<size_t>(existing_index)].exists = wxFileName::FileExists(path);
-        if (m_recent_filter && !m_recent_filter->GetValue().IsEmpty()
-            && !rme::ui::welcome::MatchesRecentFilter(nstr(path), nstr(m_recent_filter->GetValue()))) {
-            m_recent_filter->ChangeValue(wxEmptyString);
-        }
-        RebuildRecentFilter();
-        RefreshRecentMapList();
+		if (m_recent_filter && !m_recent_filter->GetValue().IsEmpty()
+			&& !rme::ui::welcome::MatchesRecentFilter(path.utf8_string(), m_recent_filter->GetValue().utf8_string())) {
+			m_recent_filter->ChangeValue(wxEmptyString);
+		}
+		RebuildRecentFilter();
+		RefreshRecentMapList();
 		SetSelectedMapIndex(existing_index);
 		return true;
 	}
@@ -910,11 +910,11 @@ bool WelcomeDialog::AddBrowsedMap(const wxString& path) {
         m_recent_maps.resize(rme::ui::welcome::kWelcomeRecentMapsLimit);
     }
 
-    if (m_recent_filter && !m_recent_filter->GetValue().IsEmpty()
-        && !rme::ui::welcome::MatchesRecentFilter(nstr(path), nstr(m_recent_filter->GetValue()))) {
-        m_recent_filter->ChangeValue(wxEmptyString);
-    }
-    RebuildRecentFilter();
+	if (m_recent_filter && !m_recent_filter->GetValue().IsEmpty()
+		&& !rme::ui::welcome::MatchesRecentFilter(path.utf8_string(), m_recent_filter->GetValue().utf8_string())) {
+		m_recent_filter->ChangeValue(wxEmptyString);
+	}
+	RebuildRecentFilter();
 	RefreshRecentMapList();
 	SetSelectedMapIndex(0);
 	return true;
@@ -1023,7 +1023,7 @@ bool WelcomeDialog::LoadAsksForClient() const {
 }
 
 std::optional<size_t> WelcomeDialog::FindServerMapClient() const {
-	const std::string stem = nstr(wxFileName(GetSelectedMapPath()).GetName());
+	const std::string stem = wxFileName(GetSelectedMapPath()).GetName().utf8_string();
 	const auto id = rme::app::client_config::SelectServerMapProfileId(ClientVersion::getCandidates(), stem);
 	const auto found = std::ranges::find_if(m_configured_clients, [&](const auto& entry) { return id && entry.client->getID() == *id; });
 	return found == m_configured_clients.end() ? std::nullopt : std::optional(static_cast<size_t>(found - m_configured_clients.begin()));
@@ -1118,7 +1118,7 @@ wxString WelcomeDialog::BuildCompatibilityMessage() const {
 
 wxString WelcomeDialog::BuildServerMapMessage() const {
 	const auto candidates = ClientVersion::getCandidates();
-	const std::string stem = nstr(wxFileName(GetSelectedMapPath()).GetName());
+	const std::string stem = wxFileName(GetSelectedMapPath()).GetName().utf8_string();
 	if (const auto id = rme::app::client_config::SelectServerMapProfileId(candidates, stem)) {
 		return wxstr(std::format("Set the folder of client {} in Client Configuration.", *id));
 	}
@@ -1194,5 +1194,5 @@ wxString WelcomeDialog::FormatModifiedLabel(const wxString& path) {
 }
 
 std::string WelcomeDialog::NormalizePathKey(const wxString& path) {
-    return rme::ui::welcome::NormalizeRecentPathKey(nstr(path));
+	return rme::ui::welcome::NormalizeRecentPathKey(path.utf8_string());
 }

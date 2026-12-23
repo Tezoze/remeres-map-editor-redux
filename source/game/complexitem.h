@@ -165,9 +165,7 @@ public:
 	uint8_t getDepotID() const {
 		return depotId;
 	}
-	void setDepotID(uint8_t id) {
-		depotId = id;
-	}
+	void setDepotID(uint8_t id);
 	[[nodiscard]] bool carriesValues() const override;
 
 protected:

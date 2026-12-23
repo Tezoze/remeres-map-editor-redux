@@ -241,7 +241,8 @@ void ItemPropertyPanel::OnTextChange(wxEvent& event) {
 	const auto new_text = EditedMapText(shown_text.utf8_string(), edited_text.utf8_string(), current_map->getVersion().dialect);
 	if (!new_text) {
 		// Not from here: a window that opens while the focus moves takes the click away from its target.
-		CallAfter([this, message = MapTextRefusal(new_text.error())] {
+		const std::string item = std::format("{} ({})", current_item->getID(), current_item->getName());
+		CallAfter([this, message = MapTextRefusal(new_text.error(), item)] {
 			DialogUtil::PopupDialog(this, "Text not changed", wxstr(message), wxOK | wxICON_INFORMATION);
 		});
 		return;

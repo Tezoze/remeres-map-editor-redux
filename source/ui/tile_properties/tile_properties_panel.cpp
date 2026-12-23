@@ -210,11 +210,7 @@ void TilePropertiesPanel::HideAllPropertyPanels() {
 }
 
 void TilePropertiesPanel::UpdateFromEditor(Editor* editor) {
-	if (!editor) {
-		return;
-	}
-
-	if (editor->selection.size() == 1) {
+	if (editor && editor->selection.size() == 1) {
 		Tile* tile = editor->selection.getSelectedTile();
 		SetTile(tile, &editor->map);
 

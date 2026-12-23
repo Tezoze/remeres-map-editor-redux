@@ -4,6 +4,7 @@
 #include "app/managers/version_manager.h"
 #include "editor/editor.h"
 #include "editor/operations/map_version_changer.h"
+#include "editor/persistence/editor_persistence.h"
 #include "game/map_text.h"
 #include "map/map.h"
 #include "ui/dialog_util.h"
@@ -339,46 +340,21 @@ void MapPropertiesWindow::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
         return;
     }
 
-    wxFileName fn = wxstr(map.getFilename().empty() ? map.getName() : map.getFilename());
-	std::string base_name = nstr(fn.GetName());
-	if (base_name.empty()) {
-		base_name = "untitled";
-	}
-
-	std::string house_fn = nstr(house_filename_ctrl->GetValue());
-	std::string spawn_fn = nstr(spawn_filename_ctrl->GetValue());
-	std::string monster_fn = nstr(monster_filename_ctrl->GetValue());
-	std::string npc_fn = nstr(npc_filename_ctrl->GetValue());
-	std::string zone_fn = nstr(zone_filename_ctrl->GetValue());
-
-	if (house_fn.empty()) {
-		house_fn = base_name + "-house.xml";
-	}
-	if (new_ver.otbm == MAP_OTBM_5) {
-		if (monster_fn.empty()) {
-			monster_fn = base_name + "-monster.xml";
-		}
-		if (npc_fn.empty()) {
-			npc_fn = base_name + "-npc.xml";
-		}
-		if (zone_fn.empty()) {
-			zone_fn = base_name + "-zones.xml";
-		}
-	} else {
-		if (spawn_fn.empty()) {
-			spawn_fn = base_name + "-spawn.xml";
-		}
-	}
-
 	if (*description) {
 		map.setMapDescription(**description);
 	}
-	map.setHouseFilename(house_fn);
-	map.setSpawnFilename(spawn_fn);
-	map.setMonsterFilename(monster_fn);
-	map.setNpcFilename(npc_fn);
-	map.setWaypointFilename(nstr(waypoint_filename_ctrl->GetValue()));
-	map.setZoneFilename(zone_fn);
+	EditorPersistence::setCompanionNames(
+		map,
+		{
+			.house = house_filename_ctrl->GetValue(),
+			.spawn = spawn_filename_ctrl->GetValue(),
+			.monster = monster_filename_ctrl->GetValue(),
+			.npc = npc_filename_ctrl->GetValue(),
+			.waypoint = waypoint_filename_ctrl->GetValue(),
+			.zone = zone_filename_ctrl->GetValue(),
+		},
+		new_ver.otbm
+	);
 
 	const auto new_compression = (compression_choice->GetSelection() == 1) ? OtbmCompression::Gzip : OtbmCompression::None;
 	if (new_compression != map.getCompression()) {

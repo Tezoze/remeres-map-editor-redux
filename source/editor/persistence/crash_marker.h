@@ -8,8 +8,19 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
-#include <string>
 #include <vector>
+
+// Where the previous data of a file lies while a save writes it. The names can differ in more than the '~'.
+struct SaveBackup {
+	std::filesystem::path backup;
+	std::filesystem::path target;
+};
+
+struct InterruptedSave {
+	// As the user opened it, which can be a link. Empty when the save had no map to replace.
+	std::filesystem::path map;
+	std::vector<SaveBackup> backups;
+};
 
 // A marker lies in the user's data folder while a save runs and lists the backups of that save.
 // Each editor has its own, so that a second editor does not take a running save for a crash.
@@ -24,8 +35,13 @@ namespace CrashMarker {
 	[[nodiscard]] std::vector<std::filesystem::path>
 	FindAbandoned(const std::filesystem::path& directory, const std::function<bool(uint32_t)>& is_running = IsProcessRunning);
 
-	// Reads the listed files, one per line, and removes the marker.
-	[[nodiscard]] std::vector<std::string> Take(const std::filesystem::path& marker);
+	void Write(const std::filesystem::path& marker, const InterruptedSave& save);
+
+	// Reads the marker, also one of an older version, and removes it.
+	[[nodiscard]] InterruptedSave Take(const std::filesystem::path& marker);
+
+	// Renames the backups back to their files. Returns those that failed.
+	[[nodiscard]] std::vector<SaveBackup> PutBack(const InterruptedSave& save);
 } // namespace CrashMarker
 
 #endif // RME_EDITOR_PERSISTENCE_CRASH_MARKER_H_

@@ -91,7 +91,11 @@ Map::~Map() {
 }
 
 bool Map::open(const std::string& file) {
-	if (file == filename) {
+	// Once for the map, its companions and every later save.
+	wxFileName fn = wxstr(file);
+	fn.MakeAbsolute();
+	const std::string full_path = fn.GetFullPath().utf8_string();
+	if (!filename.empty() && full_path == filename) {
 		return true; // Do not reopen ourselves!
 	}
 
@@ -101,7 +105,7 @@ bool Map::open(const std::string& file) {
 
 	IOMapOTBM maploader(getVersion());
 
-	bool success = maploader.loadMap(*this, wxstr(file));
+	bool success = maploader.loadMap(*this, fn);
 
 	mapVersion = maploader.version;
 
@@ -119,9 +123,8 @@ bool Map::open(const std::string& file) {
 	has_changed = false;
 	change_tracker.markAllDirty();
 
-	wxFileName fn = wxstr(file);
-	filename = fn.GetFullPath().ToStdString();
-	name = fn.GetFullName().ToStdString();
+	filename = full_path;
+	name = fn.GetFullName().utf8_string();
 
 	// convert(getReplacementMapClassic(), true);
 

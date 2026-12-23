@@ -185,6 +185,8 @@ public:
 		return invalidOtbmData ? std::span<const uint8_t>(invalidOtbmData->rawTail) : std::span<const uint8_t>();
 	}
 	void setRawTail(std::vector<uint8_t> bytes);
+	// For a value the user sets, which the kept one must not come back for.
+	void dropKeptValue(uint8_t attribute);
 	[[nodiscard]] bool isCountAbsent() const {
 		return invalidOtbmData && invalidOtbmData->countAbsent;
 	}

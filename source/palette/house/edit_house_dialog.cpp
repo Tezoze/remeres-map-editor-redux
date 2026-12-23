@@ -35,7 +35,16 @@ EditHouseDialog::EditHouseDialog(wxWindow* parent, Map* map, House* house) :
 	house_rent = std::to_string(house->rent);
 
 	subsizer->Add(new wxStaticText(static_cast<wxStaticBoxSizer*>(boxsizer)->GetStaticBox(), wxID_ANY, "Name:"), wxSizerFlags(0).Border(wxLEFT, 5));
-	name_field = new wxTextCtrl(static_cast<wxStaticBoxSizer*>(boxsizer)->GetStaticBox(), wxID_ANY, house_name, wxDefaultPosition, FromDIP(wxSize(160, 20)), 0, wxTextValidator(wxFILTER_ASCII));
+	name_field = new wxTextCtrl(
+		static_cast<wxStaticBoxSizer*>(boxsizer)->GetStaticBox(),
+		wxID_ANY,
+		house_name,
+		wxDefaultPosition,
+		FromDIP(wxSize(160, 20))
+	);
+	if (!map->isTfsRust()) {
+		name_field->SetValidator(wxTextValidator(wxFILTER_ASCII));
+	}
 	subsizer->Add(name_field, wxSizerFlags(1).Expand());
 	if (map->isTfsRust()) {
 		subsizer->AddSpacer(0);
@@ -212,7 +221,13 @@ void EditHouseDialog::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
 		}
 		int new_town_id = town_ids_[selection];
 
-		what_house->setDetails(nstr(house_name), new_house_rent, guildhall_field->GetValue(), new_town_id);
+		const bool name_changed = name_field->GetValue() != wxstr(what_house->name);
+		what_house->setDetails(
+			name_changed ? house_name.utf8_string() : what_house->name,
+			new_house_rent,
+			guildhall_field->GetValue(),
+			new_town_id
+		);
 		if (size_field) {
 			what_house->setFileSize(static_cast<int32_t>(new_size));
 		}

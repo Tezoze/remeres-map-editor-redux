@@ -341,7 +341,7 @@ namespace LuaAPI {
 		}
 
 		wxWindow* parent = g_gui.root;
-		wxMessageDialog dlg(parent, wxString(message), wxString(title), style);
+		wxMessageDialog dlg(parent, wxstr(message), wxstr(title), style);
 
 		int result = dlg.ShowModal();
 

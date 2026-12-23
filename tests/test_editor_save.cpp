@@ -6,10 +6,15 @@
 #include "editor/persistence/editor_persistence.h"
 #include "editor/persistence/map_backup_service.h"
 #include "editor/persistence/save_guard.h"
+#include "game/town.h"
+#include "game/waypoints.h"
 #include "io/iomap_otbm.h"
 #include "io/map_xml_io.h"
 #include "item_definitions/core/item_definition_store.h"
 #include "map/map.h"
+#include "map/map_initial_position_resolver.h"
+#include "ui/managers/recent_files_manager.h"
+#include "util/file_system.h"
 #include "support/dialog_answers.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -558,12 +563,315 @@ TEST_CASE("unreadable_companion_blocks_save_and_snapshot", "[editor_save]") {
 
 TEST_CASE("crash_marker_carries_our_process_id", "[editor_save]") {
 	SaveFixture fixture;
-	MapBackupService::WriteCrashMarker({"a.otbm~", "", "a-spawn.xml~"});
+	MapBackupService::WriteCrashMarker({.map = "a.otbm", .backups = {{.backup = "a.otbm~", .target = "a.otbm"}}});
 	const fs::path marker = CrashMarker::PathFor(fixture.root / "user" / "data", CrashMarker::CurrentProcessId());
-	CHECK(read(marker) == "a.otbm~\n\na-spawn.xml~\n");
+	const auto save = CrashMarker::Take(marker);
+	CHECK(save.map == "a.otbm");
+	CHECK(save.backups.size() == 1);
 
 	MapBackupService::ClearCrashMarker();
 	CHECK_FALSE(fixture.hasMarker());
+}
+
+TEST_CASE("map_opened_by_a_relative_path_finds_its_files", "[editor_save]") {
+	SaveFixture fixture;
+	fixture.version.dialect = GENERATE(MapDialect::Standard, MapDialect::TfsRust);
+	saveNewMap(fixture, fixture.maps / "a.otbm");
+
+	struct WorkingFolder {
+		fs::path before = fs::current_path();
+		~WorkingFolder() {
+			fs::current_path(before);
+		}
+	} const working_folder;
+	fs::current_path(fixture.root);
+
+	struct OpenedMap : Map {
+		using Map::open;
+	} map;
+	map.convert(fixture.version);
+	REQUIRE(map.open("maps/a.otbm"));
+	for (const char* label : {"spawns", "houses"}) {
+		INFO(label);
+		const auto file = std::ranges::find(map.companions, label, &CompanionFile::label);
+		REQUIRE(file != map.companions.end());
+		CHECK(file->state == CompanionState::Loaded);
+	}
+	// The working folder may be another one when the map is saved.
+	CHECK(fs::path(map.getFilename()) == fixture.maps / "a.otbm");
+}
+
+TEST_CASE("map_with_other_letters_in_its_path_is_read_and_saved", "[editor_save]") {
+	// This process has the C locale, which cannot hold these letters.
+	SaveFixture fixture;
+	fixture.version.dialect = GENERATE(MapDialect::Standard, MapDialect::TfsRust);
+	const fs::path stem = GENERATE(as<fs::path>{}, u8"a", u8"\u00e1\u6f22");
+	const fs::path map_file = fixture.maps / u8"m\u00e1p\u6f22" / (stem.u8string() + u8".otbm");
+	fs::create_directories(map_file.parent_path());
+	const auto files = [&] {
+		std::set<fs::path> names;
+		for (const auto& entry : fs::directory_iterator(map_file.parent_path())) {
+			names.insert(entry.path().filename());
+		}
+		return names;
+	};
+	DialogAnswers dialogs(wxID_CANCEL);
+	{
+		Editor editor(fixture.copybuffer, fixture.version);
+		editor.map.waypoints.addWaypoint(std::make_unique<Waypoint>("temple", Position(100, 100, 7)));
+		REQUIRE(save(editor, map_file));
+	}
+	const std::u8string houses = fixture.version.dialect == MapDialect::TfsRust ? u8"-houses.xml" : u8"-house.xml";
+	const std::set<fs::path> expected{map_file.filename(), stem.u8string() + u8"-spawn.xml", stem.u8string() + houses};
+	CHECK(files() == expected);
+
+	struct OpenedMap : Map {
+		using Map::open;
+	} map;
+	map.convert(fixture.version);
+	REQUIRE(map.open(FileSystem::PathToUtf8(map_file)));
+	CHECK(map.waypoints.getWaypoint("temple"));
+	CHECK(map.getFilename() == FileSystem::PathToUtf8(map_file));
+	CHECK(map.getName() == FileSystem::PathToUtf8(map_file.filename()));
+	OTBMStartupPeekResult info;
+	REQUIRE(IOMapOTBM::peekStartupInfo(fileName(map_file), info));
+	CHECK(info.map_name.utf8_string() == FileSystem::PathToUtf8(stem));
+	for (const char* label : {"spawns", "houses"}) {
+		INFO(label);
+		const auto file = std::ranges::find(map.companions, label, &CompanionFile::label);
+		REQUIRE(file != map.companions.end());
+		CHECK(file->state == CompanionState::Loaded);
+	}
+
+	Editor editor(fixture.copybuffer, fixture.version);
+	load(editor, map_file);
+	CHECK(save(editor, map_file));
+	CHECK(dialogs.messages.empty());
+	CHECK(files() == expected);
+
+	std::string snapshot;
+	std::string error;
+	REQUIRE(MapBackupService::CreateSnapshot(editor, snapshot, error));
+	CHECK(fs::is_regular_file(fs::path(std::u8string(snapshot.begin(), snapshot.end()))));
+	CHECK(files().size() == 6);
+}
+
+namespace {
+	EditorPersistence::CompanionNames shownNames(const Map& map) {
+		return {
+			.house = wxstr(map.getHouseFilename()),
+			.spawn = wxstr(map.getSpawnFilename()),
+			.monster = wxstr(map.getMonsterFilename()),
+			.npc = wxstr(map.getNpcFilename()),
+			.waypoint = wxstr(map.getWaypointFilename()),
+			.zone = wxstr(map.getZoneFilename()),
+		};
+	}
+
+	std::vector<std::string> companionNames(const Map& map) {
+		return {
+			map.getHouseFilename(),
+			map.getSpawnFilename(),
+			map.getMonsterFilename(),
+			map.getNpcFilename(),
+			map.getWaypointFilename(),
+			map.getZoneFilename(),
+		};
+	}
+} // namespace
+
+TEST_CASE("map_properties_keep_the_companion_names", "[editor_save]") {
+	// This process has the C locale. The second name holds a byte that is no UTF-8.
+	SaveFixture fixture;
+	const std::string stem = GENERATE("\xC3\xA1", "\xE1");
+	const auto [dialect, otbm] = GENERATE(
+		std::pair{MapDialect::Standard, MAP_OTBM_3},
+		std::pair{MapDialect::Standard, MAP_OTBM_5},
+		std::pair{MapDialect::TfsRust, MAP_OTBM_3}
+	);
+	fixture.version.dialect = dialect;
+	fixture.version.otbm = otbm;
+	Editor editor(fixture.copybuffer, fixture.version);
+	Map& map = editor.map;
+	REQUIRE(save(editor, fixture.maps / u8"\u00e1.otbm"));
+	map.setWaypointFilename("way.xml");
+	EditorPersistence::nameCompanions(map, stem);
+	map.clearChanges();
+	const std::vector<std::string> before = companionNames(map);
+
+	SECTION("without a change") {
+		EditorPersistence::setCompanionNames(map, shownNames(map), otbm);
+		CHECK(companionNames(map) == before);
+		CHECK_FALSE(map.hasChanged());
+	}
+	SECTION("a typed name") {
+		auto typed = shownNames(map);
+		typed.waypoint = wxstr("\xC3\xA9.xml");
+		EditorPersistence::setCompanionNames(map, typed, otbm);
+		CHECK(map.getWaypointFilename() == "\xC3\xA9.xml");
+		CHECK(map.getHouseFilename() == before[0]);
+		CHECK(map.hasChanged());
+	}
+	SECTION("an emptied name") {
+		auto typed = shownNames(map);
+		typed.house.clear();
+		typed.spawn.clear();
+		EditorPersistence::setCompanionNames(map, typed, otbm);
+		// The server finds both files by the name of the map, so these names are locked.
+		const bool locked = dialect == MapDialect::TfsRust;
+		CHECK(map.getHouseFilename() == (locked ? before[0] : "\xC3\xA1-house.xml"));
+		if (otbm != MAP_OTBM_5) {
+			CHECK(map.getSpawnFilename() == (locked ? before[1] : "\xC3\xA1-spawn.xml"));
+		}
+	}
+}
+
+TEST_CASE("map_path_with_other_letters_is_remembered", "[editor_save]") {
+	SaveFixture fixture;
+	const std::string path = "/maps/\xC3\xA1.otbm";
+	RecentFilesManager recent;
+	recent.AddFile(FileName(wxstr(path)));
+	REQUIRE(recent.GetFiles().size() == 1);
+	CHECK(recent.GetFiles()[0].utf8_string() == path);
+
+	g_settings.setString(Config::RECENT_EDITED_MAP_PATH, path);
+	g_settings.setString(Config::RECENT_EDITED_MAP_POSITION, "120:130:7");
+	Map map;
+	CHECK(MapInitialPositionResolver::Resolve(map, path) == Position(120, 130, 7));
+}
+
+TEST_CASE("names_with_bad_bytes_are_shown_and_kept", "[editor_save]") {
+	SaveFixture fixture;
+	fixture.version.dialect = MapDialect::TfsRust;
+	DialogAnswers dialogs(wxID_CANCEL);
+	const std::vector<std::string> names{"S\xE3o", "S\xC3\xA3o"};
+	{
+		Editor editor(fixture.copybuffer, fixture.version);
+		for (uint32_t id = 1; const std::string& name : names) {
+			auto town = std::make_unique<Town>(id++);
+			town->setName(name);
+			town->setTemplePosition(Position(100, 100, 7));
+			REQUIRE(editor.map.towns.addTown(std::move(town)));
+			editor.map.waypoints.addWaypoint(std::make_unique<Waypoint>(name, Position(100, 100, 7)));
+		}
+		REQUIRE(save(editor, fixture.maps / "a.otbm"));
+	}
+	Editor editor(fixture.copybuffer, fixture.version);
+	load(editor, fixture.maps / "a.otbm");
+	REQUIRE(editor.map.towns.count() == 2);
+	CHECK(editor.map.towns.getTown(1)->getName() == names[0]);
+	CHECK(editor.map.towns.getTown(2)->getName() == names[1]);
+	CHECK(editor.map.waypoints.getWaypoint(names[0]));
+	CHECK(editor.map.waypoints.getWaypoint(names[1]));
+
+	CHECK(wxstr(names[0]).utf8_string() == "S\xEF\xBF\xBDo");
+	CHECK(wxstr(names[1]).utf8_string() == names[1]);
+}
+
+#ifdef __linux__
+TEST_CASE("linked_files_stay_links", "[editor_save]") {
+	SaveFixture fixture;
+	fixture.version.dialect = GENERATE(MapDialect::Standard, MapDialect::TfsRust);
+	const bool keep_backups = GENERATE(false, true);
+	g_settings.setInteger(Config::ALWAYS_MAKE_BACKUP, keep_backups);
+	const fs::path real = fixture.root / "real";
+	saveNewMap(fixture, fixture.maps / "a.otbm");
+	const auto names = fixture.files();
+	REQUIRE(names.size() == 3);
+
+	fs::create_directories(real);
+	for (const std::string& name : names) {
+		fs::rename(fixture.maps / name, real / ("real-" + name));
+		// One link to a link, and links that are relative to their folder.
+		fs::create_symlink(fs::path("..") / "real" / ("real-" + name), fixture.maps / ("link-" + name));
+		fs::create_symlink("link-" + name, fixture.maps / name);
+	}
+	const auto maps_before = fixture.files();
+	const std::string old_map = read(real / "real-a.otbm");
+	const std::string houses = fixture.version.dialect == MapDialect::TfsRust ? "a-houses.xml" : "a-house.xml";
+
+	DialogAnswers dialogs(wxID_CANCEL);
+	Editor editor(fixture.copybuffer, fixture.version);
+	load(editor, fixture.maps / "a.otbm");
+	editor.map.setMapDescription("second");
+	const auto check_links = [&] {
+		for (const std::string& name : names) {
+			INFO(name);
+			CHECK(fs::is_symlink(fixture.maps / name));
+			CHECK(fs::is_symlink(fixture.maps / ("link-" + name)));
+			CHECK(fs::is_regular_file(fs::symlink_status(real / ("real-" + name))));
+		}
+		CHECK(fixture.files() == maps_before);
+	};
+	const auto count_real = [&] { return std::distance(fs::directory_iterator(real), fs::directory_iterator()); };
+
+	SECTION("save writes the files they point to") {
+		REQUIRE(save(editor, fixture.maps / "a.otbm"));
+		CHECK(dialogs.messages.empty());
+		check_links();
+		CHECK(read(real / "real-a.otbm").contains("second"));
+		CHECK(count_real() == 3);
+
+		CHECK(save(editor));
+		CHECK(dialogs.messages.empty());
+		check_links();
+		// The dated backups lie beside the real files.
+		CHECK(count_real() == (keep_backups ? 6 : 3));
+	}
+	SECTION("a link to a missing file gets that file") {
+		fs::remove(real / ("real-" + houses));
+		std::erase_if(editor.map.file_stamps, [&](const FileStamp& stamp) { return stamp.path.filename() == houses; });
+		REQUIRE(save(editor, fixture.maps / "a.otbm"));
+		check_links();
+		CHECK(read(real / ("real-" + houses)).contains("<houses"));
+	}
+	SECTION("a failed save puts the real files back") {
+		fs::remove(fixture.maps / houses);
+		fs::create_symlink("/dev/full", fixture.maps / houses);
+		std::erase_if(editor.map.file_stamps, [&](const FileStamp& stamp) { return stamp.path.filename() == houses; });
+		// The message about the failure comes while the marker still exists.
+		struct MarkerReader : DialogAnswers {
+			using DialogAnswers::DialogAnswers;
+			InterruptedSave save;
+
+			int Enter(wxDialog* dialog) override {
+				const auto marker
+					= CrashMarker::PathFor(FileSystem::GetLocalDataDirectory().ToStdWstring(), CrashMarker::CurrentProcessId());
+				if (fs::exists(marker)) {
+					save = CrashMarker::Take(marker);
+				}
+				return DialogAnswers::Enter(dialog);
+			}
+		} overwrite(wxID_OK);
+		CHECK_FALSE(save(editor, fixture.maps / "a.otbm"));
+		CHECK(overwrite.save.map == fixture.maps / "a.otbm");
+		REQUIRE(overwrite.save.backups.size() == 2);
+		CHECK(fs::equivalent(overwrite.save.backups[0].target, real / "real-a.otbm"));
+		CHECK(fs::equivalent(overwrite.save.backups[1].target, real / "real-a-spawn.xml"));
+		CHECK(fs::is_symlink(fixture.maps / "a.otbm"));
+		CHECK(read(real / "real-a.otbm") == old_map);
+		CHECK(count_real() == 3);
+		CHECK_FALSE(fixture.hasMarker());
+	}
+}
+#endif
+
+TEST_CASE("snapshot_names_its_files_like_a_save", "[editor_save]") {
+	SaveFixture fixture;
+	fixture.version.dialect = GENERATE(MapDialect::Standard, MapDialect::TfsRust);
+	DialogAnswers dialogs(wxID_CANCEL);
+	Editor editor(fixture.copybuffer, fixture.version);
+	REQUIRE(save(editor, fixture.maps / "a.otbm"));
+
+	std::string snapshot;
+	std::string error;
+	REQUIRE(MapBackupService::CreateSnapshot(editor, snapshot, error));
+	const std::string stem = fs::path(snapshot).stem().string();
+	const bool is_server_map = fixture.version.dialect == MapDialect::TfsRust;
+	CHECK(fs::exists(fixture.maps / (stem + "-houses.xml")) == is_server_map);
+	CHECK(fs::exists(fixture.maps / (stem + "-house.xml")) != is_server_map);
+	CHECK(fs::exists(fixture.maps / (stem + "-spawn.xml")));
+	CHECK(editor.map.getHouseFilename() == (is_server_map ? "a-houses.xml" : "a-house.xml"));
 }
 
 TEST_CASE("snapshot_leaves_the_map_as_it_was", "[editor_save]") {

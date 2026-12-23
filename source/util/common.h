@@ -49,12 +49,17 @@ wxString f2ws(double i);
 int ws2i(wxString s);
 double ws2f(wxString s);
 
+// Shows each byte that is no UTF-8 as U+FFFD.
+wxString wxstrWithBadBytes(std::string_view sv);
+
 inline wxString wxstr(std::string_view sv) {
-	return wxString::FromUTF8(sv.data(), sv.length());
+	wxString text = wxString::FromUTF8(sv.data(), sv.length());
+	// wxWidgets gives nothing at all when a single byte is wrong.
+	return text.empty() && !sv.empty() ? wxstrWithBadBytes(sv) : text;
 }
 
 inline wxString wxstr(const std::string& str) {
-	return wxString::FromUTF8(str.c_str(), str.length());
+	return wxstr(std::string_view(str));
 }
 
 inline wxString wxstr(const char* str) {

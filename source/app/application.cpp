@@ -68,33 +68,28 @@ namespace {
 	bool recoverInterruptedSaves() {
 		bool opened = false;
 		for (const auto& marker : CrashMarker::FindAbandoned(FileSystem::GetLocalDataDirectory().ToStdWstring())) {
-			// The first line is the map, or empty when the save had nothing to replace.
-			const std::vector<std::string> backups = CrashMarker::Take(marker);
-			if (backups.empty() || backups.front().empty()) {
+			const InterruptedSave save = CrashMarker::Take(marker);
+			if (save.map.empty()) {
 				continue;
 			}
 
 			wxString message = "IMPORTANT! THE EDITOR CRASHED WHILE SAVING!\n\n"
 							   "Do you want to recover the lost map? (it will be opened immediately):\n";
-			for (const std::string& backup : backups) {
-				if (!backup.empty()) {
-					message << "\n" << wxstr(backup);
-				}
+			for (const SaveBackup& file : save.backups) {
+				message << "\n" << wxstr(FileSystem::PathToUtf8(file.backup));
 			}
 			if (DialogUtil::PopupDialog("Editor Crashed", message, wxYES | wxNO) != wxID_YES) {
 				continue;
 			}
 
-			for (const std::string& backup : backups) {
-				if (backup.ends_with('~')) {
-					std::error_code ec;
-					std::filesystem::rename(backup, backup.substr(0, backup.size() - 1), ec);
-					if (ec) {
-						spdlog::error("Could not recover '{}': {}", backup, ec.message());
-					}
-				}
+			for (const SaveBackup& file : CrashMarker::PutBack(save)) {
+				spdlog::error(
+					"Could not rename '{}' back to '{}'",
+					FileSystem::PathToUtf8(file.backup),
+					FileSystem::PathToUtf8(file.target)
+				);
 			}
-			g_gui.LoadMap(wxstr(backups.front().substr(0, backups.front().size() - 1)));
+			g_gui.LoadMap(wxstr(FileSystem::PathToUtf8(save.map)));
 			opened = true;
 		}
 		return opened;
@@ -461,7 +456,10 @@ void Application::OnUnhandledException() {
 
 bool Application::ParseCommandLineMap(wxString& fileName) {
 	if (argc == 2) {
-		fileName = wxString(argv[1]);
+		// The editor that opens it may run in another folder.
+		wxFileName file(argv[1]);
+		file.MakeAbsolute();
+		fileName = file.GetFullPath();
 		return true;
 	} else if (argc == 3) {
 		if (argv[1] == "-ws") {

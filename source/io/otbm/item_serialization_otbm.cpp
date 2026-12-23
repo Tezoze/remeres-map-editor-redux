@@ -10,6 +10,7 @@
 #include "map/tile.h"
 #include "io/filehandle.h"
 #include "io/otbm/fast_otbm_reader.h"
+#include "io/otbm/kept_values.h"
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
@@ -263,21 +264,6 @@ namespace {
 		return item;
 	}
 
-	/// The length of the attributes that only some kinds of items have a place for.
-	std::optional<size_t> lengthOfSpecialValue(uint8_t attribute) {
-		switch (attribute) {
-			case OTBM_ATTR_COUNT:
-			case OTBM_ATTR_HOUSEDOORID:
-				return 1;
-			case OTBM_ATTR_DEPOT_ID:
-				return 2;
-			case OTBM_ATTR_TELE_DEST:
-				return 5;
-			default:
-				return std::nullopt;
-		}
-	}
-
 	/// Can the item take over the value of such an attribute?
 	bool hasPlaceFor(uint8_t attribute, FastOTBMStream value, const Item& item) {
 		switch (attribute) {
@@ -346,7 +332,7 @@ namespace {
 		while (stream.hasMoreProps()) {
 			const uint8_t* const start = stream.p;
 			const uint8_t attribute = stream.readByte();
-			const auto length = lengthOfSpecialValue(attribute);
+			const auto length = LengthOfSpecialValue(attribute);
 			if (length && !hasPlaceFor(attribute, stream, item) && stream.skip(*length)) {
 				keep(FastOTBMStream(start, stream.p));
 				if (Depot* depot = item.asDepot(); depot && attribute == OTBM_ATTR_DEPOT_ID) {
@@ -430,18 +416,8 @@ namespace {
 
 	/// Leaves out what the item has a value of its own for: the server would take the kept one, because it comes last.
 	void writeRawTail(NodeFileWriteHandle& f, const Item& item) {
-		auto tail = item.getRawTail();
-		while (!tail.empty()) {
-			const auto length = lengthOfSpecialValue(tail.front());
-			if (!length || tail.size() < 1 + *length) {
-				f.addRAW(tail.data(), tail.size());
-				return;
-			}
-			if (!writesOwnValue(tail.front(), item)) {
-				f.addRAW(tail.data(), 1 + *length);
-			}
-			tail = tail.subspan(1 + *length);
-		}
+		const auto tail = KeptValuesWithout(item.getRawTail(), [&item](uint8_t attribute) { return writesOwnValue(attribute, item); });
+		f.addRAW(tail.data(), tail.size());
 	}
 
 	/// Writes only what the server reads: it takes an item without any of its attributes when it does not know one of them.

@@ -121,12 +121,12 @@ namespace {
 				data.houseSize = house->size();
 				data.isGuildhall = house->guildhall;
 				if (!house->name.empty()) {
-					data.subtitle = house->name;
+					MapTextToUtf8(house->name, MapDialect::Standard, data.subtitle);
 				}
 				if (house->townid > 0) {
 					auto townIt = editor->map.towns.find(house->townid);
 					if (townIt != editor->map.towns.end() && townIt->second) {
-						data.townName = townIt->second->getName();
+						data.townName = MapTextToUtf8(townIt->second->getName(), MapDialect::Standard);
 					}
 				}
 			}
@@ -135,7 +135,7 @@ namespace {
 		if (depotId > 0 && editor != nullptr) {
 			auto it = editor->map.towns.find(depotId);
 			if (it != editor->map.towns.end() && it->second) {
-				data.townName = it->second->getName();
+				data.townName = MapTextToUtf8(it->second->getName(), MapDialect::Standard);
 			}
 		}
 
@@ -272,7 +272,7 @@ void MapOverlayCollector::Collect(
 						TooltipData& tData = out_tooltip_drawer->requestTooltipData();
 						tData.pos = pos;
 						tData.category = TooltipCategory::WAYPOINT;
-						tData.itemName = town_ptr->getName();
+						MapTextToUtf8(town_ptr->getName(), MapDialect::Standard, tData.itemName);
 						tData.subtitle = "Town Temple";
 						tData.badgeType = rme::rendering::TileIndicatorType::TownTemple;
 						out_tooltip_drawer->commitTooltip();
@@ -325,7 +325,7 @@ void MapOverlayCollector::Collect(
 						cleanName.push_back(c);
 					}
 				}
-				hData.itemName = cleanName.empty() ? "House" : cleanName;
+				hData.itemName = cleanName.empty() ? "House" : MapTextToUtf8(cleanName, MapDialect::Standard);
 				hData.subtitle = house_ptr->guildhall ? "Guildhall" : "House";
 				hData.houseRent = house_ptr->rent;
 				hData.houseSize = house_ptr->size();
@@ -334,7 +334,7 @@ void MapOverlayCollector::Collect(
 				if (house_ptr->townid > 0) {
 					auto townIt = editor->map.towns.find(house_ptr->townid);
 					if (townIt != editor->map.towns.end() && townIt->second) {
-						hData.townName = townIt->second->getName();
+						hData.townName = MapTextToUtf8(townIt->second->getName(), MapDialect::Standard);
 					}
 				}
 				out_tooltip_drawer->commitTooltip();

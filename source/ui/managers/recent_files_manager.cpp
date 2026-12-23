@@ -71,17 +71,17 @@ void RecentFilesManager::Save() {
 }
 
 void RecentFilesManager::AddFile(const FileName& file) {
-    m_store.Touch(nstr(file.GetFullPath()));
-    SyncFileHistoryMenu();
+	m_store.Touch(file.GetFullPath().utf8_string());
+	SyncFileHistoryMenu();
 }
 
 bool RecentFilesManager::RemoveFile(const wxString& path)
 {
-    if (!m_store.Remove(nstr(path))) {
-        return false;
-    }
-    SyncFileHistoryMenu();
-    Save();
+	if (!m_store.Remove(path.utf8_string())) {
+		return false;
+	}
+	SyncFileHistoryMenu();
+	Save();
     return true;
 }
 

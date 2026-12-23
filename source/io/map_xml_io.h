@@ -62,6 +62,11 @@ public:
 	// Where the companion file of the map is read and written.
 	static std::filesystem::path companionPath(const wxFileName& map_file, const std::string& filename);
 
+	/// Reads a spawn or house file of a TFS-RUST map like the server: as UTF-8, whatever its first line says.
+	/// Other bytes give a warning and false, because the server refuses them.
+	[[nodiscard]] static bool
+	loadServerFile(Map& map, pugi::xml_document& doc, const wxFileName& map_file, const std::string& filename, unsigned int options);
+
 private:
 	// TFS-RUST maps keep each spawn with its creatures as the file has it.
 	static bool loadSpawnHomes(Map& map, const pugi::xml_document& doc);

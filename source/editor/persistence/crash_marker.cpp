@@ -32,6 +32,17 @@ namespace {
 	constexpr std::string_view kSharedMarker = ".saving.txt";
 	constexpr std::string_view kPrefix = ".saving-";
 	constexpr std::string_view kSuffix = ".txt";
+	// First line of a marker with two lines for each backup. Older ones list only the backups, "<file>~".
+	constexpr std::string_view kFormat = "rme-save-2";
+
+	std::string toUtf8(const fs::path& path) {
+		const std::u8string utf8 = path.u8string();
+		return {utf8.begin(), utf8.end()};
+	}
+
+	fs::path fromUtf8(std::string_view utf8) {
+		return std::u8string(utf8.begin(), utf8.end());
+	}
 
 	std::optional<uint32_t> processIdOf(std::string_view name) {
 		if (!name.starts_with(kPrefix) || !name.ends_with(kSuffix) || name.size() <= kPrefix.size() + kSuffix.size()) {
@@ -84,8 +95,7 @@ std::vector<fs::path> CrashMarker::FindAbandoned(const fs::path& directory, cons
 	std::vector<fs::path> abandoned;
 	std::error_code ec;
 	for (fs::directory_iterator it(directory, ec), end; !ec && it != end; it.increment(ec)) {
-		const std::u8string utf8_name = it->path().filename().u8string();
-		const std::string name(utf8_name.begin(), utf8_name.end());
+		const std::string name = toUtf8(it->path().filename());
 		if (name == kSharedMarker) {
 			abandoned.push_back(it->path());
 			continue;
@@ -98,15 +108,60 @@ std::vector<fs::path> CrashMarker::FindAbandoned(const fs::path& directory, cons
 	return abandoned;
 }
 
-std::vector<std::string> CrashMarker::Take(const fs::path& marker) {
-	std::vector<std::string> files;
+void CrashMarker::Write(const fs::path& marker, const InterruptedSave& save) {
+	std::ofstream file(marker, std::ios::trunc);
+	file << kFormat << '\n' << toUtf8(save.map) << '\n';
+	for (const auto& [backup, target] : save.backups) {
+		file << toUtf8(backup) << '\n' << toUtf8(target) << '\n';
+	}
+}
+
+InterruptedSave CrashMarker::Take(const fs::path& marker) {
+	std::vector<std::string> lines;
 	std::ifstream file(marker);
-	for (std::string line; std::getline(file, line);) {
-		files.push_back(line);
+	// A line without its end was cut off.
+	for (std::string line; std::getline(file, line) && !file.eof();) {
+		lines.push_back(line);
 	}
 	file.close();
 
 	std::error_code ec;
 	fs::remove(marker, ec);
-	return files;
+
+	InterruptedSave save;
+	if (lines.empty()) {
+		return save;
+	}
+	if (lines.front() == kFormat) {
+		if (lines.size() > 1) {
+			save.map = fromUtf8(lines[1]);
+		}
+		for (size_t i = 3; i < lines.size(); i += 2) {
+			save.backups.push_back({.backup = fromUtf8(lines[i - 1]), .target = fromUtf8(lines[i])});
+		}
+		return save;
+	}
+
+	const auto withoutTilde = [](std::string_view line) { return fromUtf8(line.substr(0, line.size() - 1)); };
+	if (lines.front().ends_with('~')) {
+		save.map = withoutTilde(lines.front());
+	}
+	for (const std::string& line : lines) {
+		if (line.ends_with('~')) {
+			save.backups.push_back({.backup = fromUtf8(line), .target = withoutTilde(line)});
+		}
+	}
+	return save;
+}
+
+std::vector<SaveBackup> CrashMarker::PutBack(const InterruptedSave& save) {
+	std::vector<SaveBackup> failed;
+	for (const SaveBackup& file : save.backups) {
+		std::error_code ec;
+		fs::rename(file.backup, file.target, ec);
+		if (ec) {
+			failed.push_back(file);
+		}
+	}
+	return failed;
 }

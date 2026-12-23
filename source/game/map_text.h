@@ -27,5 +27,9 @@ EditedMapText(std::string_view shown_utf8, std::string_view edited_utf8, MapDial
 
 /// What to tell the user about a character that does not fit.
 [[nodiscard]] std::string MapTextRefusal(char32_t character);
+/// Same, when the user may already look at something else than the item.
+[[nodiscard]] std::string MapTextRefusal(char32_t character, std::string_view item);
+
+[[nodiscard]] bool IsUtf8(std::string_view bytes);
 
 #endif // RME_GAME_MAP_TEXT_H_

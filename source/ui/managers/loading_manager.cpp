@@ -136,11 +136,8 @@ bool LoadingManager::SetLoadDone(int32_t done, const wxString& newMessage) {
 	if (progressBar) {
 		// Update() returns false once the user cancelled; the skip out-param
 		// only covers the (unused here) Skip button.
-		const bool still_running = progressBar->Update(
-			newProgress,
-			wxstr(std::format("{} ({}%)", progressText.ToStdString(), newProgress)),
-			&skip
-		);
+		const bool still_running
+			= progressBar->Update(newProgress, wxstr(std::format("{} ({}%)", progressText.utf8_string(), newProgress)), &skip);
 		currentProgress = newProgress;
 		if (!still_running || skip) {
 			cancelled = true;
@@ -173,7 +170,7 @@ void LoadingManager::SetLoadText(const wxString& message) {
 
 	const int32_t visible = std::max<int32_t>(0, currentProgress);
 	bool skip = false;
-	if (!progressBar->Update(visible, wxstr(std::format("{} ({}%)", progressText.ToStdString(), visible)), &skip) || skip) {
+	if (!progressBar->Update(visible, wxstr(std::format("{} ({}%)", progressText.utf8_string(), visible)), &skip) || skip) {
 		cancelled = true;
 	}
 }
@@ -185,7 +182,7 @@ bool LoadingManager::PollCancellation() {
 
 	const int32_t visible = std::max<int32_t>(0, currentProgress);
 	bool skip = false;
-	if (!progressBar->Update(visible, wxstr(std::format("{} ({}%)", progressText.ToStdString(), visible)), &skip) || skip) {
+	if (!progressBar->Update(visible, wxstr(std::format("{} ({}%)", progressText.utf8_string(), visible)), &skip) || skip) {
 		cancelled = true;
 	}
 	return cancelled;

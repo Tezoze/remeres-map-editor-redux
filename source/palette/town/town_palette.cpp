@@ -16,6 +16,7 @@
 #include "brushes/managers/brush_manager.h"
 #include "map/map.h"
 #include "game/house.h"
+#include "game/map_text.h"
 
 #include <nanovg.h>
 #include <wx/menu.h>
@@ -216,7 +217,7 @@ protected:
 			nvgFontFace(vg, "sans");
 			nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 			nvgFillColor(vg, NvgUtils::ToNvColor(text_wx));
-			nvgText(vg, text_x, top_y, item.name.c_str(), nullptr);
+			nvgText(vg, text_x, top_y, MapTextToUtf8(item.name, MapDialect::Standard).c_str(), nullptr);
 
 			// Bottom line: Temple Coordinates
 			nvgFontSize(vg, 12.0f);

@@ -13,7 +13,7 @@ Position MapInitialPositionResolver::Resolve(Map& map, std::string_view mapPath)
 	if (!mapPath.empty()) {
 		const std::string saved_path = g_settings.getString(Config::RECENT_EDITED_MAP_PATH);
 		if (!saved_path.empty()) {
-			wxFileName saved_fn(saved_path);
+			wxFileName saved_fn(wxstr(saved_path));
 			wxFileName current_fn(wxString::FromUTF8(mapPath.data(), mapPath.size()));
 			if (saved_fn == current_fn) {
 				const std::string pos_str = g_settings.getString(Config::RECENT_EDITED_MAP_POSITION);

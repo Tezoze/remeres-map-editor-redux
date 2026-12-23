@@ -45,6 +45,7 @@ MapTabbook::MapTabbook(wxWindow* parent, wxWindowID id) :
 
 	notebook->Bind(wxEVT_AUINOTEBOOK_PAGE_CLOSE, &MapTabbook::OnNotebookPageClose, this);
 	notebook->Bind(wxEVT_AUINOTEBOOK_PAGE_CLOSED, &MapTabbook::OnNotebookPageClosed, this);
+	notebook->Bind(wxEVT_AUINOTEBOOK_PAGE_CHANGING, &MapTabbook::OnNotebookPageChanging, this);
 	notebook->Bind(wxEVT_AUINOTEBOOK_PAGE_CHANGED, &MapTabbook::OnNotebookPageChanged, this);
 }
 
@@ -109,6 +110,14 @@ void MapTabbook::OnNotebookPageClosed(wxAuiNotebookEvent& evt) {
 	evt.Skip();
 }
 
+void MapTabbook::OnNotebookPageChanging(wxAuiNotebookEvent& evt) {
+	// The panel stores what the user types when it loses the focus, and only while the map it shows is the current one.
+	if (g_gui.tile_properties_panel && g_gui.tile_properties_panel->IsDescendant(wxWindow::FindFocus())) {
+		notebook->SetFocus();
+	}
+	evt.Skip();
+}
+
 void MapTabbook::OnNotebookPageChanged(wxAuiNotebookEvent& evt) {
 	g_gui.UpdateMinimap();
 
@@ -145,6 +154,9 @@ void MapTabbook::OnNotebookPageChanged(wxAuiNotebookEvent& evt) {
 	}
 	if (newMapTab) {
 		newMapTab->VisibilityCheck();
+	}
+	if (g_gui.tile_properties_panel) {
+		g_gui.tile_properties_panel->UpdateFromEditor(newMapTab ? newMapTab->GetEditor() : nullptr);
 	}
 }
 

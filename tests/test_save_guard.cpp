@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -138,7 +139,13 @@ TEST_CASE("marker_of_running_editor_is_ignored", "[save_guard]") {
 	std::ranges::sort(found);
 	CHECK(found == std::vector{crashed, shared_marker});
 
-	CHECK(CrashMarker::Take(shared_marker) == std::vector<std::string>{"a.otbm~", "", "a-spawn.xml~"});
+	const InterruptedSave save = CrashMarker::Take(shared_marker);
+	CHECK(save.map == "a.otbm");
+	REQUIRE(save.backups.size() == 2);
+	CHECK(save.backups[0].backup == "a.otbm~");
+	CHECK(save.backups[0].target == "a.otbm");
+	CHECK(save.backups[1].backup == "a-spawn.xml~");
+	CHECK(save.backups[1].target == "a-spawn.xml");
 	CHECK(CrashMarker::FindAbandoned(folder.path, is_running) == std::vector{crashed});
 }
 
@@ -149,6 +156,52 @@ TEST_CASE("marker_with_our_own_process_id_is_from_an_earlier_run", "[save_guard]
 
 	CHECK(CrashMarker::FindAbandoned(folder.path) == std::vector{marker});
 	CHECK(CrashMarker::FindAbandoned(folder.path / "missing").empty());
+}
+
+TEST_CASE("recovery_puts_backups_back_under_their_own_names", "[save_guard]") {
+	const TempFolder folder;
+	const fs::path real = folder.path / u8"r\u00e9al";
+	const fs::path link = folder.path / "a.otbm";
+	fs::create_directories(real);
+	folder.write(real / "h.xml~", "houses");
+	folder.write(real / "h.data", "half written");
+	const fs::path marker = CrashMarker::PathFor(folder.path, 222);
+	CrashMarker::Write(
+		marker,
+		{
+			.map = link,
+			.backups = {
+				{.backup = real / "gone.otbm~", .target = real / "gone.otbm"},
+				{.backup = real / "h.xml~", .target = real / "h.data"},
+			},
+		}
+	);
+
+	const InterruptedSave save = CrashMarker::Take(marker);
+	CHECK_FALSE(fs::exists(marker));
+	CHECK(save.map == link);
+	const auto failed = CrashMarker::PutBack(save);
+	REQUIRE(failed.size() == 1);
+	CHECK(failed[0].backup == real / "gone.otbm~");
+	std::ifstream houses(real / "h.data");
+	CHECK(std::string(std::istreambuf_iterator<char>(houses), {}) == "houses");
+	CHECK_FALSE(fs::exists(real / "h.xml~"));
+}
+
+TEST_CASE("marker_that_was_cut_off_names_only_whole_backups", "[save_guard]") {
+	const TempFolder folder;
+	const fs::path marker = CrashMarker::PathFor(folder.path, 222);
+	CrashMarker::Write(
+		marker,
+		{.map = "a.otbm", .backups = {{.backup = "a.otbm~", .target = "a.otbm"}, {.backup = "h.xml~", .target = "h.data"}}}
+	);
+	fs::resize_file(marker, fs::file_size(marker) - 2);
+	const InterruptedSave save = CrashMarker::Take(marker);
+	CHECK(save.map == "a.otbm");
+	CHECK(save.backups.size() == 1);
+
+	folder.write(marker.filename(), "\na-spawn.xml~\n");
+	CHECK(CrashMarker::Take(marker).map.empty());
 }
 
 TEST_CASE("process_check_knows_this_process", "[save_guard]") {
