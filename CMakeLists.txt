@@ -471,6 +471,11 @@ rme_add_full_editor_test(test_editor_save tests/test_editor_save.cpp)
 target_link_libraries(test_editor_save PRIVATE Catch2::Catch2WithMain)
 add_test(NAME test_editor_save COMMAND test_editor_save)
 
+# --- Full-editor tests for dialogs in a program without an application ---
+rme_add_full_editor_test(test_no_application tests/test_no_application.cpp)
+target_link_libraries(test_no_application PRIVATE Catch2::Catch2WithMain)
+add_test(NAME test_no_application COMMAND test_no_application)
+
 # --- Full-editor tests for loading a client whose items come from items.ron ---
 rme_add_full_editor_test(test_dat_ron_catalog tests/test_dat_ron_catalog.cpp)
 target_link_libraries(test_dat_ron_catalog PRIVATE Catch2::Catch2WithMain)

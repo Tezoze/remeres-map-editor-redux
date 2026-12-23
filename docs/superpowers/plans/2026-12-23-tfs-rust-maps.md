@@ -508,7 +508,7 @@ enum class Companion : uint8_t { Spawns, Houses };
 - [x] **Step 1: Write the tests.** `fixtures_round_trip`: one map holding every fixture of Task 10 plus F1 flags 1, 8, 32, 33, 40 with and without a house; F2 flags without items; F7 an item 50000 with `disguise`; F8 an id that is not in the item list: inline behind a known inline item, inline above a ground with an action id, and as a node with children; F15 bytes 0xFD to 0xFF in ids, positions and texts; F17 size 65000x65000 and two descriptions; F18 a town with an apostrophe. Once without and once with `data/tfs-772` materials loaded. `saving_twice_is_identical` (bytes). `one_edit_changes_one_tile`. `only_known_files_are_written`. `import_keeps_values_and_spawns`: a map with a door level, a filled chest, a spawn of radius 0 with three equal monsters and a house is imported, and all are there.
 - [x] **Step 2: Add `real_maps_round_trip`,** tagged `[real]`, registered with `SKIP_RETURN_CODE 4`: copy a map with its companions to a temporary folder, load with the real client, `items.ron`, overlays and materials, save, compare all three files.
 - [x] **Step 3: Run with real files.** Expected for both maps: no difference, except the house file name in the header of `forgotten.otbm`, which now names the real file. Note load time, save time and peak memory in the report.
-- [ ] **Step 4: Ask the server.** Only with the user's consent, because it builds in their repository: point `TFS_MAP_OTBM` at the saved copy and run `cargo run --release -- --check-data`. Expected: the same output as for the original.
+- [x] **Step 4: Ask the server.** Only with the user's consent, because it builds in their repository: point `TFS_MAP_OTBM` at the saved copy and run `cargo run --release -- --check-data`. Expected: the same output as for the original. *Done on 2026-12-24 with the user's consent: the output was the same for the original and the saved copies of both maps, 0 errors, 0 warnings.*
 - [x] **Step 5: Write `docs/map/tfs-rust-maps.md`:** the file contract, the mark, how to add a client. Saving stays switched off until Task 16.
 
 ---
@@ -604,7 +604,7 @@ Borders compare per kind: the four old flags with each other, refresh only with 
 - [x] **Step 1: Write the failing tests:** `ZoneMaskOf(33, true, true) == 17`, `ZoneMaskOf(33, false, true) == 16`, `ZoneMaskOf(40, true, false) == 4`; `refresh_bit_is_free` (no overlap with any other `ZONE_FLAG_*`); `pz_border_stays_next_to_refresh`; `refresh_has_no_border_inside`.
 - [x] **Step 2: Run and see them fail.**
 - [x] **Step 3: Implement along the table.**
-- [x] **Step 4: Run and see them pass. By eye,** on `forgotten.otbm`: colour readable on grass and sand; the toggle works alone and with "Show special"; a refresh tile inside a protection zone shows both; frame rate at 10% zoom over the wilderness does not drop noticeably.
+- [x] **Step 4: Run and see them pass. By eye,** on `forgotten.otbm`: colour readable on grass and sand; the toggle works alone and with "Show special"; a refresh tile inside a protection zone shows both; frame rate at 10% zoom over the wilderness does not drop noticeably. *The frame rate on a real graphics card is still to be checked by the user.*
 
 ### Task 18: Refresh tiles: paint them
 

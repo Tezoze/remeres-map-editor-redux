@@ -25,6 +25,7 @@
 #include "map/tile_operations.h"
 #include "map_diff/map_xml_meaning.h"
 #include "support/dialog_answers.h"
+#include "support/real_files.h"
 #include "support/spawn_sample.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -33,7 +34,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -970,14 +970,14 @@ TEST_CASE("standard_map_houses_unchanged", "[houses]") {
 }
 
 TEST_CASE("real_spawn_files_come_back", "[real]") {
-	const char* data = std::getenv("RME_TFS_DATA");
+	const auto data = realFolder("RME_TFS_DATA");
 	if (!data) {
 		SKIP("RME_TFS_DATA is not set");
 	}
 	const std::string name = GENERATE("spawns.xml", "map750-spawn.xml");
 	INFO(name);
 	SpawnFixture files;
-	std::string text = read(fs::path(data) / "world" / name);
+	std::string text = read(*data / "world" / name);
 	REQUIRE_FALSE(text.empty());
 	Map map;
 	map.convert(versionOf(MapDialect::TfsRust));
@@ -996,14 +996,14 @@ TEST_CASE("real_spawn_files_come_back", "[real]") {
 }
 
 TEST_CASE("real_house_files_come_back", "[real]") {
-	const char* data = std::getenv("RME_TFS_DATA");
+	const auto data = realFolder("RME_TFS_DATA");
 	if (!data) {
 		SKIP("RME_TFS_DATA is not set");
 	}
 	const std::string name = GENERATE("forgotten-houses.xml", "map750-houses.xml");
 	INFO(name);
 	const HouseFixture fixture;
-	const std::string text = read(fs::path(data) / "world" / name);
+	const std::string text = read(*data / "world" / name);
 	REQUIRE_FALSE(text.empty());
 	write(fixture.files.root / "forgotten-houses.xml", text);
 	const auto map = fixture.load();

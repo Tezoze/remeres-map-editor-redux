@@ -26,6 +26,9 @@ public:
 	/// Shows what the item can have; nothing on a map of another server. Returns true if there is anything.
 	bool show(const Item* item, MapDialect dialect);
 
+	/// Breaks the lines of the note, which would otherwise make a narrow panel wider than its window.
+	void wrapNote(int width);
+
 	/// Writes the shown numbers into the item.
 	void apply(Item& item) const;
 

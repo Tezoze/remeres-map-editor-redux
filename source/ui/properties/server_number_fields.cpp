@@ -58,6 +58,12 @@ bool ServerNumberFields::show(const Item* item, MapDialect dialect) {
 	return !offered.empty();
 }
 
+void ServerNumberFields::wrapNote(int width) {
+	wxStaticText* note = chest_note.back();
+	note->SetLabelText(kChestQuestNote);
+	note->Wrap(width);
+}
+
 void ServerNumberFields::apply(Item& item) const {
 	for (size_t i = 0; i < rows.size(); ++i) {
 		if (rows[i].field->IsShown()) {

@@ -47,6 +47,7 @@ protected:
 	wxBoxSizer* left_sizer;
 	wxScrolledWindow* right_panel;
 	wxBoxSizer* right_sizer;
+	int laid_out_width = 0; // of the right panel, for which its texts were broken into lines
 
 	BrowseFieldList* browse_field_list;
 	wxCollapsibleHeaderCtrl* spawn_creature_header = nullptr;

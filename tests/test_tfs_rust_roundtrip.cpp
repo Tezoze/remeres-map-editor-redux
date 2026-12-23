@@ -19,6 +19,7 @@
 #include "map_diff/map_xml_meaning.h"
 #include "map_diff/otbm_meaning.h"
 #include "support/dialog_answers.h"
+#include "support/real_files.h"
 #include "support/server_items.h"
 #include "support/spawn_sample.h"
 
@@ -28,7 +29,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -536,11 +536,6 @@ TEST_CASE("import_keeps_values_and_spawns", "[roundtrip]") {
 
 namespace {
 
-	std::optional<fs::path> folderFrom(const char* variable) {
-		const char* folder = std::getenv(variable);
-		return folder ? std::optional<fs::path>(folder) : std::nullopt;
-	}
-
 	/// A client of data/clients.toml with the files of the user, as the client window sets it up.
 	struct RealClient {
 		std::string name;
@@ -603,8 +598,8 @@ TEST_CASE("real_maps_round_trip", "[real]") {
 	};
 	const auto [stem, client_name, client_folder]
 		= GENERATE(RealMap{"forgotten", "TFS-RUST 7.72", "RME_TFS_CLIENT_772"}, RealMap{"map750", "TFS-RUST 7.55", "RME_TFS_CLIENT_755"});
-	const auto data = folderFrom("RME_TFS_DATA");
-	const auto client_files = folderFrom(client_folder);
+	const auto data = realFolder("RME_TFS_DATA");
+	const auto client_files = realFolder(client_folder);
 	if (!data || !client_files) {
 		SKIP("RME_TFS_DATA and " << client_folder << " are not set");
 	}

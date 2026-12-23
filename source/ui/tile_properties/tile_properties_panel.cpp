@@ -118,6 +118,12 @@ TilePropertiesPanel::TilePropertiesPanel(wxWindow* parent) :
 	right_sizer->Add(saved_as_read_text, wxSizerFlags(1).Center().Border(wxALL, 10));
 	right_panel->SetSizer(right_sizer);
 	KeepValuesWhileScrolling(*right_panel);
+	right_panel->Bind(wxEVT_SIZE, [this](wxSizeEvent& event) {
+		if (right_panel->GetClientSize().GetWidth() != laid_out_width) {
+			LayoutRightPanel();
+		}
+		event.Skip();
+	});
 
 	splitter->SplitVertically(left_panel, right_panel, FromDIP(250));
 	splitter->SetMinimumPaneSize(FromDIP(150));
@@ -134,6 +140,15 @@ TilePropertiesPanel::~TilePropertiesPanel() {
 }
 
 void TilePropertiesPanel::LayoutRightPanel() {
+	laid_out_width = right_panel->GetClientSize().GetWidth();
+	const int panel_width = laid_out_width - 2 * 2; // the border around each panel
+	const std::initializer_list<ItemPropertyPanel*> item_panels
+		= {item_property_panel, container_property_panel, depot_property_panel, teleport_property_panel, door_property_panel};
+	for (ItemPropertyPanel* panel : item_panels) {
+		if (panel->IsShown()) {
+			panel->FitTexts(panel_width);
+		}
+	}
 	right_panel->FitInside();
 	right_panel->Layout();
 }

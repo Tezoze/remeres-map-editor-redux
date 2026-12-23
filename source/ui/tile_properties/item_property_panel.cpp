@@ -158,6 +158,14 @@ void ItemPropertyPanel::SetItem(Item* item, Tile* tile, Map* map) {
 	GetParent()->Layout();
 }
 
+void ItemPropertyPanel::FitTexts(int panel_width) {
+	int top = 0;
+	int side = 0;
+	server_number_sizer->GetStaticBox()->GetBordersForSizer(&top, &side);
+	// Around the box and inside it the constructor leaves a border of 5.
+	server_numbers->wrapNote(panel_width - 2 * (5 + side + 5));
+}
+
 void ItemPropertyPanel::OnActionIdChange(wxSpinEvent& event) {
 	if (current_item && current_tile && current_map) {
 		Editor* editor = EditorOfPanel(g_gui.GetCurrentEditor(), current_map);

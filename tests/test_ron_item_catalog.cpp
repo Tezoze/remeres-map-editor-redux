@@ -1,10 +1,10 @@
 #include "item_definitions/formats/ron/ron_item_catalog.h"
+#include "support/real_files.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <cstdint>
-#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -393,13 +393,12 @@ TEST_CASE("refuses_what_the_server_refuses", "[ron_item_catalog]") {
 }
 
 TEST_CASE("matches_server_tool", "[real]") {
-	const char* data = std::getenv("RME_TFS_DATA");
-	const char* merged = std::getenv("RME_TFS_MERGED");
+	const auto data = realFolder("RME_TFS_DATA");
+	const auto merged = realFolder("RME_TFS_MERGED");
 	if (!data || !merged) {
 		SKIP("RME_TFS_DATA and RME_TFS_MERGED are not set");
 	}
-	const std::filesystem::path dataDir = data;
-	const Catalog base = Parsed(ReadFile(dataDir / "items" / "items.ron"));
+	const Catalog base = Parsed(ReadFile(*data / "items" / "items.ron"));
 
 	const std::vector<std::pair<std::string, std::vector<std::string>>> chains{
 		{"772", {}},
@@ -410,11 +409,11 @@ TEST_CASE("matches_server_tool", "[real]") {
 	for (const auto& [version, overlays] : chains) {
 		Catalog catalog = base;
 		for (const std::string& overlay : overlays) {
-			const auto applied = ApplyChanges(catalog, ReadFile(dataDir / "versions" / overlay / "item_changes.ron"));
+			const auto applied = ApplyChanges(catalog, ReadFile(*data / "versions" / overlay / "item_changes.ron"));
 			INFO(overlay << ": " << (applied ? std::string() : applied.error()));
 			REQUIRE(applied.has_value());
 		}
-		const Catalog expected = Parsed("ItemCatalog(items: [" + ReadFile(std::filesystem::path(merged) / (version + ".ron")) + "])");
+		const Catalog expected = Parsed("ItemCatalog(items: [" + ReadFile(*merged / (version + ".ron")) + "])");
 		INFO(version << ": " << catalog.size() << " rows, server " << expected.size());
 		REQUIRE_FALSE(expected.empty());
 		CHECK(catalog.size() == expected.size());

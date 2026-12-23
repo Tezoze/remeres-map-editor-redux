@@ -22,6 +22,7 @@
 #include "map/tile.h"
 #include "ui/live_dialogs.h"
 #include "support/dialog_answers.h"
+#include "support/real_files.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -30,7 +31,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -809,11 +809,6 @@ TEST_CASE("live_sessions_are_refused", "[dat_ron][mark]") {
 
 namespace {
 
-	std::optional<fs::path> folderFrom(const char* variable) {
-		const char* folder = std::getenv(variable);
-		return folder ? std::optional<fs::path>(folder) : std::nullopt;
-	}
-
 	void countUnknown(const Item& item, std::map<ServerItemId, std::set<Position>>& unknown, const Position& position) {
 		if (!g_item_definitions.exists(item.getID())) {
 			unknown[item.getID()].insert(position);
@@ -828,8 +823,8 @@ namespace {
 } // namespace
 
 TEST_CASE("real_772_client_loads", "[real]") {
-	const auto data = folderFrom("RME_TFS_DATA");
-	const auto folder = folderFrom("RME_TFS_CLIENT_772");
+	const auto data = realFolder("RME_TFS_DATA");
+	const auto folder = realFolder("RME_TFS_CLIENT_772");
 	if (!data || !folder) {
 		SKIP("RME_TFS_DATA and RME_TFS_CLIENT_772 are not set");
 	}
@@ -857,8 +852,8 @@ TEST_CASE("real_772_client_loads", "[real]") {
 }
 
 TEST_CASE("real_755_client_loads", "[real]") {
-	const auto data = folderFrom("RME_TFS_DATA");
-	const auto folder = folderFrom("RME_TFS_CLIENT_755");
+	const auto data = realFolder("RME_TFS_DATA");
+	const auto folder = realFolder("RME_TFS_CLIENT_755");
 	if (!data || !folder) {
 		SKIP("RME_TFS_DATA and RME_TFS_CLIENT_755 are not set");
 	}

@@ -457,16 +457,20 @@ bool EditorManager::SwitchClientVersionForLoad(ClientVersion& target, const Item
 
     if (!target.hasValidPaths()) {
         g_status.SetStatusText("Target client files are invalid.");
-        DialogUtil::PopupDialog(
-            g_gui.root, "Invalid Client Files",
-            wxstr(std::format(
-                "Client {} files could not be validated at the configured folder.\n\nPlease check the path in Client Configuration and try "
-                "again.",
-                target.getName()
-            )),
-            wxOK | wxICON_WARNING
-        );
-        return false;
+		DialogUtil::PopupDialog(
+			g_gui.root,
+			"Invalid Client Files",
+			wxstr(
+				std::format(
+					"The folder of client {} is missing or does not hold the right files:\n{}\n\nPlease check it in Client Configuration "
+					"and try again.",
+					target.getName(),
+					target.getClientPath().GetFullPath().utf8_string()
+				)
+			),
+			wxOK | wxICON_WARNING
+		);
+		return false;
     }
 
     std::vector<std::string> warnings;

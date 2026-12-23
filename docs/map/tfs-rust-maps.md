@@ -23,7 +23,7 @@ To add a client:
 ```bash
 export RME_TFS_DATA=<server>/data RME_TFS_CLIENT_772=<folder> RME_TFS_CLIENT_755=<folder>
 tools/arch/build.sh test_tfs_rust_roundtrip
-ctest --test-dir build-arch -R test_tfs_rust_r --output-on-failure   # without the variables the real maps are skipped
+ctest --test-dir build-arch -R test_tfs_rust_r --output-on-failure   # without the variables the real maps are skipped, with a wrong folder they fail
 ```
 
 ## 4. Invariants & Pitfalls

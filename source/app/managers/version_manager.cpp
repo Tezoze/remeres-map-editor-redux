@@ -83,7 +83,7 @@ bool VersionManager::LoadVersion(ClientVersionID version, wxString& error, std::
 
 	if (version != loaded_version || force) {
 		if (!target->hasValidPaths() && !target->loadValidPaths()) {
-			error = "Couldn't load relevant asset files";
+			error = wxstr(std::format("Client {} was not loaded, because its files were not found.", target->getName()));
 			return false;
 		}
 

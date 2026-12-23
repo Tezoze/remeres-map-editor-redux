@@ -404,13 +404,16 @@ void FindDialogListBox::OnDrawItem(NVGcontext* vg, const wxRect& rect, size_t n)
 				static_cast<float>(icon_size)
 			);
 		} else {
-			Sprite* spr = g_gui.gfx.getSprite(brush->getLookID());
-			if (spr) {
-				int tex = GetOrCreateSpriteTexture(vg, spr);
-				if (tex > 0) {
-					int icon_size = rect.height;
-					rme::ui::grid::DrawSpriteFitted(vg, rect.x, rect.y, icon_size, icon_size, tex);
-				}
+			int tex = 0;
+			const int look_id = brush->getLookID();
+			if (look_id < 0) {
+				tex = GetOrCreateEditorIconTexture(vg, look_id);
+			} else if (Sprite* spr = g_gui.gfx.getSprite(look_id)) {
+				tex = GetOrCreateSpriteTexture(vg, spr);
+			}
+			if (tex > 0) {
+				int icon_size = rect.height;
+				rme::ui::grid::DrawSpriteFitted(vg, rect.x, rect.y, icon_size, icon_size, tex);
 			}
 		}
 

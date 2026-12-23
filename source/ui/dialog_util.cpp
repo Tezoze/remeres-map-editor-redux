@@ -21,6 +21,7 @@
 #include <wx/choicdlg.h>
 #include <wx/clipbrd.h>
 #include <wx/dataobj.h>
+#include <wx/dirdlg.h>
 #include <wx/file.h>
 #include <wx/filedlg.h>
 #include <wx/stattext.h>
@@ -28,6 +29,15 @@
 #include <format>
 
 namespace {
+	// Without an application, as in a test, nobody can answer and showing a dialog would crash.
+	bool CannotShowDialog(const wxString& title, const wxString& text) {
+		if (wxTheApp) {
+			return false;
+		}
+		spdlog::warn("{}: {}", title.utf8_string(), text.utf8_string());
+		return true;
+	}
+
 wxString JoinDialogItems(const std::vector<wxString>& lines) {
 	wxString joined;
 	for (const wxString& line : lines) {
@@ -51,6 +61,9 @@ void ShowListDialogImpl(wxWindow* parent, wxString title, const std::vector<std:
 	lines.reserve(raw_lines.size());
 	for (const std::string& raw_line : raw_lines) {
 		lines.push_back(wxstr(raw_line));
+	}
+	if (CannotShowDialog(title, JoinDialogItems(lines))) {
+		return;
 	}
 
 	wxDialog* dlg = new wxDialog(parent, wxID_ANY, title, wxDefaultPosition, wxDefaultSize, wxRESIZE_BORDER | wxCAPTION | wxCLOSE_BOX);
@@ -178,6 +191,9 @@ long DialogUtil::PopupDialog(wxWindow* parent, wxString title, wxString text, lo
 	if (text.empty()) {
 		return wxID_ANY;
 	}
+	if (CannotShowDialog(title, text)) {
+		return wxID_CANCEL;
+	}
 
 	wxMessageDialog dlg(parent, text, title, style);
 	return dlg.ShowModal();
@@ -185,11 +201,14 @@ long DialogUtil::PopupDialog(wxWindow* parent, wxString title, wxString text, lo
 
 long DialogUtil::PopupDialog(wxString title, wxString text, long style, wxString configsavename, uint32_t configsavevalue) {
 	// Need access to main frame for parent.
-	return PopupDialog(static_cast<wxApp*>(wxTheApp)->GetTopWindow(), title, text, style, configsavename, configsavevalue);
+	return PopupDialog(wxTheApp ? wxTheApp->GetTopWindow() : nullptr, title, text, style, configsavename, configsavevalue);
 }
 
 bool DialogUtil::ConfirmDialog(const wxString& title, const wxString& text, const wxString& confirm_label) {
-	wxMessageDialog dlg(static_cast<wxApp*>(wxTheApp)->GetTopWindow(), text, title, wxOK | wxCANCEL | wxCANCEL_DEFAULT | wxICON_WARNING);
+	if (CannotShowDialog(title, text)) {
+		return false;
+	}
+	wxMessageDialog dlg(wxTheApp->GetTopWindow(), text, title, wxOK | wxCANCEL | wxCANCEL_DEFAULT | wxICON_WARNING);
 	dlg.SetOKLabel(confirm_label);
 	return dlg.ShowModal() == wxID_OK;
 }
@@ -201,6 +220,9 @@ std::optional<size_t> DialogUtil::ChoiceDialog(
 	const std::vector<std::string>& choices,
 	size_t preselected
 ) {
+	if (CannotShowDialog(title, text)) {
+		return std::nullopt;
+	}
 	wxArrayString labels;
 	for (const std::string& choice : choices) {
 		labels.Add(wxstr(choice));
@@ -211,6 +233,17 @@ std::optional<size_t> DialogUtil::ChoiceDialog(
 		return std::nullopt;
 	}
 	return static_cast<size_t>(dlg.GetSelection());
+}
+
+std::optional<wxString> DialogUtil::FolderDialog(const wxString& title) {
+	if (CannotShowDialog(title, "no folder chosen")) {
+		return std::nullopt;
+	}
+	wxDirDialog dlg(wxTheApp->GetTopWindow(), title, "", wxDD_DEFAULT_STYLE | wxDD_DIR_MUST_EXIST);
+	if (dlg.ShowModal() != wxID_OK) {
+		return std::nullopt;
+	}
+	return dlg.GetPath();
 }
 
 void DialogUtil::LoadWarningsDialog(wxWindow* parent, const wxString& title, const std::vector<std::string>& warnings) {
@@ -246,6 +279,9 @@ void DialogUtil::ListDialog(wxWindow* parent, wxString title, const std::vector<
 }
 
 void DialogUtil::ShowTextBox(wxWindow* parent, wxString title, wxString content) {
+	if (CannotShowDialog(title, content)) {
+		return;
+	}
 	wxDialog* dlg = new wxDialog(parent, wxID_ANY, title, wxDefaultPosition, wxDefaultSize, wxRESIZE_BORDER | wxCAPTION | wxCLOSE_BOX);
 	wxSizer* topsizer = new wxBoxSizer(wxVERTICAL);
 	wxTextCtrl* text_field = new wxTextCtrl(dlg, wxID_ANY, content, wxDefaultPosition, wxDefaultSize, wxTE_MULTILINE | wxTE_READONLY);

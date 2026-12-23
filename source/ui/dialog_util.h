@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+/// Without an application (a test) a dialog goes to the log and counts as cancelled.
 class DialogUtil {
 public:
 	static long PopupDialog(wxWindow* parent, wxString title, wxString text, long style, wxString configsavename = wxEmptyString, uint32_t configsavevalue = 0);
@@ -27,6 +28,9 @@ public:
 		const std::vector<std::string>& choices,
 		size_t preselected
 	);
+
+	// Lets the user pick an existing folder. Nothing when cancelled.
+	[[nodiscard]] static std::optional<wxString> FolderDialog(const wxString& title);
 
 	static void ListDialog(wxWindow* parent, wxString title, const std::vector<std::string>& vec);
 	static void ListDialog(const wxString& title, const std::vector<std::string>& vec) {

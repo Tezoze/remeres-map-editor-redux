@@ -696,27 +696,32 @@ bool ClientVersion::hasValidPaths()
 
 bool ClientVersion::loadValidPaths()
 {
-    while (!hasValidPaths()) {
-        wxString message = wxstr(std::format(
-            "Could not locate metadata and/or sprite files, please navigate to your client assets {} installation folder.\n"
-            "Attempted metadata file: {}\n"
-            "Attempted sprites file: {}\n",
-            name, metadata_path.GetFullPath().ToStdString(), sprites_path.GetFullPath().ToStdString()
-        ));
+	const FileName configured_path = client_path;
+	while (!hasValidPaths()) {
+		DialogUtil::PopupDialog(
+			"Client Files Not Found",
+			wxstr(
+				std::format(
+					"The folder of client {} is missing or does not hold the right files ({} and {}):\n{}\n\nPlease choose the right "
+					"folder.",
+					name,
+					metadata_file,
+					sprites_file,
+					client_path.GetFullPath().utf8_string()
+				)
+			),
+			wxOK | wxICON_WARNING
+		);
 
-        DialogUtil::PopupDialog("Error", message, wxOK);
+		const auto folder = DialogUtil::FolderDialog(wxstr(std::format("Folder of client {}", name)));
+		if (!folder) {
+			client_path = configured_path;
+			return false;
+		}
+		client_path.AssignDir(*folder);
+	}
 
-        wxString dirHelpText("Select assets directory.");
-        wxDirDialog file_dlg(nullptr, dirHelpText, "", wxDD_DIR_MUST_EXIST);
-        int ok = file_dlg.ShowModal();
-        if (ok == wxID_CANCEL) {
-            return false;
-        }
-
-        client_path.Assign(file_dlg.GetPath() + FileName::GetPathSeparator());
-    }
-
-    if (!ClientVersion::saveVersions()) {
+	if (!ClientVersion::saveVersions()) {
         wxLogError("Failed to save client versions after locating valid paths.");
         return false;
     }

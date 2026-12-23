@@ -21,6 +21,9 @@ public:
 
 	void SetItem(Item* item, Tile* tile, Map* map) override;
 
+	/// Breaks long texts for a panel of this width.
+	void FitTexts(int panel_width);
+
 	void OnActionIdChange(wxSpinEvent& event);
 	void OnUniqueIdChange(wxSpinEvent& event);
 	void OnCountChange(wxSpinEvent& event);
