@@ -27,6 +27,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <unordered_map>
@@ -37,18 +38,117 @@ namespace {
 		std::vector<std::filesystem::path> files{map_file.GetFullPath().ToStdWstring()};
 		const auto add = [&](const std::string& companion, std::string_view suffix) {
 			const std::string name = companion.empty() ? nstr(map_file.GetName()) + std::string(suffix) : companion;
-			files.push_back(MapXMLIO::companionPath(map_file, name));
+			std::filesystem::path file = MapXMLIO::companionPath(map_file, name);
+			// Two companions may have the same name.
+			if (std::ranges::find(files, file) == files.end()) {
+				files.push_back(std::move(file));
+			}
+		};
+		// Without a name, zones and waypoints get a file only when there is something to write.
+		const auto addOptional = [&](const std::string& companion, std::string_view suffix, bool writes_file) {
+			if (!companion.empty() || writes_file) {
+				add(companion, suffix);
+			}
 		};
 		add(map.getHouseFilename(), "-house.xml");
 		if (map.getVersion().otbm == MAP_OTBM_5) {
 			add(map.getMonsterFilename(), "-monster.xml");
 			add(map.getNpcFilename(), "-npc.xml");
-			add(map.getZoneFilename(), "-zones.xml");
+			addOptional(map.getZoneFilename(), "-zones.xml", !map.zones.empty());
 		} else {
 			add(map.getSpawnFilename(), "-spawn.xml");
 		}
-		add(map.getWaypointFilename(), "-waypoint.xml");
+		const auto format = static_cast<Config::WaypointStorageFormat>(g_settings.getInteger(Config::WAYPOINT_STORAGE_FORMAT));
+		addOptional(map.getWaypointFilename(), "-waypoint.xml", format != Config::WaypointStorageFormat::OTBM && !map.waypoints.empty());
 		return files;
+	}
+
+	// A file of a save and what the save set aside to undo it.
+	struct SavedFile {
+		std::filesystem::path target;
+		std::string_view extension;
+		// Empty when there was nothing to set aside.
+		std::filesystem::path backup{};
+		bool is_new = false;
+	};
+
+	// <folder>/<name of the target without its extension><ending>
+	std::filesystem::path siblingOf(const std::filesystem::path& target, std::string_view ending) {
+		std::filesystem::path sibling = target.parent_path() / target.stem();
+		sibling += ending;
+		return sibling;
+	}
+
+	// Moves the existing files out of the way. Returns the message for the user when one of them cannot be moved.
+	std::optional<std::string> makeBackups(std::span<SavedFile> files) {
+		for (SavedFile& file : files) {
+			std::error_code ec;
+			file.is_new = std::filesystem::symlink_status(file.target, ec).type() == std::filesystem::file_type::not_found;
+			// The save fails by itself when a folder has the name of a file.
+			if (!std::filesystem::is_regular_file(file.target, ec)) {
+				continue;
+			}
+			const std::filesystem::path backup = siblingOf(file.target, std::format("{}~", file.extension));
+			std::filesystem::remove(backup, ec);
+			std::filesystem::rename(file.target, backup, ec);
+			if (ec) {
+				const std::string target_name = FileSystem::PathToUtf8(file.target);
+				const std::string backup_name = FileSystem::PathToUtf8(backup);
+				spdlog::error("EditorPersistence: Failed to create backup '{}' -> '{}': {}", target_name, backup_name, ec.message());
+				return std::format(
+					"Nothing was saved, because the file\n\n{}\n\ncould not be renamed to its backup\n\n{}\n\n"
+					"The folder may be read-only, or another program uses the file.",
+					target_name,
+					backup_name
+				);
+			}
+			file.backup = backup;
+		}
+		return std::nullopt;
+	}
+
+	// Returns the backups that could not be put back.
+	std::vector<std::string> restoreBackups(std::span<const SavedFile> files) {
+		std::vector<std::string> failed;
+		for (const SavedFile& file : files) {
+			if (file.backup.empty()) {
+				continue;
+			}
+			std::error_code ec;
+			std::filesystem::rename(file.backup, file.target, ec);
+			if (ec) {
+				failed.push_back(FileSystem::PathToUtf8(file.backup));
+				spdlog::error("EditorPersistence: Failed to restore backup '{}': {}", failed.back(), ec.message());
+			}
+		}
+		return failed;
+	}
+
+	void removeNewFiles(std::span<const SavedFile> files) {
+		for (const SavedFile& file : files) {
+			if (file.is_new) {
+				std::error_code ec;
+				std::filesystem::remove(file.target, ec);
+			}
+		}
+	}
+
+	// One line for each file, empty when it has no backup. The map comes first.
+	void writeCrashMarker(std::span<const SavedFile> files) {
+		std::vector<std::string> backups;
+		for (const SavedFile& file : files) {
+			backups.push_back(FileSystem::PathToUtf8(file.backup));
+		}
+		MapBackupService::WriteCrashMarker(backups);
+	}
+
+	void showFailedRestores(std::span<const std::string> backups) {
+		wxString message = "The save could not be rolled back completely. The previous data is kept in:\n\n";
+		for (const std::string& path : backups) {
+			message += wxstr(path) + "\n";
+		}
+		message += "\nRestart the editor to recover those files, or rename them back manually.";
+		DialogUtil::PopupDialog("Save failed", message, wxOK | wxICON_ERROR);
 	}
 
 	bool confirmOverwrite(std::span<const std::filesystem::path> changed_files) {
@@ -191,11 +291,6 @@ bool EditorPersistence::saveMap(Editor& editor, FileName filename, bool showdial
 		editor.map.unnamed = false;
 	}
 
-	// File object to convert between local paths etc.
-	FileName converter;
-	converter.Assign(wxstr(savefile));
-	std::string map_path = nstr(converter.GetPath(wxPATH_GET_SEPARATOR | wxPATH_GET_VOLUME));
-
 	const std::vector<std::filesystem::path> save_files = filesOfSave(editor.map, map_file);
 	// The dialog that chose a new name has already asked about replacing the map itself.
 	const auto files_to_check = std::span(save_files).subspan(save_as ? 1 : 0);
@@ -205,69 +300,25 @@ bool EditorPersistence::saveMap(Editor& editor, FileName filename, bool showdial
 	}
 
 	// Make temporary backups
-	// converter.Assign(wxstr(savefile));
-	std::string backup_otbm;
-	std::string backup_house;
-	std::string backup_spawn;
-	std::string backup_monster;
-	std::string backup_npc;
-	std::string backup_zone;
-	std::string backup_waypoint;
-
-	auto createBackup = [](const std::string& sourcePath, const std::string& backupPath) {
-		std::error_code ec;
-		std::filesystem::remove(backupPath, ec);
-		std::filesystem::rename(sourcePath, backupPath, ec);
-		if (ec) {
-			spdlog::warn("EditorPersistence: Failed to create backup '{}' -> '{}': {}", sourcePath, backupPath, ec.message());
-		}
-	};
-
-	if (converter.FileExists()) {
-		backup_otbm = map_path + nstr(converter.GetName()) + ".otbm~";
-		createBackup(savefile, backup_otbm);
+	std::vector<SavedFile> saved_files;
+	for (const auto& file : save_files) {
+		saved_files.push_back({.target = file, .extension = saved_files.empty() ? ".otbm" : ".xml"});
 	}
-
-	converter.SetFullName(wxstr(editor.map.getHouseFilename()));
-	if (converter.FileExists()) {
-		backup_house = map_path + nstr(converter.GetName()) + ".xml~";
-		createBackup(map_path + editor.map.getHouseFilename(), backup_house);
-	}
-
-	if (editor.map.getVersion().otbm == MAP_OTBM_5) {
-		converter.SetFullName(wxstr(editor.map.getMonsterFilename()));
-		if (converter.FileExists()) {
-			backup_monster = map_path + nstr(converter.GetName()) + ".xml~";
-			createBackup(map_path + editor.map.getMonsterFilename(), backup_monster);
+	if (const auto problem = makeBackups(saved_files)) {
+		const std::vector<std::string> failed_restores = restoreBackups(saved_files);
+		if (!failed_restores.empty()) {
+			writeCrashMarker(saved_files);
 		}
-
-		converter.SetFullName(wxstr(editor.map.getNpcFilename()));
-		if (converter.FileExists()) {
-			backup_npc = map_path + nstr(converter.GetName()) + ".xml~";
-			createBackup(map_path + editor.map.getNpcFilename(), backup_npc);
+		DialogUtil::PopupDialog("Map not saved", wxstr(*problem), wxOK | wxICON_ERROR);
+		if (!failed_restores.empty()) {
+			showFailedRestores(failed_restores);
 		}
-
-		converter.SetFullName(wxstr(editor.map.getZoneFilename()));
-		if (converter.FileExists()) {
-			backup_zone = map_path + nstr(converter.GetName()) + ".xml~";
-			createBackup(map_path + editor.map.getZoneFilename(), backup_zone);
-		}
-	} else {
-		converter.SetFullName(wxstr(editor.map.getSpawnFilename()));
-		if (converter.FileExists()) {
-			backup_spawn = map_path + nstr(converter.GetName()) + ".xml~";
-			createBackup(map_path + editor.map.getSpawnFilename(), backup_spawn);
-		}
-	}
-
-	converter.SetFullName(wxstr(editor.map.getWaypointFilename()));
-	if (converter.FileExists()) {
-		backup_waypoint = map_path + nstr(converter.GetName()) + ".xml~";
-		createBackup(map_path + editor.map.getWaypointFilename(), backup_waypoint);
+		restoreNames();
+		return false;
 	}
 
 	// Save the map
-	MapBackupService::WriteCrashMarker({backup_otbm, backup_house, backup_spawn, backup_monster, backup_npc, backup_zone, backup_waypoint});
+	writeCrashMarker(saved_files);
 
 	{
 
@@ -302,59 +353,14 @@ bool EditorPersistence::saveMap(Editor& editor, FileName filename, bool showdial
 			// Restore the temporary backups. A failed restore leaves the target
 			// partial and the previous data in the "~" backup, so it must be
 			// reported and kept recoverable instead of silently ignored.
-			std::vector<std::string> failed_restores;
-
-			auto restoreBackup = [&failed_restores](const std::string& backupPath, const std::string& targetPath) {
-				if (backupPath.empty()) {
-					if (!targetPath.empty()) {
-						std::error_code ec;
-						std::filesystem::remove(targetPath, ec);
-					}
-					return;
-				}
-				std::error_code ec;
-				std::filesystem::remove(targetPath, ec);
-				std::filesystem::rename(backupPath, targetPath, ec);
-				if (ec) {
-					spdlog::error("EditorPersistence: Failed to restore backup '{}' -> '{}': {}", backupPath, targetPath, ec.message());
-					failed_restores.push_back(backupPath);
-				}
-			};
-
-			restoreBackup(backup_otbm, savefile);
-			if (!editor.map.getHouseFilename().empty()) {
-				restoreBackup(backup_house, map_path + editor.map.getHouseFilename());
-			}
-			if (editor.map.getVersion().otbm == MAP_OTBM_5) {
-				if (!editor.map.getMonsterFilename().empty()) {
-					restoreBackup(backup_monster, map_path + editor.map.getMonsterFilename());
-				}
-				if (!editor.map.getNpcFilename().empty()) {
-					restoreBackup(backup_npc, map_path + editor.map.getNpcFilename());
-				}
-				if (!editor.map.getZoneFilename().empty()) {
-					restoreBackup(backup_zone, map_path + editor.map.getZoneFilename());
-				}
-			} else {
-				if (!editor.map.getSpawnFilename().empty()) {
-					restoreBackup(backup_spawn, map_path + editor.map.getSpawnFilename());
-				}
-			}
-			if (!editor.map.getWaypointFilename().empty()) {
-				restoreBackup(backup_waypoint, map_path + editor.map.getWaypointFilename());
-			}
+			removeNewFiles(saved_files);
+			const std::vector<std::string> failed_restores = restoreBackups(saved_files);
 
 			if (!failed_restores.empty()) {
 				// Keep the crash marker so the next start offers to recover the
 				// previous files, and tell the user where they are right now.
 				keep_recovery_info = true;
-
-				wxString message = "The save could not be rolled back completely. The previous data is kept in:\n\n";
-				for (const std::string& path : failed_restores) {
-					message += wxstr(path) + "\n";
-				}
-				message += "\nRestart the editor to recover those files, or rename them back manually.";
-				DialogUtil::PopupDialog("Save failed", message, wxOK | wxICON_ERROR);
+				showFailedRestores(failed_restores);
 			} else if (!cancelled) {
 				const wxString cause = mapsaver.getError().empty()
 					? wxString("a file could not be written. The disk may be full or the folder read-only.")
@@ -381,61 +387,21 @@ bool EditorPersistence::saveMap(Editor& editor, FileName filename, bool showdial
 		}
 	}
 
-	// Move to permanent backup
-	if (!save_as && g_settings.getInteger(Config::ALWAYS_MAKE_BACKUP)) {
-		// Move temporary backups to their proper files
-		const std::string date_str = MapBackupService::GenerateTimestampString(false);
-
-		if (!backup_otbm.empty()) {
-			converter.SetFullName(wxstr(savefile));
-			std::string otbm_filename = map_path + nstr(converter.GetName());
-			std::rename(backup_otbm.c_str(), std::string(otbm_filename + "." + date_str + ".otbm").c_str());
+	const bool keep_backups = !save_as && g_settings.getInteger(Config::ALWAYS_MAKE_BACKUP);
+	const std::string date_str = MapBackupService::GenerateTimestampString(false);
+	for (const SavedFile& file : saved_files) {
+		if (file.backup.empty()) {
+			continue;
 		}
-
-		if (!backup_house.empty()) {
-			converter.SetFullName(wxstr(editor.map.getHouseFilename()));
-			std::string house_filename = map_path + nstr(converter.GetName());
-			std::rename(backup_house.c_str(), std::string(house_filename + "." + date_str + ".xml").c_str());
+		std::error_code ec;
+		if (keep_backups) {
+			std::filesystem::rename(file.backup, siblingOf(file.target, std::format(".{}{}", date_str, file.extension)), ec);
+		} else {
+			std::filesystem::remove(file.backup, ec);
 		}
-
-		if (!backup_spawn.empty()) {
-			converter.SetFullName(wxstr(editor.map.getSpawnFilename()));
-			std::string spawn_filename = map_path + nstr(converter.GetName());
-			std::rename(backup_spawn.c_str(), std::string(spawn_filename + "." + date_str + ".xml").c_str());
+		if (ec) {
+			spdlog::warn("EditorPersistence: Failed to clean up backup '{}': {}", FileSystem::PathToUtf8(file.backup), ec.message());
 		}
-
-		if (!backup_monster.empty()) {
-			converter.SetFullName(wxstr(editor.map.getMonsterFilename()));
-			std::string monster_filename = map_path + nstr(converter.GetName());
-			std::rename(backup_monster.c_str(), std::string(monster_filename + "." + date_str + ".xml").c_str());
-		}
-
-		if (!backup_npc.empty()) {
-			converter.SetFullName(wxstr(editor.map.getNpcFilename()));
-			std::string npc_filename = map_path + nstr(converter.GetName());
-			std::rename(backup_npc.c_str(), std::string(npc_filename + "." + date_str + ".xml").c_str());
-		}
-
-		if (!backup_zone.empty()) {
-			converter.SetFullName(wxstr(editor.map.getZoneFilename()));
-			std::string zone_filename = map_path + nstr(converter.GetName());
-			std::rename(backup_zone.c_str(), std::string(zone_filename + "." + date_str + ".xml").c_str());
-		}
-
-		if (!backup_waypoint.empty()) {
-			converter.SetFullName(wxstr(editor.map.getWaypointFilename()));
-			std::string waypoint_filename = map_path + nstr(converter.GetName());
-			std::rename(backup_waypoint.c_str(), std::string(waypoint_filename + "." + date_str + ".xml").c_str());
-		}
-	} else {
-		// Delete the temporary files
-		std::remove(backup_otbm.c_str());
-		std::remove(backup_house.c_str());
-		std::remove(backup_spawn.c_str());
-		std::remove(backup_monster.c_str());
-		std::remove(backup_npc.c_str());
-		std::remove(backup_zone.c_str());
-		std::remove(backup_waypoint.c_str());
 	}
 
 	// The names again, because the writers fill in empty ones.

@@ -60,6 +60,20 @@ namespace {
 		int answer;
 	};
 
+	// wxWidgets complains about a file name with a folder in it before it leaves the folder out.
+	class IgnoreAsserts {
+	public:
+		IgnoreAsserts() = default;
+		IgnoreAsserts(const IgnoreAsserts&) = delete;
+		IgnoreAsserts& operator=(const IgnoreAsserts&) = delete;
+		~IgnoreAsserts() {
+			wxSetAssertHandler(previous);
+		}
+
+	private:
+		wxAssertHandler_t previous = wxSetAssertHandler(nullptr);
+	};
+
 	struct SaveFixture {
 		fs::path root = fs::temp_directory_path() / std::format("rme-editor-save-{}", CrashMarker::CurrentProcessId());
 		fs::path maps = root / "maps";
@@ -309,6 +323,182 @@ TEST_CASE("failed_save_puts_the_old_files_back", "[editor_save]") {
 	dialogs.messages.clear();
 	CHECK(save(editor));
 	CHECK(dialogs.messages.empty());
+}
+
+TEST_CASE("failed_save_puts_back_the_companion_the_writer_replaced", "[editor_save]") {
+	SaveFixture fixture;
+	const IgnoreAsserts ignore_asserts;
+	g_settings.setInteger(Config::WAYPOINT_STORAGE_FORMAT, static_cast<int>(Config::WaypointStorageFormat::BOTH));
+	Editor editor(fixture.copybuffer, fixture.version);
+	REQUIRE(save(editor, fixture.maps / "a.otbm"));
+
+	// The writer leaves out the folder of a companion name, and gives an empty name the usual one.
+	const std::string name = GENERATE("sub/h.xml", "");
+	const fs::path houses = fixture.maps / (name.empty() ? "a-house.xml" : "h.xml");
+	write(houses, "houses before");
+	write(fixture.maps / "sub" / "h.xml", "never touched");
+	editor.map.setHouseFilename(name);
+	// The waypoints are written after the houses and fail.
+	write(fixture.maps / "blocked.xml" / "file", "");
+	editor.map.setWaypointFilename("blocked.xml");
+	const auto files_before = fixture.files();
+
+	DialogAnswers dialogs(wxID_OK);
+	CHECK_FALSE(save(editor));
+	REQUIRE(dialogs.messages.size() == 2);
+	CHECK(dialogs.messages[1].starts_with("Could not save"));
+	CHECK(read(houses) == "houses before");
+	CHECK(read(fixture.maps / "sub" / "h.xml") == "never touched");
+	CHECK(fixture.files() == files_before);
+	CHECK_FALSE(fixture.hasMarker());
+}
+
+TEST_CASE("save_never_touches_the_folder_in_a_companion_name", "[editor_save]") {
+	SaveFixture fixture;
+	const IgnoreAsserts ignore_asserts;
+	Editor editor(fixture.copybuffer, fixture.version);
+	REQUIRE(save(editor, fixture.maps / "a.otbm"));
+	write(fixture.maps / "sub" / "h.xml", "never touched");
+	editor.map.setHouseFilename("sub/h.xml");
+
+	const bool save_works = GENERATE(true, false);
+	const bool file_exists = GENERATE(true, false);
+	if (file_exists) {
+		write(fixture.maps / "h.xml", "houses before");
+	}
+	if (!save_works) {
+		editor.map.setMapDescription(std::string(0x10000, 'a'));
+	}
+
+	DialogAnswers dialogs(wxID_OK);
+	CHECK(save(editor) == save_works);
+	CHECK(read(fixture.maps / "sub" / "h.xml") == "never touched");
+	CHECK(fs::exists(fixture.maps / "h.xml") == (save_works || file_exists));
+	CHECK_FALSE(fs::exists(fixture.maps / "h.xml~"));
+}
+
+TEST_CASE("failed_save_puts_back_a_file_two_companions_share", "[editor_save]") {
+	SaveFixture fixture;
+	Editor editor(fixture.copybuffer, fixture.version);
+	REQUIRE(save(editor, fixture.maps / "a.otbm"));
+	write(fixture.maps / "both.xml", "before");
+	editor.map.setHouseFilename("both.xml");
+	editor.map.setSpawnFilename("both.xml");
+	editor.map.setMapDescription(std::string(0x10000, 'a'));
+
+	DialogAnswers dialogs(wxID_OK);
+	CHECK_FALSE(save(editor));
+	CHECK(read(fixture.maps / "both.xml") == "before");
+}
+
+TEST_CASE("failed_save_keeps_an_empty_folder_with_the_name_of_a_companion", "[editor_save]") {
+	SaveFixture fixture;
+	Editor editor(fixture.copybuffer, fixture.version);
+	REQUIRE(save(editor, fixture.maps / "a.otbm"));
+	fs::create_directory(fixture.maps / "blocked.xml");
+	editor.map.setHouseFilename("blocked.xml");
+
+	DialogAnswers dialogs(wxID_OK);
+	CHECK_FALSE(save(editor));
+	CHECK(fs::is_directory(fixture.maps / "blocked.xml"));
+}
+
+TEST_CASE("failed_first_save_leaves_no_files", "[editor_save]") {
+	SaveFixture fixture;
+	fs::create_directory(fixture.maps / "a-house.xml");
+	Editor editor(fixture.copybuffer, fixture.version);
+
+	DialogAnswers dialogs(wxID_OK);
+	CHECK_FALSE(save(editor, fixture.maps / "a.otbm"));
+	CHECK(fixture.files() == std::set<std::string>{"a-house.xml"});
+}
+
+TEST_CASE("save_stops_when_a_backup_cannot_be_made", "[editor_save]") {
+	SaveFixture fixture;
+	Editor editor(fixture.copybuffer, fixture.version);
+	REQUIRE(save(editor, fixture.maps / "a.otbm"));
+	const std::string map_before = read(fixture.maps / "a.otbm");
+	const std::string houses_before = read(fixture.maps / "a-house.xml");
+	const std::string spawns_before = read(fixture.maps / "a-spawn.xml");
+	editor.map.setMapDescription("second");
+	editor.map.doChange();
+
+	// A folder with files in it cannot be replaced by the backup.
+	const std::string blocked = GENERATE("a.otbm", "a-house.xml", "a-spawn.xml");
+	const fs::path obstacle = fixture.maps / (blocked + "~");
+	write(obstacle / "file", "");
+	const auto files_before = fixture.files();
+
+	DialogAnswers dialogs(wxID_OK);
+	CHECK_FALSE(save(editor));
+	REQUIRE(dialogs.messages.size() == 1);
+	CHECK(dialogs.messages[0].contains(blocked + "~"));
+	CHECK(read(fixture.maps / "a.otbm") == map_before);
+	CHECK(read(fixture.maps / "a-house.xml") == houses_before);
+	CHECK(read(fixture.maps / "a-spawn.xml") == spawns_before);
+	CHECK(fixture.files() == files_before);
+	CHECK(editor.map.hasChanged());
+	CHECK_FALSE(fixture.hasMarker());
+
+	fs::remove_all(obstacle);
+	dialogs.messages.clear();
+	CHECK(save(editor));
+	CHECK(dialogs.messages.empty());
+	CHECK(read(fixture.maps / "a.otbm").contains("second"));
+}
+
+TEST_CASE("every_companion_of_a_map_version_is_backed_up", "[editor_save]") {
+	SaveFixture fixture;
+	g_settings.setInteger(Config::ALWAYS_MAKE_BACKUP, 1);
+	fixture.version.otbm = GENERATE(MAP_OTBM_3, MAP_OTBM_5);
+	std::set<std::string> names{"a-house", "a-waypoint"};
+	if (fixture.version.otbm == MAP_OTBM_5) {
+		names.insert({"a-monster", "a-npc", "a-zones"});
+	} else {
+		names.insert("a-spawn");
+	}
+	Editor editor(fixture.copybuffer, fixture.version);
+	REQUIRE(save(editor, fixture.maps / "a.otbm"));
+	const std::string map_before = read(fixture.maps / "a.otbm");
+	for (const std::string& name : names) {
+		write(fixture.maps / (name + ".xml"), "old " + name);
+	}
+	editor.map.setMapDescription("second");
+
+	DialogAnswers dialogs(wxID_OK);
+	REQUIRE(save(editor));
+	// The backups are named <name>.<date>.<ending>.
+	std::set<std::string> backed_up;
+	for (const std::string& file : fixture.files()) {
+		CHECK_FALSE(file.ends_with('~'));
+		if (std::ranges::count(file, '.') == 2) {
+			const std::string name = file.substr(0, file.find('.'));
+			backed_up.insert(name);
+			CHECK(read(fixture.maps / file) == (name == "a" ? map_before : "old " + name));
+			CHECK(file.ends_with(name == "a" ? ".otbm" : ".xml"));
+		}
+	}
+	names.insert("a");
+	CHECK(backed_up == names);
+}
+
+TEST_CASE("save_leaves_files_alone_that_it_neither_names_nor_writes", "[editor_save]") {
+	SaveFixture fixture;
+	g_settings.setInteger(Config::WAYPOINT_STORAGE_FORMAT, static_cast<int>(Config::WaypointStorageFormat::OTBM));
+	fixture.version.otbm = MAP_OTBM_5;
+	Editor editor(fixture.copybuffer, fixture.version);
+	REQUIRE(save(editor, fixture.maps / "a.otbm"));
+	editor.map.waypoints.addWaypoint(std::make_unique<Waypoint>("temple", Position(100, 100, 7)));
+	editor.map.setZoneFilename("");
+	editor.map.setWaypointFilename("");
+	write(fixture.maps / "a-zones.xml", "zones of another program");
+	write(fixture.maps / "a-waypoint.xml", "waypoints of another program");
+
+	DialogAnswers dialogs(wxID_OK);
+	CHECK(save(editor));
+	CHECK(dialogs.messages.empty());
+	CHECK(read(fixture.maps / "a-zones.xml") == "zones of another program");
+	CHECK(read(fixture.maps / "a-waypoint.xml") == "waypoints of another program");
 }
 
 TEST_CASE("too_long_text_is_named_as_the_cause", "[editor_save]") {
