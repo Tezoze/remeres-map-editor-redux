@@ -22,7 +22,9 @@
 #include "brushes/managers/brush_manager.h"
 #include "editor/editor.h"
 #include "map/tile.h"
+#include "game/creatures.h"
 #include "game/item.h"
+#include "game/spawn.h"
 #include "brushes/brush.h"
 #include "brushes/ground/ground_brush.h"
 #include "brushes/wall/wall_brush.h"
@@ -282,11 +284,19 @@ void BrushSelector::SelectCreatureBrush(Selection& selection) {
 		return;
 	}
 
-	if (tile->creature) {
+	if (CreatureBrush* brush = CreatureBrushOf(*tile)) {
 		const auto sizeState = g_brush_manager.GetBrushSizeState();
-		g_gui.SelectBrush(tile->creature->getBrush());
+		g_gui.SelectBrush(brush);
 		g_gui.RestoreBrushSizeState(sizeState);
 	}
+}
+
+CreatureBrush* BrushSelector::CreatureBrushOf(const Tile& tile) {
+	if (tile.creature) {
+		return tile.creature->getBrush();
+	}
+	const SpawnEntry* first = tile.spawn ? FirstCreature(tile.spawn->getEntries()) : nullptr;
+	return first ? g_creatures.brushOf(first->name, first->kind == SpawnEntry::Kind::Npc) : nullptr;
 }
 
 void BrushSelector::SelectSpawnBrush() {
@@ -298,9 +308,8 @@ void BrushSelector::SelectSpawnBrush() {
 void BrushSelector::SelectSmartBrush(Editor& editor, Tile* tile) {
 	if (tile && tile->size() > 0) {
 		// Select visible creature
-		if (tile->creature && g_settings.getInteger(Config::SHOW_CREATURES)) {
-			CreatureBrush* brush = tile->creature->getBrush();
-			if (brush) {
+		if (g_settings.getInteger(Config::SHOW_CREATURES)) {
+			if (CreatureBrush* brush = CreatureBrushOf(*tile)) {
 				const auto sizeState = g_brush_manager.GetBrushSizeState();
 				g_gui.SelectBrush(brush);
 				g_gui.RestoreBrushSizeState(sizeState);

@@ -19,6 +19,8 @@ public:
 	void SetSpawn(Spawn* spawn, Tile* tile, Map* map);
 
 	void OnRadiusChange(wxSpinEvent& event);
+	/// Opens the window with the creatures of a spawn of a TFS-RUST map.
+	void OnEditCreatures(wxCommandEvent& event);
 
 protected:
 	Spawn* current_spawn;
@@ -27,6 +29,7 @@ protected:
 
 	wxStaticBoxSizer* radius_sizer;
 	wxSpinCtrl* radius_spin;
+	wxButton* creatures_button;
 };
 
 #endif

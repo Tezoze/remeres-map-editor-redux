@@ -4,6 +4,7 @@
 
 #include "rendering/drawers/overlays/spawn_home_drawer.h"
 
+#include "game/creature.h"
 #include "game/creatures.h"
 #include "game/spawn.h"
 #include "map/map.h"
@@ -43,11 +44,6 @@ namespace rme::rendering {
 					use(*tile, *it);
 				}
 			}
-		}
-
-		Direction DirectionOf(const SpawnEntry& entry) {
-			const int direction = entry.direction.value_or(SOUTH);
-			return direction >= DIRECTION_FIRST && direction <= DIRECTION_LAST ? static_cast<Direction>(direction) : SOUTH;
 		}
 
 		int AnimationStepMs(const Outfit& look, const RenderFrameContext& ctx) {
@@ -106,7 +102,7 @@ namespace rme::rendering {
 		const Position mouse(ctx.view.mouse_map_x, ctx.view.mouse_map_y, ctx.view.floor);
 		VisitSpawnsNearView(map, map_z, ctx.view, [&](const Tile& tile, const Position& centre) {
 			if (tile.spawn->isSelected() || centre == mouse) {
-				drawRadius(sprite_batch, *tile.spawn, centre, ctx);
+				drawRadius(sprite_batch, tile.spawn->getSize(), centre, ctx);
 			}
 		});
 	}
@@ -152,7 +148,7 @@ namespace rme::rendering {
 			const auto [displacement_x, displacement_y] = CreatureDrawer::ResolveSpriteDisplacement(look, ctx.gfx);
 			creature_name_drawer_.addLabel(
 				position,
-				spawn.getLabel(),
+				ctx.options.ingame ? first->name : spawn.getLabel(),
 				first->spawntime.value_or(DEFAULT_SPAWN_TIME),
 				is_npc,
 				displacement_x,
@@ -185,8 +181,7 @@ namespace rme::rendering {
 		);
 	}
 
-	void SpawnHomeDrawer::drawRadius(SpriteBatch& sprite_batch, const Spawn& spawn, const Position& centre, const RenderFrameContext& ctx) {
-		const int radius = spawn.getSize();
+	void SpawnHomeDrawer::drawRadius(SpriteBatch& sprite_batch, int radius, const Position& centre, const RenderFrameContext& ctx) {
 		int left = 0;
 		int top = 0;
 		ctx.view.getScreenPosition(centre.x - radius, centre.y - radius, centre.z, left, top);

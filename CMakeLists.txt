@@ -528,6 +528,10 @@ target_include_directories(test_spawn_homes PRIVATE tests tools)
 target_link_libraries(test_spawn_homes PRIVATE Catch2::Catch2WithMain)
 add_test(NAME test_spawn_homes COMMAND test_spawn_homes)
 
+rme_add_full_editor_test(test_spawn_home_edits tests/test_spawn_home_edits.cpp)
+target_link_libraries(test_spawn_home_edits PRIVATE Catch2::Catch2WithMain)
+add_test(NAME test_spawn_home_edits COMMAND test_spawn_home_edits)
+
 # --- The gate: a TFS-RUST map comes back whole. The second run needs real files (docs/map/tfs-rust-maps.md) ---
 rme_add_full_editor_test(test_tfs_rust_roundtrip tests/test_tfs_rust_roundtrip.cpp ${RME_MAP_DIFF_SOURCES})
 target_include_directories(test_tfs_rust_roundtrip PRIVATE tests tools)

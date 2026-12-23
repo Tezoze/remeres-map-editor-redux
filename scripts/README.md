@@ -262,15 +262,15 @@ A `Tile` represents a specific coordinate (x, y, z) on the map.
 | `ground` | The ground [Item](#item) (read/write). |
 | `items` | Lua table of all items on the tile (excluding ground). |
 | `itemCount` | Number of items on the tile. |
-| `creature` | The [Creature](#creature--spawn) on the tile (or nil). |
+| `creature` | The [Creature](#creature--spawn) on the tile (or nil). Always nil on a TFS-RUST map. |
 | `spawn` | The [Spawn](#creature--spawn) on the tile (or nil). |
 | `houseId` | ID of the house this tile belongs to. |
 | `isPZ`, `isBlocking` | Flags (Protection Zone, etc.). |
 | `addItem(id, [count])` | Adds an item by ID. Returns the new [Item](#item). |
 | `removeItem(item)` | Removes a specific item object. |
-| `setCreature(name)` | Sets the creature. |
-| `removeCreature()` | Removes the creature. |
-| `setSpawn(radius)` | Sets a spawn zone. |
+| `setCreature(name, [spawnTime], [direction])` | Sets the creature. On a TFS-RUST map: adds one more to the spawn of the tile and returns nil. |
+| `removeCreature()` | Removes the creature. On a TFS-RUST map: removes the last one of the spawn. |
+| `setSpawn(radius)` | Sets a spawn zone. On a TFS-RUST map the creatures of the spawn stay. |
 | `removeSpawn()` | Removes the spawn zone. |
 | `getTopItem()` | Returns the item visually on top. |
 
@@ -302,7 +302,7 @@ Represents an item on a tile or in a container.
 *   `isNpc`: Boolean.
 
 **Spawn**
-*   `radius` (or `size`): The spawn radius/size (1-50).
+*   `radius` (or `size`): The spawn radius/size (1-99, on a TFS-RUST map 0-65535).
 
 ---
 

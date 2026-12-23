@@ -6,14 +6,13 @@
 
 #include "ui/tile_context_actions.h"
 
-#include <algorithm>
 #include <format>
 #include <string_view>
 #include <vector>
 
-#include "app/settings.h"
 #include "editor/editor.h"
 #include "editor/operations/bulk_spawn_operations.h"
+#include "editor/operations/spawn_home_edits.h"
 #include "game/item.h"
 #include "lua/lua_script_manager.h"
 #include "map/map.h"
@@ -74,21 +73,19 @@ namespace {
 		if (summary.spawn_count == 0) {
 			return;
 		}
-		const int max_radius = std::max(EditorOperations::kMinSpawnSize, g_settings.getInteger(Config::MAX_SPAWN_RADIUS));
+		const auto range = SpawnHomeEdits::RadiusRangeFor(editor.map);
 		BulkSpawnValueDialogOptions options;
 		options.title = "Change Spawn Size";
 		options.summary = wxstr(std::format("Selected spawns: {}", summary.spawn_count));
 		options.field_label = "Spawn size (radius):";
-		options.min_value = EditorOperations::kMinSpawnSize;
-		options.max_value = max_radius;
+		options.min_value = range.min;
+		options.max_value = range.max;
 		options.initial_value = summary.initial_spawn_size;
 		options.values_differ = !summary.common_spawn_size.has_value();
 
 		PromptAndApplyBulkSpawnValue(
 			options,
-			[&editor, max_radius](int value) {
-				return EditorOperations::ApplyBulkSpawnSize(editor, value, max_radius);
-			},
+			[&editor](int value) { return EditorOperations::ApplyBulkSpawnSize(editor, value); },
 			"spawn size",
 			"",
 			"spawn"

@@ -50,15 +50,6 @@ TEST_CASE("monsters are rejected in protection zones, NPCs are not", "[creature_
 	REQUIRE(Check(npc) == Result::Allowed);
 }
 
-TEST_CASE("nothing is placed while the spawns of the map are locked", "[creature_placement]") {
-	Input input = PlainTile();
-	input.inside_spawn = true;
-	input.spawns_locked = true;
-	REQUIRE(Check(input) == Result::SpawnsLocked);
-	input.has_tile = false;
-	REQUIRE(Check(input) == Result::SpawnsLocked);
-}
-
 TEST_CASE("missing creature type, missing tile and blocking tiles are rejected", "[creature_placement]") {
 	Input no_type = PlainTile();
 	no_type.has_creature_type = false;
@@ -77,7 +68,6 @@ TEST_CASE("missing creature type, missing tile and blocking tiles are rejected",
 TEST_CASE("every rejection has a status text and Allowed has none", "[creature_placement]") {
 	REQUIRE(std::string_view(Describe(Result::Allowed)).empty());
 	constexpr Result rejections[] = {
-		Result::SpawnsLocked,
 		Result::NoCreatureType,
 		Result::NoTile,
 		Result::TileBlocking,

@@ -21,6 +21,7 @@
 class Editor;
 class Selection;
 class Tile;
+class CreatureBrush;
 class Item;
 
 /**
@@ -42,6 +43,8 @@ public:
 	static void SelectCollectionBrush(Selection& selection);
 	static void SelectCreatureBrush(Selection& selection);
 	static void SelectSpawnBrush();
+	/// The brush of the creature that is drawn on the tile: its own, or the first one of a spawn.
+	[[nodiscard]] static CreatureBrush* CreatureBrushOf(const Tile& tile);
 	static void SelectSmartBrush(Editor& editor, Tile* tile);
 
 	// Item-scoped variants for surfaces that act on one row (Tile Properties). They read the

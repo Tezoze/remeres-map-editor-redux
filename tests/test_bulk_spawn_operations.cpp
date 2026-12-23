@@ -128,14 +128,15 @@ TEST_CASE("ApplyBulkSpawnSize updates selected spawns with map spawn coverage an
 	editor.selection.finish();
 
 	// Radius 3 -> only t1 changes (t2 is already 3 -> skipped!)
-	REQUIRE(EditorOperations::ApplyBulkSpawnSize(editor, 3, /*max_radius=*/30) == 1);
+	REQUIRE(EditorOperations::ApplyBulkSpawnSize(editor, 3) == 1);
 	REQUIRE(editor.map.getTile(50, 50, 7)->spawn->getSize() == 3);
 	REQUIRE(editor.map.getTile(60, 60, 7)->spawn->getSize() == 3);
 	REQUIRE(editor.map.getTile(70, 70, 7)->spawn->getSize() == 2);
 	REQUIRE(editor.map.getTileL(Position(53, 53, 7))->getSpawnCount() == 1);
 
-	// Apply clamped radius 999 with max_radius=10 -> clamped to 10.
-	REQUIRE(EditorOperations::ApplyBulkSpawnSize(editor, 999, /*max_radius=*/10) == 2);
+	// Radius 999 is cut to the largest one of the settings.
+	g_settings.setInteger(Config::MAX_SPAWN_RADIUS, 10);
+	REQUIRE(EditorOperations::ApplyBulkSpawnSize(editor, 999) == 2);
 	REQUIRE(editor.map.getTile(50, 50, 7)->spawn->getSize() == 10);
 	REQUIRE(editor.map.getTile(60, 60, 7)->spawn->getSize() == 10);
 	REQUIRE(editor.map.getTileL(Position(60, 60, 7))->getSpawnCount() >= 2);
@@ -143,7 +144,7 @@ TEST_CASE("ApplyBulkSpawnSize updates selected spawns with map spawn coverage an
 
 	// Calling again with same target creates no undo action and returns 0.
 	const size_t idx_before_noop = editor.actionQueue->getCurrentIndex();
-	REQUIRE(EditorOperations::ApplyBulkSpawnSize(editor, 10, /*max_radius=*/10) == 0);
+	REQUIRE(EditorOperations::ApplyBulkSpawnSize(editor, 10) == 0);
 	REQUIRE(editor.actionQueue->getCurrentIndex() == idx_before_noop);
 
 	// Undo restores radius 3 (so (40,40,7) is no longer covered) and Redo restores radius 10.
@@ -235,7 +236,7 @@ TEST_CASE("selection_does_not_mark_map_changed", "[bulk_spawn]") {
 	editor.actionQueue->redo();
 	REQUIRE_FALSE(editor.map.hasChanged());
 
-	REQUIRE(EditorOperations::ApplyBulkSpawnSize(editor, 3, /*max_radius=*/30) == 1);
+	REQUIRE(EditorOperations::ApplyBulkSpawnSize(editor, 3) == 1);
 	REQUIRE(editor.map.hasChanged());
 }
 
@@ -251,7 +252,7 @@ TEST_CASE("undo_and_redo_after_saving_mark_map_changed", "[bulk_spawn]") {
 	editor.selection.start();
 	editor.selection.add(tile);
 	editor.selection.finish();
-	REQUIRE(EditorOperations::ApplyBulkSpawnSize(editor, 3, /*max_radius=*/30) == 1);
+	REQUIRE(EditorOperations::ApplyBulkSpawnSize(editor, 3) == 1);
 
 	editor.map.clearChanges();
 	editor.actionQueue->undo();

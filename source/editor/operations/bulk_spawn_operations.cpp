@@ -20,6 +20,7 @@
 #include "editor/action.h"
 #include "editor/action_queue.h"
 #include "editor/editor.h"
+#include "editor/operations/spawn_home_edits.h"
 #include "game/creature.h"
 #include "game/spawn.h"
 #include "map/tile.h"
@@ -27,16 +28,16 @@
 
 #include <algorithm>
 #include <memory>
+#include <ranges>
+#include <vector>
 
 namespace EditorOperations {
 
 	namespace {
 
 		template <typename PredicateFn, typename MutateFn>
-		[[nodiscard]] std::size_t ApplySelectedTileMutation(Editor& editor, PredicateFn&& should_mutate, MutateFn&& mutate_tile)
-		{
-			// The spawns of a TFS-RUST map cannot be edited yet.
-			if (!editor.actionQueue || editor.map.isTfsRust()) {
+		std::size_t ApplySelectedTileMutation(Editor& editor, PredicateFn&& should_mutate, MutateFn&& mutate_tile) {
+			if (!editor.actionQueue) {
 				return 0;
 			}
 
@@ -76,6 +77,18 @@ namespace EditorOperations {
 			++count;
 		}
 
+		[[nodiscard]] bool isMonster(const SpawnEntry& entry) noexcept {
+			return entry.kind == SpawnEntry::Kind::Monster;
+		}
+
+		[[nodiscard]] bool hasSelectedSpawn(const Tile& tile) noexcept {
+			return tile.spawn && tile.spawn->isSelected();
+		}
+
+		[[nodiscard]] bool hasSelectedMonster(const Tile& tile) noexcept {
+			return tile.creature && tile.creature->isSelected() && !tile.creature->isNpc();
+		}
+
 	} // namespace
 
 	BulkSpawnSelectionSummary SummarizeSelectedSpawnsAndCreatures(std::span<Tile* const> tiles) noexcept
@@ -85,10 +98,18 @@ namespace EditorOperations {
 			if (!tile) {
 				continue;
 			}
-			if (tile->spawn && tile->spawn->isSelected()) {
+			if (hasSelectedSpawn(*tile)) {
 				AccumulateSelectedValue(tile->spawn->getSize(), summary.spawn_count, summary.common_spawn_size, summary.initial_spawn_size);
+				for (const SpawnEntry& entry : tile->spawn->getEntries() | std::views::filter(isMonster)) {
+					AccumulateSelectedValue(
+						entry.spawntime.value_or(DEFAULT_SPAWN_TIME),
+						summary.monster_count,
+						summary.common_monster_spawntime,
+						summary.initial_monster_spawntime
+					);
+				}
 			}
-			if (tile->creature && tile->creature->isSelected() && !tile->creature->isNpc()) {
+			if (hasSelectedMonster(*tile)) {
 				AccumulateSelectedValue(
 					tile->creature->getSpawnTime(), summary.monster_count, summary.common_monster_spawntime,
 					summary.initial_monster_spawntime
@@ -98,25 +119,16 @@ namespace EditorOperations {
 		return summary;
 	}
 
-	int ClampSpawnSize(int value, int max_radius) noexcept
-	{
-		const int effective_max = std::max(kMinSpawnSize, max_radius);
-		return std::clamp(value, kMinSpawnSize, effective_max);
-	}
-
 	int ClampSpawnTimer(int value) noexcept
 	{
 		return std::clamp(value, kMinSpawnTimerSeconds, kMaxSpawnTimerSeconds);
 	}
 
-	std::size_t ApplyBulkSpawnSize(Editor& editor, int new_size, int max_radius)
-	{
-		const int clamped_size = ClampSpawnSize(new_size, max_radius);
+	std::size_t ApplyBulkSpawnSize(Editor& editor, int new_size) {
+		const int clamped_size = SpawnHomeEdits::RadiusRangeFor(editor.map).clamp(new_size);
 		return ApplySelectedTileMutation(
 			editor,
-			[clamped_size](const Tile& tile) -> bool {
-				return tile.spawn && tile.spawn->isSelected() && tile.spawn->getSize() != clamped_size;
-			},
+			[clamped_size](const Tile& tile) -> bool { return hasSelectedSpawn(tile) && tile.spawn->getRadius() != clamped_size; },
 			[clamped_size](Tile& tile) { tile.spawn->setSize(clamped_size); }
 		);
 	}
@@ -124,14 +136,30 @@ namespace EditorOperations {
 	std::size_t ApplyBulkMonsterSpawnTimer(Editor& editor, int new_timer)
 	{
 		const int clamped_timer = ClampSpawnTimer(new_timer);
-		return ApplySelectedTileMutation(
+		const auto needs_timer = [clamped_timer](const SpawnEntry& entry) { return isMonster(entry) && entry.spawntime != clamped_timer; };
+		std::size_t updated_count = 0;
+		ApplySelectedTileMutation(
 			editor,
-			[clamped_timer](const Tile& tile) -> bool {
-				return tile.creature && tile.creature->isSelected() && !tile.creature->isNpc()
-					&& tile.creature->getSpawnTime() != clamped_timer;
+			[&](const Tile& tile) -> bool {
+				return (hasSelectedMonster(tile) && tile.creature->getSpawnTime() != clamped_timer)
+					|| (hasSelectedSpawn(tile) && std::ranges::any_of(tile.spawn->getEntries(), needs_timer));
 			},
-			[clamped_timer](Tile& tile) { tile.creature->setSpawnTime(clamped_timer); }
+			[&](Tile& tile) {
+				if (hasSelectedMonster(tile) && tile.creature->getSpawnTime() != clamped_timer) {
+					tile.creature->setSpawnTime(clamped_timer);
+					++updated_count;
+				}
+				if (hasSelectedSpawn(tile)) {
+					std::vector<SpawnEntry> entries = tile.spawn->getEntries();
+					for (SpawnEntry& entry : entries | std::views::filter(needs_timer)) {
+						entry.spawntime = clamped_timer;
+						++updated_count;
+					}
+					tile.spawn->setEntries(std::move(entries));
+				}
+			}
 		);
+		return updated_count;
 	}
 
 } // namespace EditorOperations

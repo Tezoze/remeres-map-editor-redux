@@ -92,9 +92,8 @@ void SelectionController::HandleClick(const Position& mouse_map_pos, const Selec
 		Tile* tile = editor.map.getTile(mouse_map_pos);
 		if (tile && tile->size() > 0) {
 			// Select visible creature
-			if (tile->creature && g_settings.getInteger(Config::SHOW_CREATURES)) {
-				CreatureBrush* brush = tile->creature->getBrush();
-				if (brush) {
+			if (g_settings.getInteger(Config::SHOW_CREATURES)) {
+				if (CreatureBrush* brush = BrushSelector::CreatureBrushOf(*tile)) {
 					g_gui.SelectBrush(brush);
 					return;
 				}
@@ -136,7 +135,7 @@ void SelectionController::HandleClick(const Position& mouse_map_pos, const Selec
 				} else {
 					Tile* tile = FindSelectedTileUnderCursor(mouse_map_pos);
 					if (tile) {
-						if (tile->spawn && g_settings.getInteger(Config::SHOW_SPAWNS)) {
+						if (SelectionPicker::ShowsSpawn(*tile)) {
 							editor.selection.start(); // Start selection session
 							if (tile->spawn->isSelected()) {
 								editor.selection.remove(tile, tile->spawn.get());
@@ -200,7 +199,7 @@ void SelectionController::HandleClick(const Position& mouse_map_pos, const Selec
 						editor.selection.start(); // Start a selection session
 						editor.selection.clear();
 						editor.selection.commit();
-						if (tile->spawn && g_settings.getInteger(Config::SHOW_SPAWNS)) {
+						if (SelectionPicker::ShowsSpawn(*tile)) {
 							editor.selection.add(tile, tile->spawn.get());
 							dragging = true;
 							drag_start_pos = mouse_map_pos;
@@ -317,7 +316,7 @@ void SelectionController::HandleRelease(const Position& mouse_map_pos, bool shif
 					// User hasn't moved anything, meaning selection/deselection
 					Tile* tile = FindSelectedTileUnderCursor(mouse_map_pos);
 					if (tile) {
-						if (tile->spawn && g_settings.getInteger(Config::SHOW_SPAWNS)) {
+						if (SelectionPicker::ShowsSpawn(*tile)) {
 							if (!tile->spawn->isSelected()) {
 								editor.selection.start(); // Start a selection session
 								editor.selection.add(tile, tile->spawn.get());
@@ -513,7 +512,7 @@ void SelectionController::HandlePropertiesClick(const Position& mouse_map_pos, c
 		editor.selection.start(); // Start a selection session
 		editor.selection.clear();
 		editor.selection.commit();
-		if (tile->spawn && g_settings.getInteger(Config::SHOW_SPAWNS)) {
+		if (SelectionPicker::ShowsSpawn(*tile)) {
 			editor.selection.add(tile, tile->spawn.get());
 		} else if (tile->creature && g_settings.getInteger(Config::SHOW_CREATURES)) {
 			editor.selection.add(tile, tile->creature.get());

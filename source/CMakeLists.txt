@@ -71,6 +71,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/draw_operations.h
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/selection_operations.h
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/bulk_spawn_operations.h
+    ${CMAKE_CURRENT_LIST_DIR}/editor/operations/spawn_home_edits.h
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/map_version_changer.h
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/unreachable_cleaner.h
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/spawn_validator.h
@@ -393,6 +394,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/server_number_fields.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/attribute_service.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/creature_properties_window.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/properties/spawn_home_window.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/spawn_properties_window.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/container_properties_window.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/podium_properties_window.h
@@ -638,6 +640,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/draw_operations.cpp
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/selection_operations.cpp
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/bulk_spawn_operations.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/editor/operations/spawn_home_edits.cpp
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/magic_wand.cpp
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/magic_wand_plan.cpp
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/map_version_changer.cpp
@@ -878,6 +881,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/server_number_fields.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/attribute_service.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/creature_properties_window.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/properties/spawn_home_window.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/spawn_properties_window.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/container_properties_window.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/podium_properties_window.cpp

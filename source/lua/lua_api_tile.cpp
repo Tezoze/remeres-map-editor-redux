@@ -33,6 +33,8 @@
 #include "brushes/door/door_brush.h"
 #include "ui/gui.h"
 #include "editor/editor.h"
+#include "editor/operations/bulk_spawn_operations.h"
+#include "editor/operations/spawn_home_edits.h"
 #include "map/map.h"
 
 namespace LuaAPI {
@@ -129,7 +131,6 @@ namespace LuaAPI {
 		if (!tile) {
 			throw sol::error("Invalid tile");
 		}
-		requireEditableSpawns();
 
 		// Check if creature type exists
 		CreatureType* type = g_creatures[creatureName];
@@ -139,6 +140,21 @@ namespace LuaAPI {
 
 		// Mark tile for undo before modification
 		markTileForUndo(tile);
+
+		if (Editor* editor = g_gui.GetCurrentEditor(); editor && editor->map.isTfsRust()) {
+			SpawnHomeEdits::AddEntryOnMap(
+				editor->map,
+				*tile,
+				SpawnHomeEdits::MakeEntry(
+					type->name,
+					type->isNpc,
+					EditorOperations::ClampSpawnTimer(spawnTimeOpt.value_or(g_gui.GetSpawnTime())),
+					std::clamp<int>(directionOpt.value_or(SOUTH), DIRECTION_FIRST, DIRECTION_LAST)
+				),
+				SpawnHomeEdits::NewSpawnRadius(editor->map)
+			);
+			return nullptr;
+		}
 
 		// Create new creature
 		tile->creature = std::make_unique<Creature>(creatureName);
@@ -159,6 +175,15 @@ namespace LuaAPI {
 
 	// Remove creature from tile
 	static bool removeTileCreature(Tile* tile) {
+		Editor* editor = g_gui.GetCurrentEditor();
+		if (tile && editor && editor->map.isTfsRust()) {
+			if (!tile->spawn || !FirstCreature(tile->spawn->getEntries())) {
+				return false;
+			}
+			markTileForUndo(tile);
+			SpawnHomeEdits::RemoveLastEntryOnMap(editor->map, *tile);
+			return true;
+		}
 		if (!tile || !tile->creature) {
 			return false;
 		}
@@ -176,7 +201,6 @@ namespace LuaAPI {
 		if (!tile) {
 			throw sol::error("Invalid tile");
 		}
-		requireEditableSpawns();
 
 		// Mark tile for undo before modification
 		markTileForUndo(tile);
@@ -187,6 +211,12 @@ namespace LuaAPI {
 			throw sol::error("No active editor");
 		}
 		Map& map = editor->map;
+
+		if (map.isTfsRust()) {
+			const auto range = SpawnHomeEdits::RadiusRangeFor(map);
+			SpawnHomeEdits::SetRadiusOnMap(map, *tile, range.clamp(sizeOpt.value_or(SpawnHomeEdits::NewSpawnRadius(map))));
+			return tile->spawn.get();
+		}
 
 		// Remove existing spawn from map metadata
 		if (tile->spawn) {

@@ -57,6 +57,10 @@ public:
 	CreatureType* operator[](const std::string& name);
 	// The unknown look when there is no such creature
 	[[nodiscard]] const Outfit& lookOf(std::string_view name, bool is_npc) const;
+	// Is there a monster, or an NPC, with this name?
+	[[nodiscard]] bool knows(std::string_view name, bool is_npc) const;
+	// Null when no brush places this creature as that kind
+	[[nodiscard]] CreatureBrush* brushOf(std::string_view name, bool is_npc) const;
 	CreatureType* addMissingCreatureType(const std::string& name, bool isNpc);
 	CreatureType* addCreatureType(const std::string& name, bool isNpc, const Outfit& outfit);
 

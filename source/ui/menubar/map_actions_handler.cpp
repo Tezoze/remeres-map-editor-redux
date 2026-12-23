@@ -198,7 +198,7 @@ void MapActionsHandler::OnMapCleanInvalidZones(wxCommandEvent& WXUNUSED(event)) 
 }
 
 void MapActionsHandler::OnMapValidateSpawns(wxCommandEvent& WXUNUSED(event)) {
-	if (!g_gui.IsEditorOpen() || g_gui.GetCurrentMap().isTfsRust()) {
+	if (!g_gui.IsEditorOpen()) {
 		return;
 	}
 

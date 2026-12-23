@@ -13,6 +13,7 @@
 #include "rendering/core/render_frame_context.h"
 #include "app/settings.h"
 #include "editor/editor.h"
+#include "editor/operations/spawn_home_edits.h"
 #include "brushes/managers/brush_manager.h"
 #include "brushes/managers/doodad_preview_manager.h"
 #include "game/sprites.h"
@@ -27,6 +28,7 @@
 #include "brushes/house/house_exit_brush.h"
 #include "brushes/house/house_brush.h"
 #include "brushes/spawn/spawn_brush.h"
+#include "rendering/drawers/overlays/spawn_home_drawer.h"
 #include "brushes/wall/wall_brush.h"
 #include "brushes/carpet/carpet_brush.h"
 #include "brushes/raw/raw_brush.h"
@@ -466,6 +468,11 @@ void BrushOverlayDrawer::draw(
 				creature_drawer->BlitCreature(sprite_batch, sprite_drawer, cx, cy, creature_brush->getType()->outfit, creature_direction, CreatureDrawOptions { .color = DrawColor(255, 64, 64, 160), .ctx = &ctx });
 			}
 			drawTileOutline(static_cast<float>(cx), static_cast<float>(cy));
+		} else if (brush->is<SpawnBrush>() && editor.map.isTfsRust()) {
+			// One outline: the radius can be so large that a quad for every tile would stop the editor.
+			const Position centre(view.mouse_map_x, view.mouse_map_y, view.floor);
+			rme::rendering::SpawnHomeDrawer::drawMarker(sprite_batch, centre, ctx, 0.9f);
+			rme::rendering::SpawnHomeDrawer::drawRadius(sprite_batch, SpawnHomeEdits::NewSpawnRadius(editor.map), centre, ctx);
 		} else {
 			RAWBrush* raw_brush = brush->is<RAWBrush>() ? brush->as<RAWBrush>() : nullptr;
 			WallBrush* wall_brush = brush->is<WallBrush>() ? brush->as<WallBrush>() : nullptr;

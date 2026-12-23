@@ -111,7 +111,7 @@ void DragShadowDrawer::draw(
 					}
 					if (tile->spawn && tile->spawn->isSelected() && editor.map.isTfsRust()) {
 						if (ctx && options.show_spawns) {
-							spawn_home_drawer.drawRadius(sprite_batch, *tile->spawn, pos, *ctx);
+							spawn_home_drawer.drawRadius(sprite_batch, tile->spawn->getSize(), pos, *ctx);
 							spawn_home_drawer.drawMarker(sprite_batch, pos, *ctx, 0.85f);
 						}
 						if (ctx && options.show_creatures) {

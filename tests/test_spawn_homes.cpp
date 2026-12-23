@@ -1,8 +1,5 @@
 #include "app/application.h"
 #include "app/settings.h"
-#include "brushes/creature/monster_brush.h"
-#include "brushes/creature/npc_brush.h"
-#include "brushes/spawn/spawn_brush.h"
 #include "editor/action_queue.h"
 #include "editor/copybuffer.h"
 #include "editor/editor.h"
@@ -491,35 +488,6 @@ TEST_CASE("import_joins_spawns", "[spawn_homes]") {
 	CHECK(dialogs.messages.back().contains("not imported: 1") == (type != IMPORT_DONT));
 }
 
-TEST_CASE("old_spawn_tools_leave_radius_alone", "[spawn_homes]") {
-	const Position home(100, 100, 7);
-	const Position free(110, 100, 7);
-	const std::string before = spawnFile(spawn(home, 50, kTwoRats));
-	OpenMap open(before);
-	Map& map = open.map;
-	open.selectSpawn(home);
-
-	CHECK(EditorOperations::ApplyBulkSpawnSize(open.editor, 4, 30) == 0);
-	CHECK(EditorOperations::ApplyBulkMonsterSpawnTimer(open.editor, 4) == 0);
-
-	int size = 3;
-	SpawnBrush spawn_brush;
-	CHECK_FALSE(spawn_brush.canDraw(&map, free));
-	spawn_brush.draw(&map, map.getTile(free), &size);
-	CHECK_FALSE(map.getTile(free)->spawn);
-
-	MonsterBrush monster(g_creatures.addCreatureType("Rat", false, Outfit{}));
-	NpcBrush npc(g_creatures.addCreatureType("Sam", true, Outfit{}));
-	for (CreatureBrush* brush : std::initializer_list<CreatureBrush*>{&monster, &npc}) {
-		for (const Position& position : {home, free}) {
-			CHECK(brush->checkPlacement(&map, position) == CreaturePlacement::Result::SpawnsLocked);
-			brush->draw(&map, map.getTile(position), &size);
-			CHECK_FALSE(map.getTile(position)->creature);
-		}
-	}
-	CHECK(open.files.save(map) == before);
-}
-
 TEST_CASE("leftover_creature_stops_save", "[spawn_homes]") {
 	OpenMap open(spawnFile(spawn(Position(100, 100, 7), 5, kTwoRats)));
 	Map& map = open.map;
@@ -583,7 +551,7 @@ TEST_CASE("standard_map_spawns_unchanged", "[spawn_homes]") {
 	open.selectSpawn(centre);
 	SelectionOperations::moveSelection(open.editor, centre - Position(110, 100, 7));
 	CHECK(open.map.getTile(110, 100, 7)->spawn->getSize() == 3);
-	CHECK(EditorOperations::ApplyBulkSpawnSize(open.editor, 4, 30) == 1);
+	CHECK(EditorOperations::ApplyBulkSpawnSize(open.editor, 4) == 1);
 }
 
 TEST_CASE("houses_load_from_plural_file", "[houses]") {

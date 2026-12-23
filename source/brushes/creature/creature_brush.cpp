@@ -18,6 +18,7 @@
 #include "app/main.h"
 
 #include "brushes/creature/creature_brush.h"
+#include "editor/operations/spawn_home_edits.h"
 #include "ui/gui.h"
 #include "app/settings.h"
 #include "map/tile.h"
@@ -91,12 +92,11 @@ bool CreatureBrush::placesNpc() const {
 CreaturePlacement::Result CreatureBrush::checkPlacement(BaseMap* map, const Position& position) const {
 	const Tile* tile = map ? map->getTile(position) : nullptr;
 	CreaturePlacement::Input input;
-	input.spawns_locked = map && map->isTfsRust();
 	input.has_creature_type = creature_type != nullptr;
 	input.has_tile = tile != nullptr;
 	if (tile) {
 		input.tile_blocking = tile->isBlocking();
-		input.inside_spawn = tile->getLocation()->getSpawnCount() != 0;
+		input.inside_spawn = map->isTfsRust() ? tile->spawn != nullptr : tile->getLocation()->getSpawnCount() != 0;
 		input.protection_zone = tile->isPZ();
 	}
 	input.auto_create_spawn = g_settings.getBoolean(Config::AUTO_CREATE_SPAWN);
@@ -105,13 +105,25 @@ CreaturePlacement::Result CreatureBrush::checkPlacement(BaseMap* map, const Posi
 }
 
 void CreatureBrush::undraw(BaseMap* map, Tile* tile) {
-	tile->creature.reset();
+	if (map && map->isTfsRust()) {
+		SpawnHomeEdits::RemoveLastEntry(*tile);
+	} else {
+		tile->creature.reset();
+	}
 }
 
 void CreatureBrush::draw(BaseMap* map, Tile* tile, void* parameter) {
 	ASSERT(tile);
 	ASSERT(parameter);
-	draw_creature(map, tile);
+	if (!map->isTfsRust()) {
+		draw_creature(map, tile);
+	} else if (canDraw(map, tile->getPosition())) {
+		SpawnHomeEdits::AddEntry(
+			*tile,
+			SpawnHomeEdits::MakeEntry(creature_type->name, placesNpc(), g_gui.GetSpawnTime(), current_direction),
+			SpawnHomeEdits::NewSpawnRadius(*map)
+		);
+	}
 }
 
 void CreatureBrush::setVariation(int32_t variation) {

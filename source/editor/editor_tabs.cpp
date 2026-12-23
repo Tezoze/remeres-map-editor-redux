@@ -26,6 +26,7 @@
 #include "ui/managers/status_manager.h"
 #include "ui/theme.h"
 #include "ui/tile_properties/tile_properties_panel.h"
+#include "ui/tool_options_window.h"
 
 EditorTab::EditorTab() {
 	;
@@ -143,6 +144,10 @@ void MapTabbook::OnNotebookPageChanged(wxAuiNotebookEvent& evt) {
 	} else if (!oldMapTab || !oldMapTab->HasSameReference(newMapTab)) {
 		g_gui.RefreshPalettes(newMapTab->GetMap());
 		g_gui.UpdateMenus();
+		if (g_gui.tool_options) {
+			// How large a spawn can be depends on the map.
+			g_gui.tool_options->ReloadSettings();
+		}
 	}
 
 	if (oldMapTab) {

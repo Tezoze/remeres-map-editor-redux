@@ -18,6 +18,7 @@
 #include "app/main.h"
 
 #include "game/creature.h"
+#include "game/spawn_entry.h"
 #include <array>
 #include <string_view>
 #include <unordered_map>
@@ -39,6 +40,11 @@ Creature::Creature(std::string ctype_name) :
 
 Creature::~Creature() {
 	////
+}
+
+Direction DirectionOf(const SpawnEntry& entry) {
+	const int direction = entry.direction.value_or(SOUTH);
+	return direction >= DIRECTION_FIRST && direction <= DIRECTION_LAST ? static_cast<Direction>(direction) : SOUTH;
 }
 
 std::string Creature::DirID2Name(uint16_t id) {

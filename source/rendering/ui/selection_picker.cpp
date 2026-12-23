@@ -3,6 +3,7 @@
 #include "app/settings.h"
 #include "editor/editor.h"
 #include "game/creature.h"
+#include "game/creatures.h"
 #include "game/item.h"
 #include "game/outfit.h"
 #include "game/spawn.h"
@@ -196,8 +197,7 @@ namespace {
 		return result;
 	}
 
-	PixelTestResult HitTestCreature(const Creature& creature, int pixel_x, int pixel_y, float zoom) {
-		const Outfit& outfit = creature.getLookType();
+	PixelTestResult HitTestCreature(const Outfit& outfit, Direction facing, int pixel_x, int pixel_y, float zoom) {
 		if (outfit.lookItem != 0) {
 			return BoxHit(pixel_x, pixel_y, 0, 0, TILE_SIZE, TILE_SIZE) ? PixelTestResult::Hit : PixelTestResult::Miss;
 		}
@@ -215,7 +215,7 @@ namespace {
 		// Same sprite and frame as CreatureDrawer draws, so clicks match the animated outfit.
 		const bool animate = rme::rendering::animation::AnimateCreaturesAtZoom(g_settings.getBoolean(Config::SHOW_CREATURE_ANIMATION), zoom);
 		const int64_t elapsed_ms = rme::rendering::animation::ElapsedMs();
-		const int direction = static_cast<int>(creature.getDirection());
+		const int direction = static_cast<int>(facing);
 		const auto standing_body = rme::rendering::animation::ResolveStandingCreatureSprite(*body, animate, elapsed_ms);
 		body = standing_body.sprite;
 		const int body_frame = standing_body.frame;
@@ -253,6 +253,28 @@ namespace {
 		}
 
 		return unavailable ? PixelTestResult::Unknown : PixelTestResult::Miss;
+	}
+
+	/// Only the first creature of a spawn is drawn.
+	bool HitTestSpawnCreature(const Spawn& spawn, int pixel_x, int pixel_y, float zoom) {
+		const SpawnEntry* first = FirstCreature(spawn.getEntries());
+		return first
+			&& HitTestCreature(
+				   g_creatures.lookOf(first->name, first->kind == SpawnEntry::Kind::Npc),
+				   DirectionOf(*first),
+				   pixel_x - first->dx * TILE_SIZE,
+				   pixel_y - first->dy * TILE_SIZE,
+				   zoom
+			   )
+			== PixelTestResult::Hit;
+	}
+
+	SelectionHit MakeSpawnHit(Tile& tile) {
+		return SelectionHit{
+			.kind = SelectionHitKind::Spawn,
+			.tile = &tile,
+			.spawn = tile.spawn.get(),
+		};
 	}
 
 	bool IsItemHiddenBySettings(const Item& item) {
@@ -381,13 +403,18 @@ namespace {
 
 		if (depth_sub == static_cast<int>(rme::rendering::RenderSublayer::DynamicEntity)) {
 			if (tile.creature && g_settings.getInteger(Config::SHOW_CREATURES)) {
-				if (HitTestCreature(*tile.creature, candidate.local_x, candidate.local_y, zoom) == PixelTestResult::Hit) {
+				if (HitTestCreature(tile.creature->getLookType(), tile.creature->getDirection(), candidate.local_x, candidate.local_y, zoom)
+					== PixelTestResult::Hit) {
 					return SelectionHit {
 						.kind = SelectionHitKind::Creature,
 						.tile = &tile,
 						.creature = tile.creature.get(),
 					};
 				}
+			}
+			if (tile.spawn && g_settings.getInteger(Config::SHOW_CREATURES)
+				&& HitTestSpawnCreature(*tile.spawn, candidate.local_x, candidate.local_y, zoom)) {
+				return MakeSpawnHit(tile);
 			}
 			return {};
 		}
@@ -434,11 +461,7 @@ namespace {
 		// existing target-tile-only rule.
 		if (depth_sub == static_cast<int>(rme::rendering::RenderSublayer::BottomItem) && is_clicked_tile &&
 		    tile.spawn && g_settings.getInteger(Config::SHOW_SPAWNS)) {
-			return SelectionHit {
-				.kind = SelectionHitKind::Spawn,
-				.tile = &tile,
-				.spawn = tile.spawn.get(),
-			};
+			return MakeSpawnHit(tile);
 		}
 
 		return {};
@@ -450,12 +473,8 @@ namespace {
 			return {};
 		}
 
-		if (tile->spawn && g_settings.getInteger(Config::SHOW_SPAWNS)) {
-			return SelectionHit {
-				.kind = SelectionHitKind::Spawn,
-				.tile = tile,
-				.spawn = tile->spawn.get(),
-			};
+		if (SelectionPicker::ShowsSpawn(*tile)) {
+			return MakeSpawnHit(*tile);
 		}
 
 		if (tile->creature && g_settings.getInteger(Config::SHOW_CREATURES)) {
@@ -517,6 +536,12 @@ namespace {
 
 SelectionMethod SelectionPicker::ActiveMethod() {
 	return g_settings.getBoolean(Config::PIXEL_PERFECT_SELECTION) ? SelectionMethod::PixelPerfect : SelectionMethod::Standard;
+}
+
+bool SelectionPicker::ShowsSpawn(const Tile& tile) {
+	return tile.spawn
+		&& (g_settings.getInteger(Config::SHOW_SPAWNS)
+			|| (g_settings.getInteger(Config::SHOW_CREATURES) && FirstCreature(tile.spawn->getEntries())));
 }
 
 SelectionHit SelectionPicker::Pick(Editor& editor, const Position& clicked_pos, const SelectionPixelOffset& pixel, SelectionMethod method) {

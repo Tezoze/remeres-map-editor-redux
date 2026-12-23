@@ -49,7 +49,7 @@ namespace rme::rendering {
 		);
 		/// Draw it before the creature, which would be hidden otherwise.
 		static void drawMarker(SpriteBatch& sprite_batch, const Position& centre, const RenderFrameContext& ctx, float alpha);
-		static void drawRadius(SpriteBatch& sprite_batch, const Spawn& spawn, const Position& centre, const RenderFrameContext& ctx);
+		static void drawRadius(SpriteBatch& sprite_batch, int radius, const Position& centre, const RenderFrameContext& ctx);
 
 	private:
 		CreatureDrawer& creature_drawer_;

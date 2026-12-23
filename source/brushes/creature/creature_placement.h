@@ -7,23 +7,20 @@ namespace CreaturePlacement {
 
 	enum class Result {
 		Allowed,
-		// The spawns of a TFS-RUST map can only be moved, copied and deleted.
-		SpawnsLocked,
 		NoCreatureType,
 		NoTile,
 		TileBlocking,
-		// Outside every spawn and "Place spawn with creature" is turned off.
+		// No spawn to add to and "Place spawn with creature" is turned off.
 		NoSpawn,
 		// Monsters cannot be placed in protection zones; NPCs can.
 		MonsterInProtectionZone,
 	};
 
 	struct Input {
-		bool spawns_locked = false;
 		bool has_creature_type = false;
 		bool has_tile = false;
 		bool tile_blocking = false;
-		// The tile already lies inside at least one spawn radius.
+		// The tile lies inside a spawn radius; on a TFS-RUST map: the tile itself has a spawn.
 		bool inside_spawn = false;
 		// "Place spawn with creature": a spawn is created on the tile when needed.
 		bool auto_create_spawn = false;
@@ -32,9 +29,6 @@ namespace CreaturePlacement {
 	};
 
 	constexpr Result Check(const Input& input) {
-		if (input.spawns_locked) {
-			return Result::SpawnsLocked;
-		}
 		if (!input.has_creature_type) {
 			return Result::NoCreatureType;
 		}
@@ -58,8 +52,6 @@ namespace CreaturePlacement {
 		switch (result) {
 			case Result::Allowed:
 				return "";
-			case Result::SpawnsLocked:
-				return "The spawns of a TFS-RUST map cannot be edited yet.";
 			case Result::NoCreatureType:
 				return "No creature selected.";
 			case Result::NoTile:
@@ -67,7 +59,7 @@ namespace CreaturePlacement {
 			case Result::TileBlocking:
 				return "Creatures cannot be placed on a blocking tile.";
 			case Result::NoSpawn:
-				return "Outside every spawn. Place a spawn first or enable \"Place spawn with creature\".";
+				return "No spawn here. Place a spawn first or enable \"Place spawn with creature\".";
 			case Result::MonsterInProtectionZone:
 				return "Monsters cannot be placed in a protection zone.";
 		}

@@ -24,9 +24,21 @@
 #include "map/tile.h"
 #include "map/map.h"
 #include "editor/editor.h"
+#include "editor/operations/spawn_home_edits.h"
 #include "ui/gui.h"
 
 namespace LuaAPI {
+
+	static void setSpawnSize(Spawn* spawn, int size) {
+		const Editor* editor = g_gui.GetCurrentEditor();
+		const auto range = editor && editor->map.isTfsRust()
+			? SpawnHomeEdits::RadiusRangeFor(editor->map)
+			: SpawnHomeEdits::SpawnRadiusRange {.min = 1, .max = 99};
+		if (spawn && range.clamp(size) == size) {
+			spawn->setSize(size);
+			markMapChanged();
+		}
+	}
 
 	void registerCreature(sol::state& lua) {
 		// Register Direction enum
@@ -87,18 +99,10 @@ namespace LuaAPI {
 
 			// Properties (read/write)
 			"size", sol::property([](Spawn* s) -> int { return s ? s->getSize() : 0; }, [](Spawn* s, int size) {
-				requireEditableSpawns();
-				if (s && size > 0 && size < 100) {
-					s->setSize(size);
-					markMapChanged();
-				} }),
+				setSpawnSize(s, size); }),
 			// Alias for size
 			"radius", sol::property([](Spawn* s) -> int { return s ? s->getSize() : 0; }, [](Spawn* s, int size) {
-				requireEditableSpawns();
-				if (s && size > 0 && size < 100) {
-					s->setSize(size);
-					markMapChanged();
-				} }),
+				setSpawnSize(s, size); }),
 
 			// Selection
 			"isSelected", sol::property([](Spawn* s) { return s && s->isSelected(); }),

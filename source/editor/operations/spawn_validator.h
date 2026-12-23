@@ -1,7 +1,9 @@
 #ifndef RME_EDITOR_OPERATIONS_SPAWN_VALIDATOR_H_
 #define RME_EDITOR_OPERATIONS_SPAWN_VALIDATOR_H_
 
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 #include <span>
@@ -44,6 +46,8 @@ struct SpawnIssue {
 	uint32_t alternative_index = 0;
 	SpawnIssueType type = SpawnIssueType::InvalidSpawntime;
 	std::string description;
+	/// Place in the spawn, on a TFS-RUST map. The creature is on the tile elsewhere.
+	std::optional<size_t> entry_index{};
 
 	[[nodiscard]] std::string_view GetTypeString() const noexcept;
 	[[nodiscard]] std::string_view GetKindString() const noexcept;

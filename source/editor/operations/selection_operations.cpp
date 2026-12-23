@@ -16,6 +16,7 @@
 #include "brushes/door/door_brush.h"
 #include "game/creature.h"
 #include "game/item.h"
+#include "game/spawn.h"
 #include "app/settings.h"
 #include "ui/gui.h"
 
@@ -23,6 +24,10 @@
 
 
 namespace {
+
+	Direction Turned(Direction direction, bool clockwise) {
+		return static_cast<Direction>((static_cast<int>(direction) + (clockwise ? 1 : 3)) % 4);
+	}
 
 	bool RotateSelectedTileContents(Tile& tile, bool clockwise, bool toggle_doors) {
 		bool changed = false;
@@ -64,11 +69,22 @@ namespace {
 
 		if (tile.creature && tile.creature->isSelected()) {
 			const Direction old_direction = tile.creature->getDirection();
-			const Direction new_direction = static_cast<Direction>((static_cast<int>(old_direction) + (clockwise ? 1 : 3)) % 4);
+			const Direction new_direction = Turned(old_direction, clockwise);
 			if (new_direction != old_direction) {
 				tile.creature->setDirection(new_direction);
 				changed = true;
 			}
+		}
+
+		if (tile.spawn && tile.spawn->isSelected()) {
+			std::vector<SpawnEntry> entries = tile.spawn->getEntries();
+			for (SpawnEntry& entry : entries) {
+				if (entry.kind == SpawnEntry::Kind::Npc) {
+					entry.direction = Turned(DirectionOf(entry), clockwise);
+					changed = true;
+				}
+			}
+			tile.spawn->setEntries(std::move(entries));
 		}
 
 		return changed;

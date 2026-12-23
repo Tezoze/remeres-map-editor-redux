@@ -1,5 +1,6 @@
 
 #include "ui/dialogs/spawn_validator_window.h"
+#include "ui/dialog_helper.h"
 #include "ui/dialog_util.h"
 #include "editor/editor.h"
 #include "editor/action_queue.h"
@@ -8,7 +9,6 @@
 #include "ui/theme.h"
 #include "ui/map_window.h"
 #include "ui/properties/creature_properties_window.h"
-#include "ui/properties/spawn_properties_window.h"
 #include "map/tile_operations.h"
 #include "map/tile.h"
 #include "game/creature.h"
@@ -107,6 +107,8 @@ void SpawnValidatorWindow::InitLayout() {
 	chk_blocked_tile->SetValue(true);
 	chk_empty_tile->SetValue(true);
 	chk_unwalkable_zone->SetValue(true);
+	// Only the tile of each creature is checked there.
+	chk_unwalkable_zone->Show(!editor->map.isTfsRust());
 
 	rules_box->Add(chk_invalid_time, wxSizerFlags().Border(wxALL));
 	rules_box->Add(chk_unknown_creature, wxSizerFlags().Border(wxLEFT | wxRIGHT | wxBOTTOM, 5));
@@ -405,15 +407,17 @@ void SpawnValidatorWindow::OnEditSelected() {
 		return;
 	}
 
-	if (it->type == EditorOperations::SpawnIssueType::UnwalkableZone) {
+	if (it->entry_index || it->type == EditorOperations::SpawnIssueType::UnwalkableZone) {
 		Tile* centerTile = editor->map.getTile(it->spawn_center);
 		if (!centerTile || !centerTile->spawn) {
 			return;
 		}
 
 		std::unique_ptr<Tile> newTile = TileOperations::deepCopy(centerTile, editor->map);
-		SpawnPropertiesWindow dlg(this, &editor->map, newTile.get(), newTile->spawn.get());
-		if (dlg.ShowModal() != 0) {
+		wxDialog* dialog = DialogHelper::CreateSpawnPropertiesDialog(this, editor->map, *newTile, *newTile->spawn);
+		const bool changed = dialog->ShowModal() != 0;
+		dialog->Destroy();
+		if (changed) {
 			auto action = editor->actionQueue->createAction(ACTION_CHANGE_PROPERTIES);
 			action->addChange(std::make_unique<Change>(std::move(newTile)));
 			editor->addAction(std::move(action));

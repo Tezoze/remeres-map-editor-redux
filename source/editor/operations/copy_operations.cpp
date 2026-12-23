@@ -4,6 +4,7 @@
 
 #include "app/main.h"
 #include "editor/operations/copy_operations.h"
+#include "editor/operations/spawn_home_edits.h"
 #include "editor/copybuffer.h"
 #include "editor/editor.h"
 #include "map/tile_operations.h"
@@ -187,6 +188,9 @@ void CopyOperations::paste(Editor& editor, CopyBuffer& buffer, const Position& t
 		Tile* old_dest_tile = dest_location->get();
 		std::unique_ptr<Tile> new_dest_tile_ptr;
 		copy_tile->setLocation(dest_location);
+		if (editor.map.isTfsRust()) {
+			SpawnHomeEdits::TakeCreature(*copy_tile, SpawnHomeEdits::NewSpawnRadius(editor.map));
+		}
 
 		if (g_settings.getInteger(Config::MERGE_PASTE) || !copy_tile->ground) {
 			if (old_dest_tile) {

@@ -34,6 +34,10 @@ enum Direction {
 
 IMPLEMENT_INCREMENT_OP(Direction)
 
+struct SpawnEntry;
+// SOUTH when the entry has none that can be drawn
+[[nodiscard]] Direction DirectionOf(const SpawnEntry& entry);
+
 // Canary weighted spawns list several monsters on one tile; the server spawns one of them, picked by weight
 struct SpawnAlternative {
 	std::string name;

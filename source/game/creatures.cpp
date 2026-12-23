@@ -368,6 +368,19 @@ const Outfit& CreatureDatabase::lookOf(std::string_view name, bool is_npc) const
 	return creature != creature_map.end() ? creature->second->outfit : DEFAULT_UNKNOWN_CREATURE_OUTFIT;
 }
 
+bool CreatureDatabase::knows(std::string_view name, bool is_npc) const {
+	if (is_npc && npc_twin_looks.contains(name)) {
+		return true;
+	}
+	const auto creature = creature_map.find(name);
+	return creature != creature_map.end() && !creature->second->missing && creature->second->isNpc == is_npc;
+}
+
+CreatureBrush* CreatureDatabase::brushOf(std::string_view name, bool is_npc) const {
+	const auto creature = creature_map.find(name);
+	return creature != creature_map.end() && creature->second->isNpc == is_npc ? creature->second->brush : nullptr;
+}
+
 CreatureType* CreatureDatabase::addMissingCreatureType(const std::string& name, bool isNpc) {
 	assert((*this)[name] == nullptr);
 

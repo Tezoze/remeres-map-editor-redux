@@ -23,6 +23,10 @@ class SpriteDrawer;
 struct Outfit;
 struct NVGcontext;
 
+namespace rme::rendering {
+	class SpawnHomeDrawer;
+}
+
 namespace IngamePreview {
 
 	class FloorVisibilityCalculator;
@@ -69,6 +73,7 @@ namespace IngamePreview {
 		std::unique_ptr<CreatureDrawer> creature_drawer;
 		std::unique_ptr<CreatureNameDrawer> creature_name_drawer;
 		std::unique_ptr<SpriteDrawer> sprite_drawer;
+		std::unique_ptr<rme::rendering::SpawnHomeDrawer> spawn_home_drawer;
 
 		int GetTileElevationOffset(const Tile* tile) const;
 	};

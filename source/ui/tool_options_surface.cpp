@@ -16,6 +16,7 @@
 #include "brushes/spawn/spawn_brush.h"
 #include "brushes/waypoint/waypoint_brush.h"
 #include "brushes/raw/raw_brush.h"
+#include "editor/operations/spawn_home_edits.h"
 #include "rendering/indicators/technical_item_registry.h"
 #include "game/sprites.h"
 #include "palette/palette_window.h"
@@ -216,9 +217,9 @@ void ToolOptionsSurface::BuildUi() {
 		wxDefaultPosition,
 		FromDIP(wxSize(72, 20)),
 		wxSP_ARROW_KEYS,
-		1,
-		g_settings.getInteger(Config::MAX_SPAWN_RADIUS),
-		g_settings.getInteger(Config::CURRENT_SPAWN_RADIUS)
+		0,
+		0,
+		0
 	);
 	spawn_size_row->Add(spawn_size_spin, wxSizerFlags().CenterVertical());
 	spawn_size_panel->SetSizer(spawn_size_row);
@@ -420,8 +421,10 @@ void ToolOptionsSurface::RefreshFromState() {
 	thickness_slider->SetValue(thickness_percent);
 	place_spawn_with_creature_checkbox->SetValue(g_settings.getInteger(Config::AUTO_CREATE_SPAWN));
 	spawn_time_spin->SetValue(std::max(MIN_SPAWN_TIME, g_settings.getInteger(Config::DEFAULT_SPAWNTIME)));
-	spawn_size_spin->SetRange(1, g_settings.getInteger(Config::MAX_SPAWN_RADIUS));
-	spawn_size_spin->SetValue(std::clamp(g_settings.getInteger(Config::CURRENT_SPAWN_RADIUS), 1, g_settings.getInteger(Config::MAX_SPAWN_RADIUS)));
+	const auto radius_range
+		= g_gui.IsEditorOpen() ? SpawnHomeEdits::RadiusRangeFor(g_gui.GetCurrentMap()) : SpawnHomeEdits::RadiusRangeFor(BaseMap());
+	spawn_size_spin->SetRange(radius_range.min, radius_range.max);
+	spawn_size_spin->SetValue(radius_range.clamp(g_settings.getInteger(Config::CURRENT_SPAWN_RADIUS)));
 	if (weight_spin) {
 		weight_spin->SetValue(g_gui.GetDefaultCreatureWeight());
 	}
@@ -780,7 +783,7 @@ void ToolOptionsSurface::OnToolButton(wxCommandEvent& event) {
 				if (g_brush_manager.spawn_brush) {
 					active_brush = g_brush_manager.spawn_brush;
 					g_gui.SetSpawnTime(spawn_time_spin->GetValue());
-					g_gui.SetBrushSize(spawn_size_spin->GetValue());
+					SetSpawnRadius(spawn_size_spin->GetValue());
 					g_gui.SelectBrush(g_brush_manager.spawn_brush);
 					g_gui.SetStatusText("Selected Tool: Place Spawn");
 				}
@@ -901,7 +904,17 @@ void ToolOptionsSurface::OnSpawnSizeChanged(wxSpinEvent& event) {
 		return;
 	}
 
-	g_gui.SetBrushSize(event.GetPosition());
+	SetSpawnRadius(event.GetPosition());
+}
+
+void ToolOptionsSurface::SetSpawnRadius(int radius) {
+	if (g_gui.IsEditorOpen() && g_gui.GetCurrentMap().isTfsRust()) {
+		// A brush cannot be as large as a spawn of the server.
+		g_settings.setInteger(Config::CURRENT_SPAWN_RADIUS, radius);
+		g_gui.RefreshView();
+	} else {
+		g_gui.SetBrushSize(radius);
+	}
 }
 
 void ToolOptionsSurface::OnWeightChanged(wxSpinEvent& event) {

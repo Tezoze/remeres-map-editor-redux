@@ -89,8 +89,12 @@ void emitBrushChangeIfNeeded(GUI& gui) {
 	return brush && (brush->is<CreatureBrush>() || brush->is<SpawnBrush>());
 }
 
-void syncCreatureToolBrushSizeSetting(const GUI& gui) {
+void syncCreatureToolBrushSizeSetting(GUI& gui) {
 	if (!isCreatureToolBrush(gui.GetCurrentBrush())) {
+		return;
+	}
+	// The radius of a spawn can be larger there than any brush.
+	if (gui.IsEditorOpen() && gui.GetCurrentMap().isTfsRust()) {
 		return;
 	}
 

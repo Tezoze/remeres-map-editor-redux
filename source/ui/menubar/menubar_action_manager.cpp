@@ -300,7 +300,7 @@ void MenuBarActionManager::UpdateState(MainMenuBar* mb) {
 	mb->EnableItem(MAP_CLEANUP, is_local);
 	mb->EnableItem(MAP_PROPERTIES, is_local);
 	mb->EnableItem(MAP_STATISTICS, is_local);
-	mb->EnableItem(MAP_VALIDATE_SPAWNS, has_map && !editor->map.isTfsRust());
+	mb->EnableItem(MAP_VALIDATE_SPAWNS, has_map);
 
 	mb->EnableItem(NEW_VIEW, has_map);
 	mb->EnableItem(ZOOM_IN, has_map);

@@ -97,13 +97,14 @@ function TileClass:removeItem(item) end
 ---@overload fun(self: Tile, item: Item, destTile: Tile, toIdx?: integer)
 function TileClass:moveItem(fromIdxOrItem, toIdxOrDestTile, toIdx) end
 
---- Sets the creature on the tile.
+--- Sets the creature on the tile. On a TFS-RUST map it adds one more to the spawn and returns nil.
 ---@param name string
 ---@param spawnTime? number
 ---@param direction? number
+---@return Creature|nil
 function TileClass:setCreature(name, spawnTime, direction) end
 
---- Removes the creature from the tile.
+--- Removes the creature from the tile, on a TFS-RUST map the last one of the spawn.
 function TileClass:removeCreature() end
 
 --- Sets the spawn on the tile.

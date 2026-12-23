@@ -2,14 +2,20 @@
 #include "editor/editor.h"
 #include "editor/action_queue.h"
 #include "editor/action.h"
+#include "editor/operations/spawn_home_edits.h"
 #include "map/map.h"
 #include "map/tile.h"
+#include "map/tile_operations.h"
 #include "game/creature.h"
 #include "game/creatures.h"
 #include "game/spawn.h"
 
 #include <algorithm>
 #include <format>
+#include <functional>
+#include <map>
+#include <set>
+#include <utility>
 #include <unordered_set>
 #include <unordered_map>
 
@@ -39,7 +45,129 @@ std::string_view SpawnIssue::GetKindString() const noexcept {
 	return is_npc ? "NPC" : "Monster";
 }
 
+namespace {
+
+	void CheckEntry(
+		const Map& map,
+		const SpawnValidationSettings& settings,
+		const Position& centre,
+		const Spawn& spawn,
+		size_t index,
+		std::vector<SpawnIssue>& issues
+	) {
+		const SpawnEntry& entry = spawn.getEntries()[index];
+		const bool is_npc = entry.kind == SpawnEntry::Kind::Npc;
+		const int spawntime = entry.spawntime.value_or(DEFAULT_SPAWN_TIME);
+		const Position home(centre.x + entry.dx, centre.y + entry.dy, centre.z);
+		const auto report = [&](SpawnIssueType type, std::string description) {
+			issues.push_back(
+				SpawnIssue{
+					.id = static_cast<uint32_t>(issues.size() + 1),
+					.name = entry.name,
+					.pos = home,
+					.spawn_center = centre,
+					.spawntime = spawntime,
+					.is_npc = is_npc,
+					.type = type,
+					.description = std::move(description),
+					.entry_index = index,
+				}
+			);
+		};
+
+		const Tile* tile = map.getTile(home);
+		if (!tile || !tile->hasGround()) {
+			if (settings.check_missing_or_empty_tiles) {
+				report(tile ? SpawnIssueType::EmptyTile : SpawnIssueType::MissingTile, "There is no ground to stand on.");
+			}
+		} else if (tile->isBlocking() && settings.check_blocked_tiles) {
+			report(SpawnIssueType::BlockedTile, "The tile is blocked. The server can only place the creature beside it.");
+		}
+
+		if (settings.check_invalid_spawntime && (spawntime < settings.min_spawntime || spawntime > settings.max_spawntime)) {
+			report(
+				SpawnIssueType::InvalidSpawntime,
+				std::format("Spawntime is {}s (valid range: [{}s, {}s]).", spawntime, settings.min_spawntime, settings.max_spawntime)
+			);
+		}
+
+		if (settings.check_unknown_creature && !g_creatures.knows(entry.name, is_npc)) {
+			if (g_creatures.knows(entry.name, !is_npc)) {
+				report(
+					SpawnIssueType::KindMismatch,
+					std::format(
+						"'{}' registered as {} but placed as {}.",
+						entry.name,
+						is_npc ? "Monster" : "NPC",
+						is_npc ? "NPC" : "Monster"
+					)
+				);
+			} else {
+				report(SpawnIssueType::UnknownCreature, std::format("Creature '{}' not found in loaded creature database.", entry.name));
+			}
+		}
+	}
+
+	/// The creatures of a TFS-RUST map belong to a spawn, and its radius can be the whole map: only the tile of a creature is checked.
+	std::vector<SpawnIssue> ScanSpawnHomes(const Map& map, const SpawnValidationSettings& settings) {
+		std::vector<SpawnIssue> issues;
+		for (const Position& centre : map.spawns) {
+			const Tile* tile = map.getTile(centre);
+			if (!tile || !tile->spawn) {
+				continue;
+			}
+			for (size_t index = 0; index < tile->spawn->getEntries().size(); ++index) {
+				if (tile->spawn->getEntries()[index].kind != SpawnEntry::Kind::Raw) {
+					CheckEntry(map, settings, centre, *tile->spawn, index, issues);
+				}
+			}
+		}
+		return issues;
+	}
+
+	/// The spawn can have changed since the scan.
+	bool IsStillThere(const Map& map, const SpawnIssue& issue) {
+		const Tile* tile = map.getTile(issue.spawn_center);
+		if (!tile || !tile->spawn || *issue.entry_index >= tile->spawn->getEntries().size()) {
+			return false;
+		}
+		const SpawnEntry& entry = tile->spawn->getEntries()[*issue.entry_index];
+		return entry.name == issue.name && (entry.kind == SpawnEntry::Kind::Npc) == issue.is_npc
+			&& entry.spawntime.value_or(DEFAULT_SPAWN_TIME) == issue.spawntime;
+	}
+
+	/// Each creature goes once, also when more than one thing is wrong with it.
+	size_t RemoveEntries(Editor& editor, std::span<const SpawnIssue> issues) {
+		std::map<Position, std::set<size_t, std::greater<>>> indices;
+		for (const SpawnIssue& issue : issues) {
+			if (IsStillThere(editor.map, issue)) {
+				indices[issue.spawn_center].insert(*issue.entry_index);
+			}
+		}
+		if (indices.empty()) {
+			return 0;
+		}
+
+		auto action = editor.actionQueue->createAction(ACTION_DELETE_TILES);
+		size_t count = 0;
+		for (const auto& [centre, descending] : indices) {
+			std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(editor.map.getTile(centre), editor.map);
+			for (const size_t index : descending) {
+				SpawnHomeEdits::RemoveEntry(*new_tile, index);
+			}
+			count += descending.size();
+			action->addChange(std::make_unique<Change>(std::move(new_tile)));
+		}
+		editor.addAction(std::move(action));
+		return count;
+	}
+
+} // namespace
+
 std::vector<SpawnIssue> SpawnValidator::ScanMap(const Map& map, const SpawnValidationSettings& settings) {
+	if (map.isTfsRust()) {
+		return ScanSpawnHomes(map, settings);
+	}
 	std::vector<SpawnIssue> issues;
 	uint32_t nextId = 1;
 
@@ -268,6 +396,9 @@ std::vector<SpawnIssue> SpawnValidator::ScanMap(const Map& map, const SpawnValid
 }
 
 bool SpawnValidator::RemoveIssue(Editor& editor, const SpawnIssue& issue) {
+	if (issue.entry_index) {
+		return RemoveEntries(editor, std::span(&issue, 1)) == 1;
+	}
 	if (issue.type == SpawnIssueType::UnwalkableZone) {
 		Tile* centerTile = editor.map.getTile(issue.spawn_center);
 		if (!centerTile || !centerTile->spawn) {
@@ -308,6 +439,9 @@ bool SpawnValidator::RemoveIssue(Editor& editor, const SpawnIssue& issue) {
 size_t SpawnValidator::RemoveAllIssues(Editor& editor, std::span<const SpawnIssue> issues) {
 	if (issues.empty()) {
 		return 0;
+	}
+	if (editor.map.isTfsRust()) {
+		return RemoveEntries(editor, issues);
 	}
 
 	struct PositionHash {

@@ -9,6 +9,7 @@
 #include <array>
 #include "editor/editor.h"
 #include "editor/action_queue.h"
+#include "editor/operations/spawn_home_edits.h"
 #include "ui/gui.h"
 #include "brushes/managers/doodad_preview_manager.h"
 #include "brushes/brush.h"
@@ -32,6 +33,11 @@
 #include "app/settings.h"
 
 namespace {
+
+	[[nodiscard]] bool hasSpawn(Map& map, const Position& position) {
+		const Tile* tile = map.getTile(position);
+		return tile && tile->spawn;
+	}
 
 	void drawDoodad(Editor& editor, DoodadBrush* brush, Position offset, bool alt, bool dodraw) {
 		std::unique_ptr<BatchAction> batch = editor.actionQueue->createBatch(ACTION_DRAW);
@@ -408,7 +414,11 @@ void DrawOperations::draw(Editor& editor, Position offset, bool alt, bool dodraw
 		batch->addAndCommitAction(std::move(action));
 		editor.addBatch(std::move(batch), 2);
 	} else if (brush->is<SpawnBrush>() || brush->is<CreatureBrush>()) {
-		if (dodraw && (brush->is<CreatureBrush>() || editor.map.isTfsRust()) && !brush->canDraw(&editor.map, offset)) {
+		const bool server_map = editor.map.isTfsRust();
+		if (dodraw && (brush->is<CreatureBrush>() || server_map) && !brush->canDraw(&editor.map, offset)) {
+			return;
+		}
+		if (!dodraw && server_map && !hasSpawn(editor.map, offset)) {
 			return;
 		}
 		std::unique_ptr<BatchAction> batch = editor.actionQueue->createBatch(ACTION_DRAW);
@@ -423,7 +433,7 @@ void DrawOperations::draw(Editor& editor, Position offset, bool alt, bool dodraw
 		}
 		int param;
 		if (!brush->is<CreatureBrush>()) {
-			param = g_gui.GetBrushSize();
+			param = server_map ? SpawnHomeEdits::NewSpawnRadius(editor.map) : g_gui.GetBrushSize();
 		}
 		if (dodraw) {
 			brush->draw(&editor.map, new_tile.get(), &param);
@@ -479,8 +489,13 @@ void DrawOperations::draw(Editor& editor, const PositionVector& tilestodraw, boo
 			}
 		}
 	} else {
-
+		const bool adds_to_spawns = brush->is<CreatureBrush>() && editor.map.isTfsRust();
 		for (const auto& drawPos : tilestodraw) {
+			// Going over a tile twice must not add a second creature. Clicking it does.
+			if (adds_to_spawns
+				&& (dodraw ? hasSpawn(editor.map, drawPos) || !brush->canDraw(&editor.map, drawPos) : !hasSpawn(editor.map, drawPos))) {
+				continue;
+			}
 			auto* location = editor.map.createTileL(drawPos);
 			auto* tile = location->get();
 			if (tile) {

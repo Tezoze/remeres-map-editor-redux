@@ -8,13 +8,14 @@
 
 #include "ui/dialog_helper.h"
 #include "ui/dialog_util.h"
-#include "brushes/creature/creature_placement.h"
 #include "editor/editor.h"
 #include "editor/action_queue.h"
 #include "map/tile.h"
+#include "rendering/ui/selection_picker.h"
 #include "ui/gui.h"
 #include "app/settings.h"
 #include "ui/properties/creature_properties_window.h"
+#include "ui/properties/spawn_home_window.h"
 #include "ui/properties/spawn_properties_window.h"
 #include "ui/properties/container_properties_window.h"
 #include "ui/properties/podium_properties_window.h"
@@ -43,6 +44,13 @@ wxDialog* DialogHelper::CreateItemPropertiesDialog(wxWindow* parent, const Map* 
 	}
 }
 
+wxDialog* DialogHelper::CreateSpawnPropertiesDialog(wxWindow* parent, const Map& map, const Tile& tile, Spawn& spawn) {
+	if (map.isTfsRust()) {
+		return new SpawnHomeWindow(parent, map, tile, spawn);
+	}
+	return new SpawnPropertiesWindow(parent, &map, &tile, &spawn);
+}
+
 void DialogHelper::OpenProperties(Editor& editor, Tile* tile) {
 	if (!tile) {
 		return;
@@ -51,9 +59,8 @@ void DialogHelper::OpenProperties(Editor& editor, Tile* tile) {
 	std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(tile, editor.map);
 	wxDialog* w = nullptr;
 
-	const bool spawns_locked = editor.map.isTfsRust();
-	if (new_tile->spawn && !spawns_locked && g_settings.getInteger(Config::SHOW_SPAWNS)) {
-		w = new SpawnPropertiesWindow(g_gui.root, &editor.map, new_tile.get(), new_tile->spawn.get());
+	if (SelectionPicker::ShowsSpawn(*new_tile)) {
+		w = CreateSpawnPropertiesDialog(g_gui.root, editor.map, *new_tile, *new_tile->spawn);
 	} else if (new_tile->creature && g_settings.getInteger(Config::SHOW_CREATURES)) {
 		w = new CreaturePropertiesWindow(g_gui.root, &editor.map, new_tile.get(), new_tile->creature.get());
 	} else {
@@ -75,8 +82,6 @@ void DialogHelper::OpenProperties(Editor& editor, Tile* tile) {
 			DialogUtil::PopupDialog("Properties", kSavedAsReadNote, wxOK | wxICON_INFORMATION);
 		} else if (item) {
 			w = CreateItemPropertiesDialog(g_gui.root, &editor.map, new_tile.get(), item);
-		} else if (new_tile->spawn && spawns_locked) {
-			g_gui.SetStatusText(CreaturePlacement::Describe(CreaturePlacement::Result::SpawnsLocked));
 		}
 	}
 

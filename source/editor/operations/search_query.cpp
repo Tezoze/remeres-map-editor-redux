@@ -2,10 +2,12 @@
 #include "brushes/creature/creature_brush.h"
 #include "game/complexitem.h"
 #include "game/creature.h"
+#include "game/creatures.h"
 #include "game/item.h"
 #include "game/items.h"
 #include "game/map_text.h"
 #include "game/server_numbers.h"
+#include "game/spawn.h"
 #include "map/map.h"
 #include "map/map_region.h"
 #include "map/missing_ground.h"
@@ -198,17 +200,22 @@ void ExtractItem(
 	group.children.push_back(std::move(child));
 }
 
+struct FoundCreature {
+	std::string_view name;
+	const Brush* brush = nullptr;
+	int look_type = 0;
+	bool is_npc = false;
+	int spawntime = 0;
+	std::string direction;
+};
+
 void ExtractCreature(
-	Tile* tile,
-	Creature* creature,
+	const Position& position,
+	const FoundCreature& creature,
 	const SearchQuery& query,
 	std::unordered_map<std::string, SearchResultGroup>& creature_groups
 ) {
-	if (!tile || !creature) {
-		return;
-	}
-
-	const Brush* brush = static_cast<const Brush*>(creature->getBrush());
+	const Brush* brush = creature.brush;
 	if (query.specific_creature_brush != nullptr && brush != query.specific_creature_brush) {
 		return;
 	}
@@ -218,31 +225,71 @@ void ExtractCreature(
 		}
 	}
 
-	const std::string name = creature->getName().empty() ? (brush ? brush->getName() : "Unknown Creature") : creature->getName();
+	const std::string name = creature.name.empty() ? (brush ? brush->getName() : "Unknown Creature") : std::string(creature.name);
 	auto& group = creature_groups[name];
 	if (group.name.empty()) {
 		group.name = name;
 		group.brush = brush;
 		group.is_creature = true;
-		group.id = creature->getLookType().lookType;
+		group.id = creature.look_type;
 	}
 
 	SearchResultChildEntry child;
-	child.position = tile->getPosition();
+	child.position = position;
 	child.formatted_pos = std::format("Position: [{}, {}, {}]", child.position.x, child.position.y, child.position.z);
 	child.kind = SearchResultKind::Creature;
-	child.item_id = creature->getLookType().lookType;
+	child.item_id = creature.look_type;
 	child.brush = brush;
 	child.is_creature = true;
 	child.text = name;
 
-	const std::string dir_name = Creature::DirID2Name(creature->getDirection());
-	child.subtitle = std::format("{} | Spawn: {}s | Dir: {}",
-		creature->isNpc() ? "NPC" : "Monster",
-		creature->getSpawnTime(),
-		dir_name.empty() ? "None" : dir_name);
+	child.subtitle = std::format("{} | Spawn: {}s", creature.is_npc ? "NPC" : "Monster", creature.spawntime);
+	if (!creature.direction.empty()) {
+		child.subtitle += std::format(" | Dir: {}", creature.direction);
+	}
 
 	group.children.push_back(std::move(child));
+}
+
+void ExtractCreatures(const Tile& tile, const SearchQuery& query, std::unordered_map<std::string, SearchResultGroup>& creature_groups) {
+	if (const Creature* creature = tile.creature.get()) {
+		ExtractCreature(
+			tile.getPosition(),
+			FoundCreature{
+				.name = creature->getName(),
+				.brush = creature->getBrush(),
+				.look_type = creature->getLookType().lookType,
+				.is_npc = creature->isNpc(),
+				.spawntime = creature->getSpawnTime(),
+				.direction = Creature::DirID2Name(creature->getDirection()),
+			},
+			query,
+			creature_groups
+		);
+	}
+	if (!tile.spawn) {
+		return;
+	}
+	for (const SpawnEntry& entry : tile.spawn->getEntries()) {
+		if (entry.kind == SpawnEntry::Kind::Raw) {
+			continue;
+		}
+		const bool is_npc = entry.kind == SpawnEntry::Kind::Npc;
+		ExtractCreature(
+			tile.getPosition(),
+			FoundCreature{
+				.name = entry.name,
+				.brush = g_creatures.brushOf(entry.name, is_npc),
+				.look_type = g_creatures.lookOf(entry.name, is_npc).lookType,
+				.is_npc = is_npc,
+				.spawntime = entry.spawntime.value_or(DEFAULT_SPAWN_TIME),
+				// The server turns monsters itself.
+				.direction = is_npc ? Creature::DirID2Name(DirectionOf(entry)) : "",
+			},
+			query,
+			creature_groups
+		);
+	}
 }
 
 void NormalizeGroupMetadata(SearchResultGroup& group) {
@@ -651,8 +698,8 @@ std::vector<SearchResultGroup> SearchEngine::Execute(Map& map, const SearchQuery
 						}
 
 						// 1. Creatures (Monsters & NPCs)
-						if (search_creatures && tile->creature) {
-							ExtractCreature(tile, tile->creature.get(), query, local.creature_groups);
+						if (search_creatures) {
+							ExtractCreatures(*tile, query, local.creature_groups);
 						}
 
 						// 2. Items (Ground, tile items, and container contents)

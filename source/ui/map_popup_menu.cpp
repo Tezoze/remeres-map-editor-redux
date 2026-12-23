@@ -22,6 +22,7 @@
 #include "game/spawn.h"
 #include "map/map.h"
 #include "map/tile.h"
+#include "rendering/ui/brush_selector.h"
 #include "util/image_manager.h"
 
 #include "brushes/ground/ground_brush.h"
@@ -59,18 +60,22 @@ namespace {
 		}
 	}
 
+	bool HasMonster(const Spawn& spawn) {
+		return std::ranges::contains(spawn.getEntries(), SpawnEntry::Kind::Monster, &SpawnEntry::kind);
+	}
+
 	TileContextMenu::Facts CollectFacts(Editor& editor) {
 		TileContextMenu::Facts facts;
 		facts.selected_tile_count = editor.selection.size();
 		facts.can_paste = editor.copybuffer.canPaste();
 
 		for (const Tile* selected_tile : editor.selection.getTiles()) {
-			// The spawns of a TFS-RUST map cannot be edited yet.
-			if (!selected_tile || editor.map.isTfsRust()) {
+			if (!selected_tile) {
 				continue;
 			}
 			if (selected_tile->spawn && selected_tile->spawn->isSelected()) {
 				facts.has_selected_spawn = true;
+				facts.has_selected_monster = facts.has_selected_monster || HasMonster(*selected_tile->spawn);
 			}
 			if (selected_tile->creature && selected_tile->creature->isSelected() && !selected_tile->creature->isNpc()) {
 				facts.has_selected_monster = true;
@@ -93,7 +98,7 @@ namespace {
 		facts.has_ground = tile->hasGround();
 		facts.has_visible_ground_brush = facts.has_ground && ground_brush && ground_brush->visibleInPalette();
 		facts.ground_brush_has_collection = ground_brush && ground_brush->hasCollection();
-		facts.has_creature = tile->creature != nullptr;
+		facts.has_creature = BrushSelector::CreatureBrushOf(*tile) != nullptr;
 		facts.has_spawn = tile->spawn != nullptr;
 		facts.is_house_tile = tile->isHouseTile();
 		CollectStackFacts(tile, facts);

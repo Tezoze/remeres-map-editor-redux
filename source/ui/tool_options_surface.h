@@ -81,6 +81,7 @@ private:
 	void OnSpawnTimeChanged(wxSpinEvent& event);
 	void OnSpawnSizeChanged(wxSpinEvent& event);
 	void OnWeightChanged(wxSpinEvent& event);
+	void SetSpawnRadius(int radius);
 
 	Brush* active_brush = nullptr;
 	bool mutating_ui = false;

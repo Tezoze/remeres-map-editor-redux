@@ -47,6 +47,8 @@ class SelectionPicker {
 public:
 	static SelectionHit Pick(Editor& editor, const Position& clicked_pos, const SelectionPixelOffset& pixel, SelectionMethod method);
 	static SelectionMethod ActiveMethod();
+	/// Is there anything of the spawn to click on: its marker, or a creature that belongs to it?
+	[[nodiscard]] static bool ShowsSpawn(const Tile& tile);
 };
 
 #endif

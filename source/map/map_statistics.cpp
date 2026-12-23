@@ -1,8 +1,10 @@
 #include "app/main.h"
 #include "map/map_statistics.h"
+#include "game/spawn.h"
 #include "map/map.h"
 #include "map/tile.h"
 #include "ui/gui.h"
+#include <algorithm>
 #include <sstream>
 #include <unordered_map>
 
@@ -72,6 +74,11 @@ MapStatistics MapStatisticsCollector::Collect(Map* map) {
 
 		if (tile->creature) {
 			stats.creature_count += 1;
+		}
+		if (tile->spawn) {
+			stats.creature_count += std::ranges::count_if(tile->spawn->getEntries(), [](const SpawnEntry& entry) {
+				return entry.kind != SpawnEntry::Kind::Raw;
+			});
 		}
 
 		if (tile->isBlocking()) {

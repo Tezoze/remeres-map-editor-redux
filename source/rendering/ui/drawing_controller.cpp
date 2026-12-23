@@ -7,6 +7,7 @@
 #include "rendering/ui/map_display.h"
 #include "editor/editor.h"
 #include "editor/action_queue.h"
+#include "editor/operations/spawn_home_edits.h"
 #include "map/map.h"
 #include "map/tile.h"
 #include "brushes/brush.h"
@@ -117,6 +118,10 @@ void DrawingController::HandleClick(const Position& mouse_map_pos, bool shift_do
 					editor.draw(tilestodraw, tilestoborder, alt_down);
 				}
 			} else if (brush->is<DoodadBrush>() || brush->is<SpawnBrush>() || brush->is<CreatureBrush>()) {
+				if (editor.map.isTfsRust() && !brush->is<DoodadBrush>()) {
+					// The first small move of the mouse must not take a second creature from this tile.
+					last_draw_pos = mouse_map_pos;
+				}
 				if (ctrl_down) {
 					if (brush->is<DoodadBrush>()) {
 						PositionVector tilestodraw;
@@ -140,11 +145,14 @@ void DrawingController::HandleClick(const Position& mouse_map_pos, bool shift_do
 					const CreatureBrush* creature_brush = brush->as<CreatureBrush>();
 					if (creature_brush || (brush->is<SpawnBrush>() && editor.map.isTfsRust())) {
 						// Explain a rejected placement instead of silently doing nothing.
-						const CreaturePlacement::Result placement = creature_brush
-							? creature_brush->checkPlacement(&editor.map, mouse_map_pos)
-							: CreaturePlacement::Result::SpawnsLocked;
-						if (placement != CreaturePlacement::Result::Allowed) {
-							shown_placement_rejection = wxstr(CreaturePlacement::Describe(placement));
+						const char* rejection = "";
+						if (creature_brush) {
+							rejection = CreaturePlacement::Describe(creature_brush->checkPlacement(&editor.map, mouse_map_pos));
+						} else if (!brush->canDraw(&editor.map, mouse_map_pos)) {
+							rejection = "There is a spawn on this tile already.";
+						}
+						if (*rejection != '\0') {
+							shown_placement_rejection = rejection;
 							g_status.SetStatusText(shown_placement_rejection);
 						} else if (!shown_placement_rejection.empty()) {
 							g_status.ClearMessage(shown_placement_rejection);
@@ -323,11 +331,21 @@ void DrawingController::HandleRelease(const Position& mouse_map_pos, bool shift_
 				int map_x = start_map_x + (end_map_x - start_map_x) / 2;
 				int map_y = start_map_y + (end_map_y - start_map_y) / 2;
 
-				int width = std::min(g_settings.getInteger(Config::MAX_SPAWN_RADIUS), ((end_map_x - start_map_x) / 2 + (end_map_y - start_map_y) / 2) / 2);
-				const BrushSizeState previous_size_state = g_gui.GetBrushSizeState();
-				g_gui.SetBrushSize(width);
-				editor.draw(Position(map_x, map_y, mouse_map_pos.z), alt_down);
-				g_gui.RestoreBrushSizeState(previous_size_state);
+				const int width = std::min(
+					SpawnHomeEdits::RadiusRangeFor(editor.map).max,
+					((end_map_x - start_map_x) / 2 + (end_map_y - start_map_y) / 2) / 2
+				);
+				if (editor.map.isTfsRust()) {
+					const int previous_radius = g_settings.getInteger(Config::CURRENT_SPAWN_RADIUS);
+					g_settings.setInteger(Config::CURRENT_SPAWN_RADIUS, width);
+					editor.draw(Position(map_x, map_y, mouse_map_pos.z), alt_down);
+					g_settings.setInteger(Config::CURRENT_SPAWN_RADIUS, previous_radius);
+				} else {
+					const BrushSizeState previous_size_state = g_gui.GetBrushSizeState();
+					g_gui.SetBrushSize(width);
+					editor.draw(Position(map_x, map_y, mouse_map_pos.z), alt_down);
+					g_gui.RestoreBrushSizeState(previous_size_state);
+				}
 			} else {
 				PositionVector tilestodraw;
 				PositionVector tilestoborder;

@@ -27,7 +27,6 @@ class Tile;
 
 namespace EditorOperations {
 
-	inline constexpr int kMinSpawnSize = 1;
 	inline constexpr int kMinSpawnTimerSeconds = 1;
 	inline constexpr int kMaxSpawnTimerSeconds = 86400;
 
@@ -42,10 +41,10 @@ namespace EditorOperations {
 
 	[[nodiscard]] BulkSpawnSelectionSummary SummarizeSelectedSpawnsAndCreatures(std::span<Tile* const> tiles) noexcept;
 
-	[[nodiscard]] int ClampSpawnSize(int value, int max_radius) noexcept;
 	[[nodiscard]] int ClampSpawnTimer(int value) noexcept;
 
-	[[nodiscard]] std::size_t ApplyBulkSpawnSize(Editor& editor, int new_size, int max_radius);
+	[[nodiscard]] std::size_t ApplyBulkSpawnSize(Editor& editor, int new_size);
+	/// Returns the number of monsters. A spawn of a TFS-RUST map can hold many of them.
 	[[nodiscard]] std::size_t ApplyBulkMonsterSpawnTimer(Editor& editor, int new_timer);
 
 } // namespace EditorOperations

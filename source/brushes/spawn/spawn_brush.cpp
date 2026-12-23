@@ -18,6 +18,7 @@
 #include "app/main.h"
 
 #include "brushes/spawn/spawn_brush.h"
+#include "editor/operations/spawn_home_edits.h"
 #include "map/basemap.h"
 #include "game/spawn.h"
 
@@ -42,9 +43,6 @@ std::string SpawnBrush::getName() const {
 }
 
 bool SpawnBrush::canDraw(BaseMap* map, const Position& position) const {
-	if (map->isTfsRust()) {
-		return false;
-	}
 	Tile* tile = map->getTile(position);
 	if (tile) {
 		if (tile->spawn) {
@@ -61,7 +59,7 @@ void SpawnBrush::undraw(BaseMap* map, Tile* tile) {
 void SpawnBrush::draw(BaseMap* map, Tile* tile, void* parameter) {
 	ASSERT(tile);
 	ASSERT(parameter); // Should contain an int which is the size of the new spawn
-	if (tile->spawn == nullptr && !map->isTfsRust()) {
-		tile->spawn = std::make_unique<Spawn>(std::max(1, *(int*)parameter));
+	if (tile->spawn == nullptr) {
+		tile->spawn = std::make_unique<Spawn>(std::max(SpawnHomeEdits::RadiusRangeFor(*map).min, *(int*)parameter));
 	}
 }

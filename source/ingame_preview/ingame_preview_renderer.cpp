@@ -11,6 +11,7 @@
 #include "rendering/drawers/entities/sprite_drawer.h"
 #include "game/outfit.h"
 #include "map/basemap.h"
+#include "map/map.h"
 #include "map/map_region.h"
 #include "map/tile.h"
 #include "game/creature.h"
@@ -18,6 +19,7 @@
 #include "app/settings.h"
 #include "rendering/core/text_renderer.h"
 #include "rendering/core/render_frame_context.h"
+#include "rendering/drawers/overlays/spawn_home_drawer.h"
 #include "rendering/core/creature_animation_sprite.h"
 #include "item_definitions/core/item_definition_store.h"
 #include <glad/glad.h>
@@ -39,6 +41,7 @@ namespace IngamePreview {
 		creature_drawer = std::make_unique<CreatureDrawer>();
 		creature_name_drawer = std::make_unique<CreatureNameDrawer>();
 		sprite_drawer = std::make_unique<SpriteDrawer>();
+		spawn_home_drawer = std::make_unique<rme::rendering::SpawnHomeDrawer>(*creature_drawer, *sprite_drawer, *creature_name_drawer);
 
 		sprite_batch->initialize();
 		primitive_renderer->initialize();
@@ -202,6 +205,10 @@ namespace IngamePreview {
 					}
 				}
 			});
+
+			if (const auto* full_map = dynamic_cast<const Map*>(&map)) {
+				spawn_home_drawer->drawFloor(*sprite_batch, *full_map, z, ctx);
+			}
 
 			if (z == camera_pos.z) {
 				const int center_x = static_cast<int>((viewport_width * zoom) / 2.0f);
