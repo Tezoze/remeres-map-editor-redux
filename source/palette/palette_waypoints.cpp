@@ -551,6 +551,7 @@ void WaypointPalettePanel::OnClickAddWaypoint() {
 	Waypoint* wp_ptr = wp.get();
 	map_->waypoints.addWaypoint(std::move(wp));
 	map_->doChange();
+	g_gui.UpdateTitle();
 
 	SelectWaypointByName(name);
 	OnUpdate();
@@ -574,6 +575,7 @@ void WaypointPalettePanel::OnClickRenameWaypoint() {
 		return;
 	}
 
+	g_gui.UpdateTitle();
 	SelectWaypointByName(new_name);
 	OnUpdate();
 }
@@ -586,6 +588,7 @@ void WaypointPalettePanel::OnClickRemoveWaypoint() {
 	RemoveWaypointFromMap(wp);
 	map_->waypoints.removeWaypoint(name);
 	map_->doChange();
+	g_gui.UpdateTitle();
 
 	if (selected_waypoint_name_ == name) {
 		selected_waypoint_name_.clear();

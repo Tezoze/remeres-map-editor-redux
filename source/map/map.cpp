@@ -34,6 +34,14 @@
 
 namespace {
 	static std::atomic_uint64_t g_nextMapGeneration { 1 };
+
+	template <typename T>
+	void setAndMark(Map& map, T& field, const T& value) {
+		if (field != value) {
+			field = value;
+			map.doChange();
+		}
+	}
 }
 
 Map::Map() :
@@ -130,8 +138,8 @@ void Map::cleanInvalidZones(bool showdialog) {
 	MapConverter::cleanInvalidZones(*this, showdialog);
 }
 
-void Map::convertHouseTiles(uint32_t fromId, uint32_t toId) {
-	MapConverter::convertHouseTiles(*this, fromId, toId);
+void Map::convertHouseTiles(uint32_t fromId, uint32_t toId, bool showdialog) {
+	MapConverter::convertHouseTiles(*this, fromId, toId, showdialog);
 }
 
 void Map::updateTownIdForHouses(uint32_t old_town_id, uint32_t new_town_id) {
@@ -167,38 +175,38 @@ bool Map::hasFile() const {
 }
 
 void Map::setWidth(int new_width) {
-	width = std::clamp(new_width, 64, 65000);
+	setAndMark(*this, width, static_cast<uint16_t>(std::clamp(new_width, 64, 65000)));
 }
 
 void Map::setHeight(int new_height) {
-	height = std::clamp(new_height, 64, 65000);
+	setAndMark(*this, height, static_cast<uint16_t>(std::clamp(new_height, 64, 65000)));
 }
 void Map::setMapDescription(const std::string& new_description) {
-	description = new_description;
+	setAndMark(*this, description, new_description);
 }
 
 void Map::setHouseFilename(const std::string& new_housefile) {
-	housefile = new_housefile;
+	setAndMark(*this, housefile, new_housefile);
 	unnamed = false;
 }
 
 void Map::setSpawnFilename(const std::string& new_spawnfile) {
-	spawnfile = new_spawnfile;
+	setAndMark(*this, spawnfile, new_spawnfile);
 	unnamed = false;
 }
 
 void Map::setMonsterFilename(const std::string& new_monsterfile) {
-	monsterfile = new_monsterfile;
+	setAndMark(*this, monsterfile, new_monsterfile);
 	unnamed = false;
 }
 
 void Map::setNpcFilename(const std::string& new_npcfile) {
-	npcfile = new_npcfile;
+	setAndMark(*this, npcfile, new_npcfile);
 	unnamed = false;
 }
 
 void Map::setWaypointFilename(const std::string& new_waypointfile) {
-	waypointfile = new_waypointfile;
+	setAndMark(*this, waypointfile, new_waypointfile);
 	unnamed = false;
 }
 

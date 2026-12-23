@@ -430,6 +430,29 @@ rme_add_full_editor_test(test_bulk_spawn_operations tests/test_bulk_spawn_operat
 target_link_libraries(test_bulk_spawn_operations PRIVATE Catch2::Catch2WithMain)
 add_test(NAME test_bulk_spawn_operations COMMAND test_bulk_spawn_operations)
 
+# --- Unit test for the rules that refuse or question a save, and for the crash markers ---
+rme_add_catch2_test(
+	test_save_guard
+	tests/test_save_guard.cpp
+	source/editor/persistence/save_guard.cpp
+	source/editor/persistence/crash_marker.cpp
+)
+
+# --- Full-editor tests for write errors such as a full disk ---
+rme_add_full_editor_test(test_disk_write_errors tests/test_disk_write_errors.cpp)
+target_link_libraries(test_disk_write_errors PRIVATE Catch2::Catch2WithMain)
+add_test(NAME test_disk_write_errors COMMAND test_disk_write_errors)
+
+# --- Full-editor tests for saving through EditorPersistence and MapBackupService ---
+rme_add_full_editor_test(test_editor_save tests/test_editor_save.cpp)
+target_link_libraries(test_editor_save PRIVATE Catch2::Catch2WithMain)
+add_test(NAME test_editor_save COMMAND test_editor_save)
+
+# --- Full-editor tests that every edit without undo marks the map as changed ---
+rme_add_full_editor_test(test_map_changed tests/test_map_changed.cpp)
+target_link_libraries(test_map_changed PRIVATE Catch2::Catch2WithMain)
+add_test(NAME test_map_changed COMMAND test_map_changed)
+
 # --- Unit tests for system-wide standard font decision logic ---
 rme_add_catch2_test(test_theme_font tests/test_theme_font.cpp)
 

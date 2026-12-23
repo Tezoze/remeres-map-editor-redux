@@ -550,6 +550,7 @@ UnreachableCleanerResult UnreachableCleaner::Clean(Editor& editor, const Unreach
 	g_gui.DestroyLoadBar();
 
 	map.doChange();
+	editor.notifyStateChange();
 	g_gui.RefreshView();
 
 	spdlog::info("UnreachableCleaner::Clean: Successfully removed {} unreachable tile(s).", result.tiles_removed);

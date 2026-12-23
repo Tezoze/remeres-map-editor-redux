@@ -353,6 +353,9 @@ void GUI::ReleaseAllChunkCaches() {
 }
 
 void GUI::FitViewToMap() {
+	if (!tabbook) {
+		return;
+	}
 	for (int index = 0; index < tabbook->GetTabCount(); ++index) {
 		if (auto* tab = dynamic_cast<MapTab*>(tabbook->GetTab(index))) {
 			tab->GetView()->FitToMap();

@@ -167,6 +167,7 @@ void MapConverter::cleanInvalidTiles(Map& map, bool showdialog) {
 	}
 
 	uint64_t tiles_done = 0;
+	bool changed = false;
 
 	for (auto& tile_loc : map.tiles()) {
 		Tile* tile = tile_loc.get();
@@ -178,12 +179,14 @@ void MapConverter::cleanInvalidTiles(Map& map, bool showdialog) {
 
 		if (tile->ground && tile->ground->isInvalidOTBMItem()) {
 			tile->ground.reset();
+			changed = true;
 		}
 
 		// Use std::erase_if from C++20 for cleanup
-		std::erase_if(tile->items, [](const std::unique_ptr<Item>& item) {
+		const size_t removed = std::erase_if(tile->items, [](const std::unique_ptr<Item>& item) {
 			return item->isInvalidOTBMItem() || !g_item_definitions.typeExists(item->getID());
 		});
+		changed = changed || removed > 0;
 
 		TileOperations::update(tile);
 
@@ -191,6 +194,10 @@ void MapConverter::cleanInvalidTiles(Map& map, bool showdialog) {
 		if (showdialog && tiles_done % 0x10000 == 0) {
 			g_gui.SetLoadDone(static_cast<int>(tiles_done * 100.0 / static_cast<double>(map.getTileCount())));
 		}
+	}
+
+	if (changed) {
+		map.doChange();
 	}
 
 	if (showdialog) {
@@ -222,13 +229,19 @@ void MapConverter::cleanInvalidZones(Map& map, bool showdialog) {
 		}
 	}
 
+	if (tiles_done > 0) {
+		map.doChange();
+	}
+
 	if (showdialog) {
 		g_gui.DestroyLoadBar();
 	}
 }
 
-void MapConverter::convertHouseTiles(Map& map, uint32_t fromId, uint32_t toId) {
-	g_gui.CreateLoadBar("Converting house tiles...");
+void MapConverter::convertHouseTiles(Map& map, uint32_t fromId, uint32_t toId, bool showdialog) {
+	if (showdialog) {
+		g_gui.CreateLoadBar("Converting house tiles...");
+	}
 	uint64_t tiles_done = 0;
 
 	auto filtered_tiles = map.tiles() | std::views::filter([fromId](const auto& tile_loc) {
@@ -239,10 +252,16 @@ void MapConverter::convertHouseTiles(Map& map, uint32_t fromId, uint32_t toId) {
 	for (auto& tile_loc : filtered_tiles) {
 		tile_loc.get()->setHouseID(toId);
 		++tiles_done;
-		if (tiles_done % 0x10000 == 0) {
+		if (showdialog && tiles_done % 0x10000 == 0) {
 			g_gui.SetLoadDone(static_cast<int>(tiles_done * 100.0 / static_cast<double>(map.getTileCount())));
 		}
 	}
 
-	g_gui.DestroyLoadBar();
+	if (tiles_done > 0) {
+		map.doChange();
+	}
+
+	if (showdialog) {
+		g_gui.DestroyLoadBar();
+	}
 }

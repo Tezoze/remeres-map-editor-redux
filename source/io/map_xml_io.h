@@ -5,8 +5,9 @@
 #ifndef RME_MAP_XML_IO_H_
 #define RME_MAP_XML_IO_H_
 
-#include <string>
+#include <filesystem>
 #include <functional>
+#include <string>
 #include <utility>
 #include "ext/pugixml.hpp"
 
@@ -55,6 +56,8 @@ public:
 	static bool loadWaypoints(Map& map, pugi::xml_node node, bool replace = true);
 
 	static std::pair<std::string, std::string> normalizeMapFilePaths(const wxFileName& dir, const std::string& filename);
+	// Where the companion file of the map is read and written.
+	static std::filesystem::path companionPath(const wxFileName& map_file, const std::string& filename);
 };
 
 #endif // RME_MAP_XML_IO_H_

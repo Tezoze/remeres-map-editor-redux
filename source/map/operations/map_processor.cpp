@@ -11,6 +11,13 @@
 #include "ui/gui.h"
 #include "brushes/ground/ground_brush.h"
 
+namespace {
+	void markChanged(Editor& editor) {
+		editor.map.doChange();
+		editor.notifyStateChange();
+	}
+} // namespace
+
 void MapProcessor::borderizeMap(Editor& editor, bool showdialog) {
 	if (showdialog) {
 		g_gui.CreateLoadBar("Borderizing map...");
@@ -32,6 +39,10 @@ void MapProcessor::borderizeMap(Editor& editor, bool showdialog) {
 	if (showdialog) {
 		g_gui.DestroyLoadBar();
 	}
+
+	if (tiles_done > 0) {
+		markChanged(editor);
+	}
 }
 
 void MapProcessor::randomizeMap(Editor& editor, bool showdialog) {
@@ -40,6 +51,7 @@ void MapProcessor::randomizeMap(Editor& editor, bool showdialog) {
 	}
 
 	uint64_t tiles_done = 0;
+	bool changed = false;
 	for (TileLocation& tileLocation : editor.map) {
 		if (showdialog && tiles_done % 4096 == 0) {
 			g_gui.SetLoadDone(static_cast<int32_t>(tiles_done / double(editor.map.getTileCount()) * 100.0));
@@ -66,6 +78,7 @@ void MapProcessor::randomizeMap(Editor& editor, bool showdialog) {
 				uniqueId = 0;
 			}
 			groundBrush->draw(&editor.map, tile, nullptr);
+			changed = true;
 
 			Item* newGround = tile->ground.get();
 			if (newGround) {
@@ -80,6 +93,10 @@ void MapProcessor::randomizeMap(Editor& editor, bool showdialog) {
 	if (showdialog) {
 		g_gui.DestroyLoadBar();
 	}
+
+	if (changed) {
+		markChanged(editor);
+	}
 }
 
 void MapProcessor::clearInvalidHouseTiles(Editor& editor, bool showdialog) {
@@ -88,12 +105,14 @@ void MapProcessor::clearInvalidHouseTiles(Editor& editor, bool showdialog) {
 	}
 
 	Houses& houses = editor.map.houses;
+	bool changed = false;
 
 	HouseMap::iterator iter = houses.begin();
 	while (iter != houses.end()) {
 		House* h = iter->second.get();
 		if (editor.map.towns.getTown(h->townid) == nullptr) {
 			iter = houses.erase(iter);
+			changed = true;
 		} else {
 			++iter;
 		}
@@ -110,6 +129,7 @@ void MapProcessor::clearInvalidHouseTiles(Editor& editor, bool showdialog) {
 		if (tile->isHouseTile()) {
 			if (houses.getHouse(tile->getHouseID()) == nullptr) {
 				tile->setHouse(nullptr);
+				changed = true;
 			}
 		}
 		++tiles_done;
@@ -117,6 +137,10 @@ void MapProcessor::clearInvalidHouseTiles(Editor& editor, bool showdialog) {
 
 	if (showdialog) {
 		g_gui.DestroyLoadBar();
+	}
+
+	if (changed) {
+		markChanged(editor);
 	}
 }
 

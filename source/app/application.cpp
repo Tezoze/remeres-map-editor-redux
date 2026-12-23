@@ -27,7 +27,10 @@
 
 #include "app/updater.h"
 #include "editor/editor.h"
+#include "editor/persistence/crash_marker.h"
 #include "game/sprites.h"
+#include "lua/lua_script_manager.h"
+#include "lua/lua_scripts_window.h"
 #include "net/net_connection.h"
 #include "palette/palette_window.h"
 #include "rendering/ui/minimap_window.h"
@@ -39,8 +42,6 @@
 #include "util/image_manager.h"
 #include <wx/slider.h>
 #include <wx/stattext.h>
-#include "lua/lua_script_manager.h"
-#include "lua/lua_scripts_window.h"
 
 #include "game/materials.h"
 #include "map/map.h"
@@ -57,7 +58,48 @@
 #pragma comment(lib, "winmm.lib")
 #endif
 #include <chrono>
+#include <filesystem>
+#include <string>
 #include <thread>
+#include <vector>
+
+namespace {
+	// Offers the backups of every save that did not finish. Returns true when a map was opened.
+	bool recoverInterruptedSaves() {
+		bool opened = false;
+		for (const auto& marker : CrashMarker::FindAbandoned(FileSystem::GetLocalDataDirectory().ToStdWstring())) {
+			// The first line is the map, or empty when the save had nothing to replace.
+			const std::vector<std::string> backups = CrashMarker::Take(marker);
+			if (backups.empty() || backups.front().empty()) {
+				continue;
+			}
+
+			wxString message = "IMPORTANT! THE EDITOR CRASHED WHILE SAVING!\n\n"
+							   "Do you want to recover the lost map? (it will be opened immediately):\n";
+			for (const std::string& backup : backups) {
+				if (!backup.empty()) {
+					message << "\n" << wxstr(backup);
+				}
+			}
+			if (DialogUtil::PopupDialog("Editor Crashed", message, wxYES | wxNO) != wxID_YES) {
+				continue;
+			}
+
+			for (const std::string& backup : backups) {
+				if (backup.ends_with('~')) {
+					std::error_code ec;
+					std::filesystem::rename(backup, backup.substr(0, backup.size() - 1), ec);
+					if (ec) {
+						spdlog::error("Could not recover '{}': {}", backup, ec.message());
+					}
+				}
+			}
+			g_gui.LoadMap(wxstr(backups.front().substr(0, backups.front().size() - 1)));
+			opened = true;
+		}
+		return opened;
+	}
+} // namespace
 
 wxIMPLEMENT_APP_NO_MAIN(Application);
 
@@ -265,70 +307,8 @@ bool Application::OnInit() {
 	}
 #endif
 
-	FileName save_failed_file = FileSystem::GetLocalDataDirectory();
-	save_failed_file.SetName(".saving.txt");
-	if (save_failed_file.FileExists()) {
-		std::ifstream f(nstr(save_failed_file.GetFullPath()).c_str(), std::ios::in);
-
-		std::string backup_otbm, backup_house, backup_spawn, backup_monster, backup_npc, backup_zone, backup_waypoint;
-
-		getline(f, backup_otbm);
-		getline(f, backup_house);
-		getline(f, backup_spawn);
-		getline(f, backup_monster);
-		getline(f, backup_npc);
-		getline(f, backup_zone);
-		getline(f, backup_waypoint);
-
-		// Remove the file
-		f.close();
-		std::remove(nstr(save_failed_file.GetFullPath()).c_str());
-
-		// Query file retrieval if possible
-		if (!backup_otbm.empty()) {
-			wxString files_msg = wxstr(backup_otbm);
-			if (!backup_house.empty()) files_msg << "\n" << wxstr(backup_house);
-			if (!backup_spawn.empty()) files_msg << "\n" << wxstr(backup_spawn);
-			if (!backup_monster.empty()) files_msg << "\n" << wxstr(backup_monster);
-			if (!backup_npc.empty()) files_msg << "\n" << wxstr(backup_npc);
-			if (!backup_zone.empty()) files_msg << "\n" << wxstr(backup_zone);
-			if (!backup_waypoint.empty()) files_msg << "\n" << wxstr(backup_waypoint);
-
-			long ret = DialogUtil::PopupDialog(
-				"Editor Crashed",
-				wxString(
-					"IMPORTANT! THE EDITOR CRASHED WHILE SAVING!\n\n"
-					"Do you want to recover the lost map? (it will be opened immediately):\n"
-				) << files_msg,
-				wxYES | wxNO
-			);
-
-			if (ret == wxID_YES) {
-				// Recover if the user so wishes
-				auto restoreFile = [](const std::string& path) {
-					if (!path.empty() && path.back() == '~') {
-						std::string target = path.substr(0, path.size() - 1);
-						std::remove(target.c_str());
-						std::rename(path.c_str(), target.c_str());
-					}
-				};
-
-				restoreFile(backup_otbm);
-				restoreFile(backup_house);
-				restoreFile(backup_spawn);
-				restoreFile(backup_monster);
-				restoreFile(backup_npc);
-				restoreFile(backup_zone);
-				restoreFile(backup_waypoint);
-
-				// Load the map
-				g_gui.LoadMap(wxstr(backup_otbm.substr(0, backup_otbm.size() - 1)));
-				return true;
-			}
-		}
-	}
-	// Keep track of first event loop entry
-	m_startup = true;
+	// Keep track of first event loop entry; a recovered map is already open
+	m_startup = !recoverInterruptedSaves();
 	return true;
 }
 

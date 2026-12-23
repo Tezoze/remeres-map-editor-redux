@@ -39,7 +39,7 @@ void MapActionsHandler::OnMapRemoveItems(wxCommandEvent& WXUNUSED(event)) {
 		msg << count << " items deleted.";
 
 		g_gui.SetStatusText(msg);
-		g_gui.GetCurrentMap().doChange();
+		g_gui.GetCurrentEditor()->notifyStateChange();
 		g_gui.RefreshView();
 	}
 	dialog.Destroy();
@@ -175,6 +175,7 @@ void MapActionsHandler::OnMapCleanup(wxCommandEvent& WXUNUSED(event)) {
 
 	if (ok == wxID_YES) {
 		g_gui.GetCurrentMap().cleanInvalidTiles(true);
+		g_gui.GetCurrentEditor()->notifyStateChange();
 		g_gui.RefreshView();
 	}
 }
@@ -188,6 +189,7 @@ void MapActionsHandler::OnMapCleanInvalidZones(wxCommandEvent& WXUNUSED(event)) 
 
 	if (ok == wxID_YES) {
 		g_gui.GetCurrentMap().cleanInvalidZones(true);
+		g_gui.GetCurrentEditor()->notifyStateChange();
 		g_gui.RefreshView();
 	}
 }

@@ -4,12 +4,21 @@
 
 #include "editor/persistence/map_backup_service.h"
 #include "editor/editor.h"
-#include "map/map.h"
+#include "editor/persistence/crash_marker.h"
+#include "editor/persistence/save_guard.h"
 #include "io/iomap_otbm.h"
+#include "map/map.h"
 #include "util/file_system.h"
-#include <ctime>
-#include <fstream>
 #include <spdlog/spdlog.h>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+
+namespace {
+	std::filesystem::path crashMarkerPath() {
+		return CrashMarker::PathFor(FileSystem::GetLocalDataDirectory().ToStdWstring(), CrashMarker::CurrentProcessId());
+	}
+} // namespace
 
 std::string MapBackupService::GenerateTimestampString(bool compact) {
 	std::time_t now = std::time(nullptr);
@@ -24,16 +33,15 @@ std::string MapBackupService::GenerateTimestampString(bool compact) {
 }
 
 void MapBackupService::WriteCrashMarker(const std::vector<std::string>& files) {
-	std::string marker_path = nstr(FileSystem::GetLocalDataDirectory()) + ".saving.txt";
-	std::ofstream f(marker_path.c_str(), std::ios::trunc | std::ios::out);
+	std::ofstream f(crashMarkerPath(), std::ios::trunc | std::ios::out);
 	for (const auto& file : files) {
 		f << file << '\n';
 	}
 }
 
 void MapBackupService::ClearCrashMarker() {
-	std::string marker_path = nstr(FileSystem::GetLocalDataDirectory()) + ".saving.txt";
-	std::remove(marker_path.c_str());
+	std::error_code ec;
+	std::filesystem::remove(crashMarkerPath(), ec);
 }
 
 bool MapBackupService::CreateSnapshot(
@@ -42,6 +50,14 @@ bool MapBackupService::CreateSnapshot(
 	std::string& out_error,
 	const std::string& operation_tag
 ) {
+	// A snapshot lies beside the map.
+	const std::filesystem::path map_file = wxstr(editor.map.getFilename()).ToStdWstring();
+	if (const auto reason = WhySaveIsRefused(editor.map.companions, editor.map.opened_from, map_file)) {
+		out_error = *reason;
+		spdlog::warn("MapBackupService::CreateSnapshot: {}", out_error);
+		return false;
+	}
+
 	const std::string time_str = GenerateTimestampString(true);
 
 	FileName target_file;

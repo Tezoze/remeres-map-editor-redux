@@ -224,7 +224,7 @@ void SearchHandler::OnRemoveItemOnSelection(wxCommandEvent& WXUNUSED(event)) {
 		wxString msg;
 		msg << count << " items removed.";
 		DialogUtil::PopupDialog("Remove Item", msg, wxOK);
-		g_gui.GetCurrentMap().doChange();
+		g_gui.GetCurrentEditor()->notifyStateChange();
 		g_gui.RefreshView();
 	}
 }

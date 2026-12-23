@@ -211,6 +211,9 @@ bool IOMapOTBM::peekStartupInfo(const FileName& identifier, OTBMStartupPeekResul
 bool IOMapOTBM::loadMapFromDisk(Map& map, const FileName& filename) {
 	spdlog::debug("Loading OTBM map from disk: {}", filename.GetFullPath().ToStdString());
 	const auto path = toPath(filename);
+	map.opened_from = path;
+	map.companions.clear();
+	map.file_stamps = {StampFile(path)};
 
 	const bool is_gzip = Compression::isGzipFile(path);
 	map.setCompression(is_gzip ? OtbmCompression::Gzip : OtbmCompression::None);
@@ -233,6 +236,20 @@ bool IOMapOTBM::loadMapFromDisk(Map& map, const FileName& filename) {
 		spdlog::error("Failed to load OTBM map: {}", filename.GetFullPath().ToStdString());
 		return false;
 	}
+
+	const auto recordCompanion = [&](const std::string& label, const std::string& file, bool loaded) {
+		map.companions.push_back({label, file, loaded ? CompanionState::Loaded : CompanionState::Unreadable});
+		if (!loaded) {
+			spdlog::warn("Failed to load {} file: {}", label, file);
+			warnings.push_back(
+				std::format(
+					"Could not read the {} file \"{}\". This map cannot be saved until the file is repaired and the map is opened again.",
+					label,
+					file
+				)
+			);
+		}
+	};
 
 	// Read auxiliary files
 	auto loadAux = [&](bool (*func)(Map&, const FileName&), const std::string& suffix, const std::string& label, std::string& target) {
@@ -260,13 +277,13 @@ bool IOMapOTBM::loadMapFromDisk(Map& map, const FileName& filename) {
 			// Name the companion file being read; the loader otherwise only
 			// reports the OTBM stages and the XML sidecars stay invisible.
 			g_gui.SetLoadText(wxstr(std::format("Loading {} ({})...", label, target)));
-			if (!func(map, filename)) {
-				spdlog::warn("Failed to load {} file: {}", suffix, target);
-			}
+			map.file_stamps.push_back(StampFile(MapXMLIO::companionPath(filename, target)));
+			recordCompanion(label, target, func(map, filename));
 		} else {
 			// No file specified in OTBM and no default file found.
 			// Set the default filename for future saves so we don't end up with empty strings.
 			target = defaultFile;
+			map.companions.push_back({label, target, CompanionState::Absent});
 		}
 	};
 
@@ -320,7 +337,10 @@ bool IOMapOTBM::loadMapFromDisk(Map& map, const FileName& filename) {
 				map.waypointfile = waypointFile;
 			}
 			g_gui.SetLoadText(wxstr(std::format("Loading waypoints ({})...", waypointFile)));
-			if (MapXMLIO::loadWaypoints(map, filename, false)) {
+			map.file_stamps.push_back(StampFile(MapXMLIO::companionPath(filename, map.waypointfile)));
+			const bool loaded = MapXMLIO::loadWaypoints(map, filename, false);
+			recordCompanion("waypoints", map.waypointfile, loaded);
+			if (loaded) {
 				spdlog::info("IOMapOTBM: Loaded waypoints from '{}' (total waypoints: {})",
 					map.waypointfile, map.waypoints.size());
 			}
@@ -697,26 +717,28 @@ bool IOMapOTBM::saveMapToDisk(Map& map, const FileName& identifier) {
 		f = std::make_unique<DiskNodeFileWriteHandle>(std::string(identifier.GetFullPath().utf8_str()), magic);
 	}
 
-	if (!f->isOk()) {
-		spdlog::error("Can not open file {} for writing", identifier.GetFullPath().ToStdString());
+	const auto failWrite = [&] {
+		const std::string message = std::format("{}: {}", nstr(identifier.GetFullName()), f->getErrorMessage());
+		spdlog::error("Failed to write map {}", message);
+		errorstr = wxstr(message);
 		return false;
+	};
+	if (!f->isOk()) {
+		return failWrite();
 	}
 
 	g_gui.SetLoadText(wxstr(std::format("Writing tiles into {}...", nstr(identifier.GetFullName()))));
 	if (!saveMap(map, *f)) {
-		return false;
+		return f->isOk() ? false : failWrite();
 	}
 
 	if (!reportSaveStage(kFinalizeStagePercent, wxstr(std::format("Finishing file ({})...", nstr(identifier.GetFullName()))))) {
 		return false;
 	}
 
-	if (is_compressed) {
-		f->close();
-		if (!f->isOk()) {
-			spdlog::error("Failed to write compressed map {}: {}", identifier.GetFullPath().ToStdString(), f->getErrorMessage());
-			return false;
-		}
+	f->close();
+	if (!f->isOk()) {
+		return failWrite();
 	}
 
 	// Auxiliary companion files: name them in the stages so the dialog says

@@ -333,6 +333,7 @@ void EditTownDialog::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
 	}
 
 	map->doChange();
+	g_gui.UpdateTitle();
 	g_gui.RefreshPalettes();
 	g_gui.RefreshView();
 	EndModal(wxID_OK);

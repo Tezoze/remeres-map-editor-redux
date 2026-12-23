@@ -54,6 +54,9 @@ public:
 	uint32_t clientid = 0;
 	int32_t beds = -1; // -1 when the house file has no beds attribute
 
+	// Sets what the house window edits; marks the map as changed when something differs.
+	void setDetails(const std::string& new_name, int new_rent, bool is_guildhall, uint32_t new_townid);
+
 	void setExit(const Position& pos);
 	void setExit(Map* map, const Position& pos);
 	Position getExit() const {

@@ -652,6 +652,7 @@ void TownPalettePanel::OnClickAddTown() {
 		Town* raw_ptr = new_town.get();
 		map_->towns.addTown(std::move(new_town));
 		map_->doChange();
+		g_gui.UpdateTitle();
 		SelectTownById(raw_ptr->getID());
 		OnUpdate();
 		g_gui.RefreshPalettes();
@@ -715,6 +716,7 @@ void TownPalettePanel::OnClickRemoveTown() {
 		selected_town_id_ = 0;
 	}
 	map_->doChange();
+	g_gui.UpdateTitle();
 	OnUpdate();
 	g_gui.RefreshPalettes();
 	g_gui.RefreshView();

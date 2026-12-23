@@ -212,3 +212,52 @@ TEST_CASE("ApplyBulkMonsterSpawnTimer updates monsters only, clamps bounds, and 
 	REQUIRE(editor.map.getTile(12, 12, 7)->creature->getSpawnTime() == 60);
 	REQUIRE(editor.map.getTile(13, 12, 7)->creature->getSpawnTime() == 120);
 }
+
+TEST_CASE("selection_does_not_mark_map_changed", "[bulk_spawn]") {
+	ScopedEditorEnv env;
+	CopyBuffer copybuffer;
+	MapVersion version;
+	Editor editor(copybuffer, version);
+
+	Tile* tile = editor.map.createTile(10, 10, 7);
+	tile->spawn = std::make_unique<Spawn>(2);
+	editor.map.addSpawn(tile);
+	editor.map.clearChanges();
+
+	editor.selection.start();
+	editor.selection.add(tile);
+	editor.selection.finish();
+	REQUIRE(editor.selection.size() == 1);
+	REQUIRE(editor.actionQueue->getSize() == 1);
+	REQUIRE_FALSE(editor.map.hasChanged());
+
+	editor.actionQueue->undo();
+	editor.actionQueue->redo();
+	REQUIRE_FALSE(editor.map.hasChanged());
+
+	REQUIRE(EditorOperations::ApplyBulkSpawnSize(editor, 3, /*max_radius=*/30) == 1);
+	REQUIRE(editor.map.hasChanged());
+}
+
+TEST_CASE("undo_and_redo_after_saving_mark_map_changed", "[bulk_spawn]") {
+	ScopedEditorEnv env;
+	CopyBuffer copybuffer;
+	MapVersion version;
+	Editor editor(copybuffer, version);
+
+	Tile* tile = editor.map.createTile(10, 10, 7);
+	tile->spawn = std::make_unique<Spawn>(2);
+	editor.map.addSpawn(tile);
+	editor.selection.start();
+	editor.selection.add(tile);
+	editor.selection.finish();
+	REQUIRE(EditorOperations::ApplyBulkSpawnSize(editor, 3, /*max_radius=*/30) == 1);
+
+	editor.map.clearChanges();
+	editor.actionQueue->undo();
+	REQUIRE(editor.map.hasChanged());
+
+	editor.map.clearChanges();
+	editor.actionQueue->redo();
+	REQUIRE(editor.map.hasChanged());
+}

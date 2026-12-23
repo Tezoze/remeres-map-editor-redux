@@ -381,6 +381,7 @@ void MapPropertiesWindow::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
 		map.setHeight(new_map_height);
 		g_gui.FitViewToMap(view);
 	}
+	editor.notifyStateChange();
 	g_gui.RefreshPalettes();
 
 	EndModal(1);

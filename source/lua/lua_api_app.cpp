@@ -252,10 +252,19 @@ namespace LuaAPI {
 		}
 	};
 
+	void markMapChanged() {
+		Editor* editor = g_gui.GetCurrentEditor();
+		if (editor && editor->map.doChange()) {
+			editor->notifyStateChange();
+		}
+	}
+
 	// Global accessor for tile modification tracking (used by lua_api_tile.cpp)
 	void markTileForUndo(Tile* tile, bool originallyExisted) {
 		if (LuaTransaction::getInstance().isActive()) {
 			LuaTransaction::getInstance().markTileModified(tile, originallyExisted);
+		} else {
+			markMapChanged();
 		}
 	}
 

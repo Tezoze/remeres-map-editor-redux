@@ -334,14 +334,7 @@ bool EditorManager::SwitchClientVersionForLoad(ClientVersion& target)
 
 bool EditorManager::ShouldSave(const Editor& editor) const
 {
-    const Map& map = editor.map;
-    if (map.hasChanged()) {
-		if (map.getTileCount() == 0) {
-            return editor.actionQueue->canUndo();
-        }
-		return true;
-	}
-	return false;
+	return editor.map.hasChanged();
 }
 
 bool EditorManager::ShouldSave()

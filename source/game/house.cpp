@@ -80,6 +80,7 @@ void Houses::changeId(House* house, uint32_t newID) {
 		houses.erase(it);
 		house_ptr->setID(newID);
 		houses[newID] = std::move(house_ptr);
+		map.doChange();
 	}
 
 	// id list structure changed, prepare search for new free slot
@@ -258,6 +259,17 @@ Position House::getDoorPositionByID(uint8_t id) const {
 
 std::string House::getDescription() {
 	return std::format("{} (ID:{}; Rent: {})", name, id, rent);
+}
+
+void House::setDetails(const std::string& new_name, int new_rent, bool is_guildhall, uint32_t new_townid) {
+	if (name == new_name && rent == new_rent && guildhall == is_guildhall && townid == new_townid) {
+		return;
+	}
+	name = new_name;
+	rent = new_rent;
+	guildhall = is_guildhall;
+	townid = new_townid;
+	map->doChange();
 }
 
 void House::setExit(Map* targetmap, const Position& pos) {

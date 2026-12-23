@@ -768,6 +768,7 @@ void HousePalette::OnClickAddHouse() {
 	selected_house_id_ = house_ptr->getID();
 	map_->houses.addHouse(std::move(new_house));
 	map_->doChange();
+	g_gui.UpdateTitle();
 
 	OnUpdate();
 	g_gui.SelectBrush();
@@ -782,6 +783,8 @@ void HousePalette::OnClickEditHouse() {
 			OnUpdate();
 			g_gui.SelectBrush();
 		}
+		// A new id is kept even when the window is cancelled afterwards.
+		g_gui.UpdateTitle();
 		d->Destroy();
 	}
 }
@@ -796,6 +799,7 @@ void HousePalette::OnClickRemoveHouse() {
 			}
 			map_->houses.removeHouse(house);
 			map_->doChange();
+			g_gui.UpdateTitle();
 			OnUpdate();
 			g_gui.SelectBrush();
 			g_gui.RefreshView();

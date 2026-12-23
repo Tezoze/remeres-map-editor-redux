@@ -41,11 +41,11 @@ std::string FileHandle::getErrorMessage() {
 		case FILE_INVALID_IDENTIFIER:
 			return "File magic number not recognized";
 		case FILE_STRING_TOO_LONG:
-			return "Too long string encountered";
+			return "A text is longer than the limit of 65535 bytes";
 		case FILE_READ_ERROR:
 			return "Failed to read from file";
 		case FILE_WRITE_ERROR:
-			return "Failed to write to file";
+			return "Failed to write to file, the disk may be full";
 		case FILE_SYNTAX_ERROR:
 			return "Node file syntax error";
 		case FILE_PREMATURE_END:
@@ -581,24 +581,29 @@ DiskNodeFileWriteHandle::~DiskNodeFileWriteHandle() {
 }
 
 void DiskNodeFileWriteHandle::close() {
-	if (file) {
-		renewCache();
-		file.reset();
-		error_code = FILE_NO_ERROR;
+	if (!file) {
+		return;
+	}
+	renewCache();
+	if (fclose(file.release()) != 0 && error_code == FILE_NO_ERROR) {
+		error_code = FILE_WRITE_ERROR;
 	}
 }
 
 bool DiskNodeFileWriteHandle::renewCache() {
-	if (!cache.empty()) {
-		fwrite(cache.data(), local_write_index, 1, file.get());
-		if (ferror(file.get()) != 0) {
-			error_code = FILE_WRITE_ERROR;
-			return false;
-		}
-	} else {
-		cache.resize(INITIAL_CACHE_SIZE + 1);
-	}
+	// Callers go on writing after a failure, so the index must never stay at the end.
+	const size_t pending = local_write_index;
 	local_write_index = 0;
+	if (cache.empty()) {
+		cache.resize(INITIAL_CACHE_SIZE + 1);
+		return true;
+	}
+	if (fwrite(cache.data(), 1, pending, file.get()) != pending || ferror(file.get()) != 0) {
+		if (error_code == FILE_NO_ERROR) {
+			error_code = FILE_WRITE_ERROR;
+		}
+		return false;
+	}
 	return true;
 }
 

@@ -17,6 +17,7 @@
 
 #include "app/main.h"
 #include "lua_api_item.h"
+#include "lua_api.h"
 #include "game/item.h"
 #include "game/items.h"
 #include "game/complexitem.h"
@@ -65,33 +66,44 @@ namespace LuaAPI {
 					throw sol::error("item.count: value must be between 0 and 65535.");
 				}
 				item.setSubtype(static_cast<uint16_t>(count));
+				markMapChanged();
 			}),
 			"subtype", sol::property([](const Item& item) -> int { return item.getSubtype(); }, [](Item& item, int subtype) {
 				if (subtype < 0 || subtype > 65535) {
 					throw sol::error("item.subtype: value must be between 0 and 65535.");
 				}
 				item.setSubtype(static_cast<uint16_t>(subtype));
+				markMapChanged();
 			}),
 			"actionId", sol::property([](const Item& item) -> int { return item.getActionID(); }, [](Item& item, int aid) {
 				if (aid < 0 || aid > 65535) {
 					throw sol::error("item.actionId: value must be between 0 and 65535.");
 				}
 				item.setActionID(static_cast<uint16_t>(aid));
+				markMapChanged();
 			}),
 			"uniqueId", sol::property([](const Item& item) -> int { return item.getUniqueID(); }, [](Item& item, int uid) {
 				if (uid < 0 || uid > 65535) {
 					throw sol::error("item.uniqueId: value must be between 0 and 65535.");
 				}
 				item.setUniqueID(static_cast<uint16_t>(uid));
+				markMapChanged();
 			}),
 			"tier", sol::property([](const Item& item) -> int { return item.getTier(); }, [](Item& item, int tier) {
 				if (tier < 0 || tier > 65535) {
 					throw sol::error("item.tier: value must be between 0 and 65535.");
 				}
 				item.setTier(static_cast<uint16_t>(tier));
+				markMapChanged();
 			}),
-			"text", sol::property(&Item::getText, &Item::setText),
-			"description", sol::property(&Item::getDescription, &Item::setDescription),
+			"text", sol::property(&Item::getText, [](Item& item, const std::string& text) {
+				item.setText(text);
+				markMapChanged();
+			}),
+			"description", sol::property(&Item::getDescription, [](Item& item, const std::string& description) {
+				item.setDescription(description);
+				markMapChanged();
+			}),
 
 			// Selection
 			"isSelected", sol::property(&Item::isSelected),
@@ -129,6 +141,7 @@ namespace LuaAPI {
 				Outfit outfit = podium->getOutfit();
 				outfit.lookType = lookType;
 				podium->setOutfit(outfit);
+				markMapChanged();
 				if (direction) {
 					podium->setDirection(static_cast<uint8_t>(*direction));
 				}
@@ -143,7 +156,10 @@ namespace LuaAPI {
 
 			// Methods
 			"clone", [](const Item& item) { return item.deepCopy(); },
-			"rotate", &Item::doRotate,
+			"rotate", [](Item& item) {
+				item.doRotate();
+				markMapChanged();
+			},
 
 			// String representation
 			sol::meta_function::to_string, [](const Item& item) {

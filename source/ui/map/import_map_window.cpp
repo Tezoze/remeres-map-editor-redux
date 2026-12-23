@@ -145,7 +145,15 @@ void ImportMapWindow::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
 
 		EndModal(1);
 
-		EditorPersistence::importMap(editor, fn, x_offset_ctrl->GetValue(), y_offset_ctrl->GetValue(), house_import_type, spawn_import_type);
+		EditorPersistence::importMap(
+			editor,
+			fn,
+			x_offset_ctrl->GetValue(),
+			y_offset_ctrl->GetValue(),
+			house_import_type,
+			spawn_import_type,
+			true
+		);
 	}
 }
 

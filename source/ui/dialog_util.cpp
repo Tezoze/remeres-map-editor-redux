@@ -187,6 +187,12 @@ long DialogUtil::PopupDialog(wxString title, wxString text, long style, wxString
 	return PopupDialog(static_cast<wxApp*>(wxTheApp)->GetTopWindow(), title, text, style, configsavename, configsavevalue);
 }
 
+bool DialogUtil::ConfirmDialog(const wxString& title, const wxString& text, const wxString& confirm_label) {
+	wxMessageDialog dlg(static_cast<wxApp*>(wxTheApp)->GetTopWindow(), text, title, wxOK | wxCANCEL | wxCANCEL_DEFAULT | wxICON_WARNING);
+	dlg.SetOKLabel(confirm_label);
+	return dlg.ShowModal() == wxID_OK;
+}
+
 void DialogUtil::LoadWarningsDialog(wxWindow* parent, const wxString& title, const std::vector<std::string>& warnings) {
 	if (SplitNonEmptyWarningLines(warnings).empty()) {
 		return;

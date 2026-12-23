@@ -12,20 +12,57 @@
 #include "editor/persistence/editor_persistence.h"
 #include "editor/persistence/map_backup_service.h"
 #include "editor/persistence/map_load_decision.h"
+#include "editor/persistence/save_guard.h"
 #include "editor/selection.h"
 #include "io/iomap.h"
+#include "io/map_xml_io.h"
+#include "lua/lua_script_manager.h"
 #include "map/map.h"
 #include "ui/dialog_util.h"
 #include "ui/gui.h"
 #include "util/file_system.h"
-#include "lua/lua_script_manager.h"
 
-#include <fstream>
+#include <spdlog/spdlog.h>
+#include <algorithm>
 #include <filesystem>
 #include <format>
-#include <algorithm>
+#include <fstream>
+#include <span>
+#include <string_view>
 #include <unordered_map>
-#include <spdlog/spdlog.h>
+
+namespace {
+	// Every file a save replaces or removes, the map itself first.
+	std::vector<std::filesystem::path> filesOfSave(const Map& map, const FileName& map_file) {
+		std::vector<std::filesystem::path> files{map_file.GetFullPath().ToStdWstring()};
+		const auto add = [&](const std::string& companion, std::string_view suffix) {
+			const std::string name = companion.empty() ? nstr(map_file.GetName()) + std::string(suffix) : companion;
+			files.push_back(MapXMLIO::companionPath(map_file, name));
+		};
+		add(map.getHouseFilename(), "-house.xml");
+		if (map.getVersion().otbm == MAP_OTBM_5) {
+			add(map.getMonsterFilename(), "-monster.xml");
+			add(map.getNpcFilename(), "-npc.xml");
+			add(map.getZoneFilename(), "-zones.xml");
+		} else {
+			add(map.getSpawnFilename(), "-spawn.xml");
+		}
+		add(map.getWaypointFilename(), "-waypoint.xml");
+		return files;
+	}
+
+	bool confirmOverwrite(std::span<const std::filesystem::path> changed_files) {
+		if (changed_files.empty()) {
+			return true;
+		}
+		wxString message = "These files are not as the editor last read or wrote them:\n\n";
+		for (const auto& file : changed_files) {
+			message += wxstr(FileSystem::PathToUtf8(file)) + "\n";
+		}
+		message += "\nAnother program may have changed them. Overwrite them with this map?";
+		return DialogUtil::ConfirmDialog("Files changed", message, "Overwrite");
+	}
+} // namespace
 
 void EditorPersistence::loadMap(Editor& editor, const FileName& fn, const MapLoadOptions& load_options) {
 	MapVersion ver;
@@ -102,15 +139,36 @@ bool EditorPersistence::saveMap(Editor& editor, FileName filename, bool showdial
 		save_as = c1 != c2;
 	}
 
+	const FileName map_file(wxstr(savefile));
+	const std::filesystem::path target = map_file.GetFullPath().ToStdWstring();
+	if (const auto reason = WhySaveIsRefused(editor.map.companions, editor.map.opened_from, target)) {
+		DialogUtil::PopupDialog("Map not saved", wxstr(*reason), wxOK | wxICON_ERROR);
+		return false;
+	}
+
 	const std::string prev_filename = editor.map.getFilename();
 	const std::string prev_name = editor.map.getName();
 	const bool prev_unnamed = editor.map.unnamed;
+	const bool prev_changed = editor.map.has_changed;
 	const std::string prev_spawn = editor.map.getSpawnFilename();
 	const std::string prev_monster = editor.map.getMonsterFilename();
 	const std::string prev_npc = editor.map.getNpcFilename();
 	const std::string prev_house = editor.map.getHouseFilename();
 	const std::string prev_zone = editor.map.getZoneFilename();
 	const std::string prev_waypoint = editor.map.getWaypointFilename();
+	const auto restoreNames = [&] {
+		editor.map.filename = prev_filename;
+		editor.map.name = prev_name;
+		editor.map.setSpawnFilename(prev_spawn);
+		editor.map.setMonsterFilename(prev_monster);
+		editor.map.setNpcFilename(prev_npc);
+		editor.map.setHouseFilename(prev_house);
+		editor.map.setZoneFilename(prev_zone);
+		editor.map.setWaypointFilename(prev_waypoint);
+		// The setters above change both.
+		editor.map.unnamed = prev_unnamed;
+		editor.map.has_changed = prev_changed;
+	};
 
 	// If not named yet, propagate the file name to the auxilliary files
 	if (editor.map.unnamed) {
@@ -137,6 +195,14 @@ bool EditorPersistence::saveMap(Editor& editor, FileName filename, bool showdial
 	FileName converter;
 	converter.Assign(wxstr(savefile));
 	std::string map_path = nstr(converter.GetPath(wxPATH_GET_SEPARATOR | wxPATH_GET_VOLUME));
+
+	const std::vector<std::filesystem::path> save_files = filesOfSave(editor.map, map_file);
+	// The dialog that chose a new name has already asked about replacing the map itself.
+	const auto files_to_check = std::span(save_files).subspan(save_as ? 1 : 0);
+	if (!confirmOverwrite(FilesChangedSince(editor.map.file_stamps, files_to_check))) {
+		restoreNames();
+		return false;
+	}
 
 	// Make temporary backups
 	// converter.Assign(wxstr(savefile));
@@ -290,7 +356,10 @@ bool EditorPersistence::saveMap(Editor& editor, FileName filename, bool showdial
 				message += "\nRestart the editor to recover those files, or rename them back manually.";
 				DialogUtil::PopupDialog("Save failed", message, wxOK | wxICON_ERROR);
 			} else if (!cancelled) {
-				DialogUtil::PopupDialog("Error", "Could not save, unable to open target for writing.", wxOK);
+				const wxString cause = mapsaver.getError().empty()
+					? wxString("a file could not be written. The disk may be full or the folder read-only.")
+					: mapsaver.getError() + ".";
+				DialogUtil::PopupDialog("Error", "Could not save: " + cause + " The previous files are back in place.", wxOK);
 			}
 		}
 
@@ -307,15 +376,7 @@ bool EditorPersistence::saveMap(Editor& editor, FileName filename, bool showdial
 
 		// If failure, don't run the rest of the function
 		if (!success) {
-			editor.map.filename = prev_filename;
-			editor.map.name = prev_name;
-			editor.map.unnamed = prev_unnamed;
-			editor.map.setSpawnFilename(prev_spawn);
-			editor.map.setMonsterFilename(prev_monster);
-			editor.map.setNpcFilename(prev_npc);
-			editor.map.setHouseFilename(prev_house);
-			editor.map.setZoneFilename(prev_zone);
-			editor.map.setWaypointFilename(prev_waypoint);
+			restoreNames();
 			return false;
 		}
 	}
@@ -377,6 +438,8 @@ bool EditorPersistence::saveMap(Editor& editor, FileName filename, bool showdial
 		std::remove(backup_waypoint.c_str());
 	}
 
+	// The names again, because the writers fill in empty ones.
+	RefreshStamps(editor.map.file_stamps, filesOfSave(editor.map, map_file));
 	editor.map.clearChanges();
 	return true;
 }
@@ -575,7 +638,15 @@ void EditorPersistence::importSpawns(Editor& editor, Map& imported_map, const Po
 	}
 }
 
-bool EditorPersistence::importMap(Editor& editor, FileName filename, int import_x_offset, int import_y_offset, ImportType house_import_type, ImportType spawn_import_type) {
+bool EditorPersistence::importMap(
+	Editor& editor,
+	FileName filename,
+	int import_x_offset,
+	int import_y_offset,
+	ImportType house_import_type,
+	ImportType spawn_import_type,
+	bool showdialog
+) {
 	editor.selection.clear();
 	editor.actionQueue->clear();
 
@@ -590,7 +661,9 @@ bool EditorPersistence::importMap(Editor& editor, FileName filename, int import_
 
 	Position offset(import_x_offset, import_y_offset, 0);
 
-	g_gui.CreateLoadBar("Merging maps...");
+	if (showdialog) {
+		g_gui.CreateLoadBar("Merging maps...");
+	}
 
 	std::unordered_map<uint32_t, uint32_t> town_id_map;
 	town_id_map.reserve(imported_map.towns.count());
@@ -740,10 +813,14 @@ bool EditorPersistence::importMap(Editor& editor, FileName filename, int import_
 		editor.map.rebuildZoneIndex();
 	}
 
-	g_gui.DestroyLoadBar();
+	if (showdialog) {
+		g_gui.DestroyLoadBar();
+	}
 
 	editor.map.setWidth(newsize_x);
 	editor.map.setHeight(newsize_y);
+	editor.map.doChange();
+	editor.notifyStateChange();
 	DialogUtil::PopupDialog("Success", "Map imported successfully, " + std::to_string(discarded_tiles) + " tiles were discarded as invalid.", wxOK);
 
 	g_gui.RefreshPalettes();

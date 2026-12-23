@@ -476,7 +476,11 @@ public:
 	DiskNodeFileWriteHandle(const std::string& name, const std::string& identifier);
 	~DiskNodeFileWriteHandle() override;
 
+	// The last bytes reach the disk only here, so check isOk() after it.
 	void close() override;
+	bool isOk() override {
+		return error_code == FILE_NO_ERROR;
+	}
 
 protected:
 	bool renewCache() override;

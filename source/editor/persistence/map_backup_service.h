@@ -25,10 +25,10 @@ public:
 	/// Generates a standardized timestamp string formatted as YYYYMMDD_HHMMSS (or YYYY-MM-DD-HH-MM-SS if not compact).
 	static std::string GenerateTimestampString(bool compact = true);
 
-	/// Writes the crash recovery marker (.saving.txt) with tracked backup files.
+	/// Writes this editor's crash recovery marker with tracked backup files.
 	static void WriteCrashMarker(const std::vector<std::string>& files);
 
-	/// Clears the crash recovery marker file (.saving.txt).
+	/// Clears this editor's crash recovery marker.
 	static void ClearCrashMarker();
 };
 

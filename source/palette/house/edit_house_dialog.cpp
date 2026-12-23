@@ -166,7 +166,7 @@ void EditHouseDialog::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
 			}
 
 			uint32_t old_house_id = what_house->getID();
-			map->convertHouseTiles(old_house_id, new_house_id);
+			map->convertHouseTiles(old_house_id, new_house_id, true);
 			map->houses.changeId(what_house, new_house_id);
 		}
 
@@ -177,10 +177,7 @@ void EditHouseDialog::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
 		}
 		int new_town_id = town_ids_[selection];
 
-		what_house->name = nstr(house_name);
-		what_house->rent = new_house_rent;
-		what_house->guildhall = guildhall_field->GetValue();
-		what_house->townid = new_town_id;
+		what_house->setDetails(nstr(house_name), new_house_rent, guildhall_field->GetValue(), new_town_id);
 
 		EndModal(1);
 	}

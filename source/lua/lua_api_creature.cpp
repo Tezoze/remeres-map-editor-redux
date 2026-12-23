@@ -49,10 +49,12 @@ namespace LuaAPI {
 			"spawnTime", sol::property([](Creature* c) -> int { return c ? c->getSpawnTime() : 0; }, [](Creature* c, int time) {
 				if (c) {
 					c->setSpawnTime(time < 0 ? 0 : time);
+					markMapChanged();
 				} }),
 			"direction", sol::property([](Creature* c) -> int { return c ? static_cast<int>(c->getDirection()) : 0; }, [](Creature* c, int dir) {
 				if (c && dir >= DIRECTION_FIRST && dir <= DIRECTION_LAST) {
 					c->setDirection(static_cast<Direction>(dir));
+					markMapChanged();
 				} }),
 
 			// Selection
@@ -87,11 +89,13 @@ namespace LuaAPI {
 			"size", sol::property([](Spawn* s) -> int { return s ? s->getSize() : 0; }, [](Spawn* s, int size) {
 				if (s && size > 0 && size < 100) {
 					s->setSize(size);
+					markMapChanged();
 				} }),
 			// Alias for size
 			"radius", sol::property([](Spawn* s) -> int { return s ? s->getSize() : 0; }, [](Spawn* s, int size) {
 				if (s && size > 0 && size < 100) {
 					s->setSize(size);
+					markMapChanged();
 				} }),
 
 			// Selection

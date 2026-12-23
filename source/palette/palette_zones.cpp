@@ -840,6 +840,7 @@ void ZonePalettePanel::OnClickAddZone() {
 		return;
 	}
 
+	g_gui.UpdateTitle();
 	SelectZoneById(id, -1);
 	OnUpdate();
 }
@@ -856,6 +857,7 @@ void ZonePalettePanel::OnClickRenameZone() {
 		g_gui.SetStatusText("A zone with this name already exists.");
 		return;
 	}
+	g_gui.UpdateTitle();
 
 	OnUpdate();
 }
@@ -878,6 +880,7 @@ void ZonePalettePanel::OnClickRemoveZone() {
 
 	const uint16_t id = selected_zone_id_;
 	map_->removeZone(id);
+	g_gui.UpdateTitle();
 	selected_zone_id_ = 0;
 	selected_cluster_ = -1;
 

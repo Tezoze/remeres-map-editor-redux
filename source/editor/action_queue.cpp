@@ -96,7 +96,7 @@ void ActionQueue::addBatch(std::unique_ptr<BatchAction> batch, int stacking_dela
 	batch->commit();
 
 	// Update title and notify state change if map changed
-	if (editor.map.doChange()) {
+	if (batch->getType() != ACTION_SELECT && editor.map.doChange()) {
 		editor.notifyStateChange();
 	}
 
@@ -158,6 +158,9 @@ void ActionQueue::undo() {
 		current--;
 		BatchAction* batch = actions[current].get();
 		batch->undo();
+		if (batch->getType() != ACTION_SELECT) {
+			editor.map.doChange();
+		}
 		editor.notifyStateChange();
 		g_luaScripts.emit("actionChange");
 	}
@@ -167,6 +170,9 @@ void ActionQueue::redo() {
 	if (current < actions.size()) {
 		BatchAction* batch = actions[current].get();
 		batch->redo();
+		if (batch->getType() != ACTION_SELECT) {
+			editor.map.doChange();
+		}
 		current++;
 		editor.notifyStateChange();
 		g_luaScripts.emit("actionChange");

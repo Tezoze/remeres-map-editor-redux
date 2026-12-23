@@ -40,6 +40,8 @@ namespace LuaAPI {
 
 	// Called by tile modification functions to track changes
 	void markTileForUndo(Tile* tile, bool originallyExisted = true);
+	// For edits that no transaction records
+	void markMapChanged();
 
 	void registerColor(sol::state& lua);
 	void registerCreature(sol::state& lua);

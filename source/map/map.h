@@ -19,6 +19,9 @@
 #define RME_MAP_H_
 
 #include <cstdint>
+#include <filesystem>
+#include <vector>
+#include "editor/persistence/save_guard.h"
 #include "map/map_storage_format.h"
 #include "map/basemap.h"
 #include "map/tile.h"
@@ -47,7 +50,7 @@ public:
 	// Operations on the entire map
 	void cleanInvalidTiles(bool showdialog = false);
 	void cleanInvalidZones(bool showdialog = false);
-	void convertHouseTiles(uint32_t fromId, uint32_t toId);
+	void convertHouseTiles(uint32_t fromId, uint32_t toId, bool showdialog = false);
 	void updateTownIdForHouses(uint32_t old_town_id, uint32_t new_town_id);
 
 	// Save a bmp image of the minimap
@@ -226,6 +229,11 @@ public:
 	Houses houses;
 	Spawns spawns;
 
+	// What the save guard needs to know about the files of this map
+	std::vector<FileStamp> file_stamps;
+	std::vector<CompanionFile> companions;
+	std::filesystem::path opened_from;
+
 protected:
 	bool has_changed; // If the map has changed
 	bool unnamed; // If the map has yet to receive a name
@@ -362,6 +370,9 @@ inline int64_t RemoveItemOnMap(Map& map, RemoveIfType& condition, bool selectedO
 			return false;
 		});
 	});
+	if (removed > 0) {
+		map.doChange();
+	}
 	return removed;
 }
 

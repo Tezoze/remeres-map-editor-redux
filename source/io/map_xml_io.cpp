@@ -18,8 +18,9 @@
 #include <spdlog/spdlog.h>
 #include <algorithm>
 #include <chrono>
-#include <format>
 #include <filesystem>
+#include <format>
+#include <fstream>
 #include <ranges>
 
 std::pair<std::string, std::string> MapXMLIO::normalizeMapFilePaths(const wxFileName& dir, const std::string& filename) {
@@ -44,6 +45,10 @@ std::pair<std::string, std::string> MapXMLIO::normalizeMapFilePaths(const wxFile
 	return { utf8_path, encoded_path };
 }
 
+std::filesystem::path MapXMLIO::companionPath(const wxFileName& map_file, const std::string& filename) {
+	return wxstr(normalizeMapFilePaths(map_file, filename).first).ToStdWstring();
+}
+
 namespace {
 	enum class CreatureFilter {
 		All,
@@ -66,14 +71,19 @@ namespace {
 	}
 
 	bool saveXMLFile(const pugi::xml_document& doc, const std::string& path_utf8, const std::string& path_local) {
-		std::error_code ec;
 #if defined(_WIN32)
-		std::filesystem::create_directories(std::filesystem::path(wxstr(path_utf8).wc_str()).parent_path(), ec);
-		return doc.save_file(wxstr(path_utf8).wc_str(), "\t", pugi::format_default, pugi::encoding_utf8);
+		const std::filesystem::path path(wxstr(path_utf8).ToStdWstring());
 #else
-		std::filesystem::create_directories(std::filesystem::path(path_utf8).parent_path(), ec);
-		return doc.save_file(path_utf8.c_str(), "\t", pugi::format_default, pugi::encoding_utf8);
+		const std::filesystem::path path(path_utf8);
 #endif
+		std::error_code ec;
+		std::filesystem::create_directories(path.parent_path(), ec);
+
+		// xml_document::save_file does not notice a disk that is full when the file is closed.
+		std::ofstream file(path, std::ios::binary);
+		doc.save(file, "\t", pugi::format_default, pugi::encoding_utf8);
+		file.close();
+		return !file.fail();
 	}
 
 	// OTBM 5 splits spawns into a monster file and an NPC file, each with its own tag names

@@ -61,6 +61,14 @@ namespace {
         return selectedId ? ClientVersion::get(*selectedId) : nullptr;
     }
 
+	void ConvertMap(Map& map, const MapVersion& to) {
+		const MapVersion from = map.getVersion();
+		map.convert(to, true);
+		if (from.otbm != to.otbm || from.client != to.client || from.items_major != to.items_major) {
+			map.doChange();
+		}
+	}
+
 } // namespace
 
 bool MapVersionChanger::changeMapVersion(wxWindow* parent, Editor& editor, MapVersion new_ver, const ClientVersionID& preferred_client_id)
@@ -108,7 +116,7 @@ bool MapVersionChanger::changeMapVersion(wxWindow* parent, Editor& editor, MapVe
 			foreach_TileOnMap(map, conversion_context);
 
 			// Perform the conversion
-			map.convert(new_ver, true);
+			ConvertMap(map, new_ver);
 
 			// Load the new version
             ClientVersion* target = ResolveConversionTarget(new_ver, preferred_client_id);
@@ -155,10 +163,10 @@ bool MapVersionChanger::changeMapVersion(wxWindow* parent, Editor& editor, MapVe
 			DialogUtil::LoadWarningsDialog(parent, "Warnings", warnings);
             editor.selection.clear();
             editor.actionQueue->clear();
-            map.convert(new_ver, true);
+			ConvertMap(map, new_ver);
 		}
 	} else {
-		map.convert(new_ver, true);
+		ConvertMap(map, new_ver);
 	}
 	return true;
 }
