@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<tileset name="Quest Assets">
+    <item fromid="3204" toid="3208" />
+    <item id="3212" />
+    <item fromid="3214" toid="3228" />
+    <item fromid="3231" toid="3241" />
+    <item id="3243" />
+    <item fromid="3247" toid="3248" />
+    <item fromid="3250" toid="3252" />
+    <item fromid="3255" toid="3263" />
+    <item fromid="4827" toid="4829" />
+    <item fromid="4831" toid="4832" />
+    <item fromid="4834" toid="4838" />
+    <item fromid="4840" toid="4853" />
+    <item fromid="4863" toid="4872" />
+    <item fromid="4994" toid="4996" />
+    <item id="5089" />
+</tileset>

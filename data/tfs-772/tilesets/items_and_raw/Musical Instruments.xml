@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<tileset name="Musical Instruments">
+    <item fromid="2948" toid="2958" />
+    <item fromid="2965" toid="2966" />
+</tileset>

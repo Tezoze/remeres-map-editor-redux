@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<tileset name="Special">
+    <item fromid="419" toid="420" />
+    <item fromid="424" toid="425" />
+    <item fromid="430" toid="431" />
+    <item fromid="452" toid="453" />
+    <item id="470" />
+    <item fromid="478" toid="481" />
+    <item fromid="563" toid="564" />
+    <item fromid="596" toid="599" />
+    <item id="615" />
+    <item fromid="2144" toid="2148" />
+    <item id="2187" />
+    <item id="2598" />
+    <item id="2605" />
+    <item fromid="2772" toid="2773" />
+    <item id="2927" />
+    <item id="3103" />
+    <item id="3244" />
+    <item fromid="3497" toid="3508" />
+    <item fromid="4609" toid="4614" />
+    <item fromid="4809" toid="4814" />
+    <item fromid="4817" toid="4820" />
+    <item id="5021" />
+</tileset>

@@ -1,0 +1,312 @@
+<?xml version="1.0" encoding="utf-8"?>
+<materials>
+    <border id="1">
+        <borderitem edge="n" item="357" />
+        <borderitem edge="s" item="356" />
+        <borderitem edge="e" item="358" />
+        <borderitem edge="w" item="359" />
+        <borderitem edge="cse" item="360" />
+        <borderitem edge="csw" item="361" />
+        <borderitem edge="cne" item="363" />
+        <borderitem edge="cnw" item="362" />
+        <borderitem edge="dsw" item="365" />
+        <borderitem edge="dse" item="364" />
+        <borderitem edge="dne" item="367" />
+        <borderitem edge="dnw" item="366" />
+    </border>
+    <border id="2">
+        <borderitem edge="s" item="374" />
+        <borderitem edge="n" item="373" />
+        <borderitem edge="w" item="375" />
+        <borderitem edge="e" item="376" />
+        <borderitem edge="dnw" item="377" />
+        <borderitem edge="dne" item="378" />
+        <borderitem edge="dsw" item="380" />
+        <borderitem edge="dse" item="379" />
+        <borderitem edge="cne" item="382" />
+        <borderitem edge="cnw" item="381" />
+        <borderitem edge="csw" item="384" />
+        <borderitem edge="cse" item="383" />
+    </border>
+    <border id="3">
+        <borderitem edge="s" item="439" />
+        <borderitem edge="n" item="440" />
+        <borderitem edge="w" item="442" />
+        <borderitem edge="e" item="441" />
+        <borderitem edge="dnw" item="445" />
+        <borderitem edge="dne" item="446" />
+        <borderitem edge="dsw" item="444" />
+        <borderitem edge="dse" item="443" />
+        <borderitem edge="cne" item="450" />
+        <borderitem edge="cnw" item="449" />
+        <borderitem edge="cse" item="447" />
+        <borderitem edge="csw" item="448" />
+    </border>
+    <border id="4">
+        <borderitem edge="s" item="455" />
+        <borderitem edge="n" item="456" />
+        <borderitem edge="w" item="457" />
+        <borderitem edge="e" item="458" />
+        <borderitem edge="dnw" item="459" />
+        <borderitem edge="dne" item="460" />
+        <borderitem edge="dsw" item="461" />
+        <borderitem edge="dse" item="462" />
+    </border>
+    <border id="5">
+        <borderitem edge="s" item="925" />
+        <borderitem edge="n" item="924" />
+        <borderitem edge="w" item="926" />
+        <borderitem edge="e" item="927" />
+        <borderitem edge="dnw" item="928" />
+        <borderitem edge="dne" item="929" />
+        <borderitem edge="dsw" item="931" />
+        <borderitem edge="dse" item="930" />
+        <borderitem edge="cne" item="933" />
+        <borderitem edge="cnw" item="932" />
+        <borderitem edge="cse" item="934" />
+        <borderitem edge="csw" item="935" />
+    </border>
+    <border id="6">
+        <borderitem edge="s" item="1082" />
+        <borderitem edge="e" item="1081" />
+        <borderitem edge="dne" item="1081" />
+        <borderitem edge="dsw" item="1082" />
+        <borderitem edge="dse" item="1085" />
+    </border>
+    <border id="7">
+        <borderitem edge="s" item="1102" />
+        <borderitem edge="n" item="1100" />
+        <borderitem edge="w" item="1103" />
+        <borderitem edge="e" item="1101" />
+        <borderitem edge="dnw" item="1108" />
+        <borderitem edge="dne" item="1109" />
+        <borderitem edge="dsw" item="1111" />
+        <borderitem edge="dse" item="1110" />
+        <borderitem edge="cne" item="1105" />
+        <borderitem edge="cnw" item="1104" />
+        <borderitem edge="cse" item="1106" />
+        <borderitem edge="csw" item="1107" />
+    </border>
+    <border id="8">
+        <borderitem edge="s" item="1153" />
+        <borderitem edge="e" item="1154" />
+        <borderitem edge="cse" item="1155" />
+    </border>
+    <border id="9">
+        <borderitem edge="s" item="1166" />
+        <borderitem edge="w" item="1160" />
+        <borderitem edge="e" item="1157" />
+        <borderitem edge="cse" item="1162" />
+        <borderitem edge="csw" item="1165" />
+    </border>
+    <border id="10">
+        <borderitem edge="s" item="1163" />
+        <borderitem edge="w" item="1160" />
+        <borderitem edge="e" item="1157" />
+        <borderitem edge="cse" item="1162" />
+        <borderitem edge="csw" item="1165" />
+    </border>
+    <border id="11">
+        <borderitem edge="s" item="1164" />
+        <borderitem edge="w" item="1160" />
+        <borderitem edge="e" item="1157" />
+        <borderitem edge="cse" item="1162" />
+        <borderitem edge="csw" item="1165" />
+    </border>
+    <border id="12">
+        <borderitem edge="s" item="1167" />
+        <borderitem edge="n" item="1170" />
+        <borderitem edge="e" item="1173" />
+        <borderitem edge="cne" item="1175" />
+        <borderitem edge="cse" item="1172" />
+    </border>
+    <border id="13">
+        <borderitem edge="s" item="1167" />
+        <borderitem edge="n" item="1170" />
+        <borderitem edge="e" item="1176" />
+        <borderitem edge="cne" item="1175" />
+        <borderitem edge="cse" item="1172" />
+    </border>
+    <border id="14">
+        <borderitem edge="s" item="1167" />
+        <borderitem edge="n" item="1170" />
+        <borderitem edge="e" item="1174" />
+        <borderitem edge="cne" item="1175" />
+        <borderitem edge="cse" item="1172" />
+    </border>
+    <border id="15">
+        <borderitem edge="s" item="1177" />
+        <borderitem edge="n" item="1181" />
+        <borderitem edge="e" item="1183" />
+        <borderitem edge="cne" item="1186" />
+        <borderitem edge="cse" item="1182" />
+    </border>
+    <border id="16">
+        <borderitem edge="s" item="1177" />
+        <borderitem edge="n" item="1181" />
+        <borderitem edge="e" item="1184" />
+        <borderitem edge="cne" item="1186" />
+        <borderitem edge="cse" item="1182" />
+    </border>
+    <border id="17">
+        <borderitem edge="s" item="1177" />
+        <borderitem edge="n" item="1181" />
+        <borderitem edge="e" item="1185" />
+        <borderitem edge="cne" item="1186" />
+        <borderitem edge="cse" item="1182" />
+    </border>
+    <border id="18">
+        <borderitem edge="s" item="1195" />
+        <borderitem edge="w" item="1191" />
+        <borderitem edge="e" item="1187" />
+        <borderitem edge="cse" item="1192" />
+        <borderitem edge="csw" item="1196" />
+    </border>
+    <border id="19">
+        <borderitem edge="s" item="1194" />
+        <borderitem edge="w" item="1191" />
+        <borderitem edge="e" item="1187" />
+        <borderitem edge="cse" item="1192" />
+        <borderitem edge="csw" item="1196" />
+    </border>
+    <border id="20">
+        <borderitem edge="s" item="1193" />
+        <borderitem edge="w" item="1191" />
+        <borderitem edge="e" item="1187" />
+        <borderitem edge="cse" item="1192" />
+        <borderitem edge="csw" item="1196" />
+    </border>
+    <border id="21">
+        <borderitem edge="s" item="1319" />
+        <borderitem edge="n" item="1317" />
+        <borderitem edge="w" item="1320" />
+        <borderitem edge="e" item="1318" />
+        <borderitem edge="dnw" item="1325" />
+        <borderitem edge="dne" item="1326" />
+        <borderitem edge="dsw" item="1328" />
+        <borderitem edge="dse" item="1327" />
+        <borderitem edge="cne" item="1322" />
+        <borderitem edge="cnw" item="1321" />
+        <borderitem edge="cse" item="1323" />
+        <borderitem edge="csw" item="1324" />
+    </border>
+    <border id="22">
+        <borderitem edge="s" item="491" />
+        <borderitem edge="n" item="492" />
+        <borderitem edge="w" item="494" />
+        <borderitem edge="e" item="493" />
+        <borderitem edge="dnw" item="495" />
+        <borderitem edge="dne" item="496" />
+        <borderitem edge="dsw" item="497" />
+        <borderitem edge="dse" item="498" />
+        <borderitem edge="cne" item="489" />
+        <borderitem edge="cnw" item="490" />
+        <borderitem edge="cse" item="487" />
+        <borderitem edge="csw" item="488" />
+    </border>
+    <border id="23">
+        <borderitem edge="s" item="533" />
+        <borderitem edge="e" item="531" />
+        <borderitem edge="dse" item="529" />
+        <borderitem edge="cse" item="536" />
+    </border>
+    <border id="24">
+        <borderitem edge="s" item="534" />
+        <borderitem edge="e" item="532" />
+        <borderitem edge="dse" item="530" />
+        <borderitem edge="cse" item="536" />
+    </border>
+    <border id="25">
+        <borderitem edge="s" item="527" />
+        <borderitem edge="n" item="521" />
+        <borderitem edge="w" item="523" />
+        <borderitem edge="e" item="525" />
+        <borderitem edge="dsw" item="526" />
+        <borderitem edge="dse" item="528" />
+        <borderitem edge="dnw" item="520" />
+        <borderitem edge="dne" item="522" />
+    </border>
+    <border id="26">
+        <borderitem edge="s" item="545" />
+        <borderitem edge="n" item="541" />
+        <borderitem edge="w" item="542" />
+        <borderitem edge="e" item="544" />
+        <borderitem edge="dsw" item="539" />
+        <borderitem edge="dse" item="540" />
+        <borderitem edge="dnw" item="537" />
+        <borderitem edge="dne" item="538" />
+    </border>
+    <border id="27">
+        <borderitem edge="s" item="571" />
+        <borderitem edge="n" item="572" />
+    </border>
+    <border id="28">
+        <borderitem edge="s" item="574" />
+        <borderitem edge="n" item="587" />
+        <borderitem edge="w" item="581" />
+        <borderitem edge="e" item="580" />
+        <borderitem edge="dnw" item="584" />
+        <borderitem edge="dne" item="583" />
+        <borderitem edge="dsw" item="578" />
+        <borderitem edge="dse" item="577" />
+        <borderitem edge="cne" item="582" />
+        <borderitem edge="cnw" item="585" />
+        <borderitem edge="cse" item="573" />
+        <borderitem edge="csw" item="575" />
+    </border>
+    <border id="29">
+        <borderitem edge="cne" item="586" />
+        <borderitem edge="cnw" item="588" />
+        <borderitem edge="cse" item="576" />
+        <borderitem edge="csw" item="579" />
+    </border>
+    <border id="30">
+        <borderitem edge="s" item="589" />
+        <borderitem edge="n" item="590" />
+        <borderitem edge="w" item="592" />
+        <borderitem edge="e" item="591" />
+    </border>
+    <border id="31">
+        <borderitem edge="s" item="1060" />
+        <borderitem edge="n" item="1061" />
+        <borderitem edge="w" item="1059" />
+        <borderitem edge="e" item="1058" />
+        <borderitem edge="dnw" item="1065" />
+        <borderitem edge="dne" item="1064" />
+        <borderitem edge="dsw" item="1063" />
+        <borderitem edge="dse" item="1062" />
+        <borderitem edge="cne" item="1056" />
+        <borderitem edge="cnw" item="1057" />
+        <borderitem edge="cse" item="1054" />
+        <borderitem edge="csw" item="1055" />
+    </border>
+    <border id="32">
+        <borderitem edge="s" item="1199" />
+        <borderitem edge="n" item="1202" />
+        <borderitem edge="w" item="1205" />
+        <borderitem edge="e" item="1204" />
+        <borderitem edge="dnw" item="1209" />
+        <borderitem edge="dne" item="1208" />
+        <borderitem edge="dsw" item="1207" />
+        <borderitem edge="dse" item="1206" />
+        <borderitem edge="cne" item="1201" />
+        <borderitem edge="cnw" item="1203" />
+        <borderitem edge="cse" item="1198" />
+        <borderitem edge="csw" item="1200" />
+    </border>
+    <border id="35">
+        <borderitem edge="s" item="1084" />
+        <borderitem edge="e" item="1083" />
+        <borderitem edge="dne" item="1086" />
+    </border>
+    <border id="54">
+        <borderitem edge="s" item="568" />
+        <borderitem edge="e" item="569" />
+        <borderitem edge="cse" item="570" />
+    </border>
+    <border id="55">
+        <borderitem edge="s" item="565" />
+        <borderitem edge="e" item="535" />
+        <borderitem edge="cse" item="536" />
+    </border>
+</materials>

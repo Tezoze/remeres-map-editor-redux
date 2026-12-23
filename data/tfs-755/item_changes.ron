@@ -1,0 +1,24 @@
+// Shallow water without a picture in the 7.55 client, drawn as the shallow water 618.
+ItemChanges(
+    changed: [
+        Change(id: 4597, disguise: 618),
+        Change(id: 4598, disguise: 618),
+        Change(id: 4599, disguise: 618),
+        Change(id: 4600, disguise: 618),
+        Change(id: 4601, disguise: 618),
+        Change(id: 4602, disguise: 618),
+        Change(id: 4609, disguise: 618),
+        Change(id: 4610, disguise: 618),
+        Change(id: 4611, disguise: 618),
+        Change(id: 4612, disguise: 618),
+        Change(id: 4613, disguise: 618),
+        Change(id: 4614, disguise: 618),
+        Change(id: 4615, disguise: 618),
+        Change(id: 4616, disguise: 618),
+        Change(id: 4617, disguise: 618),
+        Change(id: 4618, disguise: 618),
+        Change(id: 4619, disguise: 618),
+        Change(id: 4620, disguise: 618),
+    ],
+    added: [],
+)

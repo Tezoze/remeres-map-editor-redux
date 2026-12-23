@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<tileset name="Weapons - Distance">
+    <item id="1781" />
+    <item id="3277" />
+    <item id="3287" />
+    <item id="3298" />
+    <item id="3347" />
+    <item fromid="3349" toid="3350" />
+</tileset>

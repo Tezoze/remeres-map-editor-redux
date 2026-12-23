@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<tileset name="Corpses">
+    <item fromid="3987" toid="4303" />
+    <item fromid="4310" toid="4392" />
+    <item fromid="4991" toid="4993" />
+    <item id="5013" />
+</tileset>

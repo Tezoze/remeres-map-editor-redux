@@ -229,11 +229,11 @@ Rules:
 
 `data/tfs-755/item_changes.ron` is written by hand and never generated. It is the last overlay for this client and holds `Change(id: N, disguise: 618)` for N = 4597 to 4602, 4609 to 4614 and 4615 to 4620.
 
-- [ ] **Step 1: Write the failing unit tests** on small XML snippets: one per rule above, plus `changed_file_is_not_overwritten` and `unmapped_id_stops`.
-- [ ] **Step 2: Run and see them fail.** `python3 -m unittest tools/tfs_rust/test_generate_brush_data.py`
-- [ ] **Step 3: Implement the generator.**
-- [ ] **Step 4: Run and see them pass,** then generate both folders from the real files.
-- [ ] **Step 5: Check the result.** The script prints, and exits non-zero unless: 772 has 55 borders and 488 brush names (489 elements: `ice` is declared empty first and must stay so) with 0 unresolved ids; 755 has 0 ids outside its limit, no empty brush and no tileset entry without a brush; no id lies in two ground, wall, table or carpet brushes.
+- [x] **Step 1: Write the failing unit tests** on small XML snippets: one per rule above, plus `changed_file_is_not_overwritten` and `unmapped_id_stops`.
+- [x] **Step 2: Run and see them fail.** `python3 -m unittest tools/tfs_rust/test_generate_brush_data.py`
+- [x] **Step 3: Implement the generator.**
+- [x] **Step 4: Run and see them pass,** then generate both folders from the real files.
+- [x] **Step 5: Check the result.** The script prints, and exits non-zero unless: 772 has 55 borders and 488 brush names (489 elements: `ice` is declared empty first and must stay so) with 0 unresolved ids; 755 has 0 ids outside its limit, no empty brush and no tileset entry without a brush; no id lies in two ground, wall, table or carpet brushes.
 
 ### Task 6: The `dat_ron` item mode
 

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<tileset name="Equipment">
+    <item id="3011" />
+    <item id="3022" />
+    <item id="3059" />
+    <item id="3079" />
+    <item id="3101" />
+    <item id="3210" />
+    <item fromid="3229" toid="3230" />
+    <item id="3246" />
+    <item fromid="3351" toid="3445" />
+    <item fromid="3549" toid="3576" />
+</tileset>

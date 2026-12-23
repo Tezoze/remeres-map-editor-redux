@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<tileset name="Decorations">
+    <item fromid="2386" toid="2401" />
+    <item id="2632" />
+    <item id="2635" />
+    <item fromid="2638" toid="2641" />
+    <item id="2644" />
+    <item id="2647" />
+    <item id="2650" />
+    <item id="2653" />
+    <item id="2656" />
+    <item id="2659" />
+    <item id="2664" />
+    <item fromid="2667" toid="2668" />
+    <item fromid="2905" toid="2906" />
+    <item fromid="2932" toid="2933" />
+    <item id="2974" />
+    <item fromid="2977" toid="2978" />
+    <item fromid="2980" toid="2981" />
+    <item fromid="2983" toid="2985" />
+    <item fromid="2988" toid="2996" />
+    <item fromid="3001" toid="3002" />
+    <item id="3209" />
+    <item id="3213" />
+    <item id="3242" />
+    <item id="3254" />
+    <item id="5080" />
+</tileset>

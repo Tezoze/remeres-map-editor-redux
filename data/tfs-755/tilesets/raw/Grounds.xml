@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<tileset name="Grounds">
+    <item fromid="100" toid="101" />
+    <item fromid="103" toid="104" />
+    <item id="106" />
+    <item fromid="108" toid="109" />
+    <item id="194" />
+    <item id="231" />
+    <item id="280" />
+    <item fromid="351" toid="355" />
+    <item id="368" />
+    <item fromid="408" toid="410" />
+    <item fromid="415" toid="418" />
+    <item fromid="422" toid="423" />
+    <item id="429" />
+    <item id="436" />
+    <item id="454" />
+    <item fromid="463" toid="464" />
+    <item id="486" />
+    <item fromid="499" toid="528" />
+    <item fromid="537" toid="562" />
+    <item id="622" />
+    <item fromid="727" toid="730" />
+    <item fromid="799" toid="800" />
+    <item fromid="837" toid="840" />
+    <item id="870" />
+    <item id="923" />
+    <item fromid="936" toid="937" />
+    <item id="950" />
+    <item id="952" />
+    <item fromid="1019" toid="1021" />
+    <item fromid="1127" toid="1128" />
+    <item id="1771" />
+    <item fromid="4597" toid="4602" />
+</tileset>
