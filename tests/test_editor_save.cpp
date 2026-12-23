@@ -7,6 +7,7 @@
 #include "editor/persistence/map_backup_service.h"
 #include "editor/persistence/save_guard.h"
 #include "io/iomap_otbm.h"
+#include "io/map_xml_io.h"
 #include "item_definitions/core/item_definition_store.h"
 #include "map/map.h"
 #include "support/dialog_answers.h"
@@ -22,6 +23,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 Application& wxGetApp() {
@@ -34,20 +36,6 @@ void Application::Unload() {}
 namespace fs = std::filesystem;
 
 namespace {
-
-	// wxWidgets complains about a file name with a folder in it before it leaves the folder out.
-	class IgnoreAsserts {
-	public:
-		IgnoreAsserts() = default;
-		IgnoreAsserts(const IgnoreAsserts&) = delete;
-		IgnoreAsserts& operator=(const IgnoreAsserts&) = delete;
-		~IgnoreAsserts() {
-			wxSetAssertHandler(previous);
-		}
-
-	private:
-		wxAssertHandler_t previous = wxSetAssertHandler(nullptr);
-	};
 
 	struct SaveFixture {
 		fs::path root = fs::temp_directory_path() / std::format("rme-editor-save-{}", CrashMarker::CurrentProcessId());
@@ -302,7 +290,6 @@ TEST_CASE("failed_save_puts_the_old_files_back", "[editor_save]") {
 
 TEST_CASE("failed_save_puts_back_the_companion_the_writer_replaced", "[editor_save]") {
 	SaveFixture fixture;
-	const IgnoreAsserts ignore_asserts;
 	g_settings.setInteger(Config::WAYPOINT_STORAGE_FORMAT, static_cast<int>(Config::WaypointStorageFormat::BOTH));
 	Editor editor(fixture.copybuffer, fixture.version);
 	REQUIRE(save(editor, fixture.maps / "a.otbm"));
@@ -328,9 +315,18 @@ TEST_CASE("failed_save_puts_back_the_companion_the_writer_replaced", "[editor_sa
 	CHECK_FALSE(fixture.hasMarker());
 }
 
+TEST_CASE("companion_path_leaves_out_folders", "[editor_save]") {
+	const FileName map(wxString("/maps/a.otbm"));
+	for (const std::string name : {"h.xml", "sub/h.xml", "../h.xml", "/other/h.xml", "./h.xml", "sub/../h.xml"}) {
+		INFO(name);
+		CHECK(MapXMLIO::companionPath(map, name) == fs::path("/maps/h.xml"));
+	}
+	CHECK(MapXMLIO::companionPath(map, "h.") == fs::path("/maps/h."));
+	CHECK(MapXMLIO::companionPath(map, "sub/a.b.xml") == fs::path("/maps/a.b.xml"));
+}
+
 TEST_CASE("save_never_touches_the_folder_in_a_companion_name", "[editor_save]") {
 	SaveFixture fixture;
-	const IgnoreAsserts ignore_asserts;
 	Editor editor(fixture.copybuffer, fixture.version);
 	REQUIRE(save(editor, fixture.maps / "a.otbm"));
 	write(fixture.maps / "sub" / "h.xml", "never touched");
@@ -420,6 +416,45 @@ TEST_CASE("save_stops_when_a_backup_cannot_be_made", "[editor_save]") {
 	CHECK(save(editor));
 	CHECK(dialogs.messages.empty());
 	CHECK(read(fixture.maps / "a.otbm").contains("second"));
+}
+
+TEST_CASE("save_stops_when_two_files_need_the_same_backup", "[editor_save]") {
+	SaveFixture fixture;
+	Editor editor(fixture.copybuffer, fixture.version);
+	REQUIRE(save(editor, fixture.maps / "a.otbm"));
+	const std::string map_before = read(fixture.maps / "a.otbm");
+
+	// The backup of h.xml and of h.dat is h.xml~, which can also be a companion itself.
+	const auto [houses, spawns] = GENERATE(
+		std::pair<std::string, std::string>{"h.xml", "h.dat"},
+		std::pair<std::string, std::string>{"h.xml", "h.xml~"},
+		std::pair<std::string, std::string>{"h.xml~", "h.xml"}
+	);
+	// A companion named h.xml~ needs that name even when the save is the first to write it.
+	const std::string missing = GENERATE("", "h.xml~");
+	INFO(houses << " and " << spawns << ", missing: " << missing);
+	const std::string houses_before = houses == missing ? "" : "houses before";
+	const std::string spawns_before = spawns == missing ? "" : "spawns before";
+	if (houses != missing) {
+		write(fixture.maps / houses, houses_before);
+	}
+	if (spawns != missing) {
+		write(fixture.maps / spawns, spawns_before);
+	}
+	editor.map.setHouseFilename(houses);
+	editor.map.setSpawnFilename(spawns);
+	const auto files_before = fixture.files();
+
+	DialogAnswers dialogs(wxID_OK);
+	CHECK_FALSE(save(editor));
+	REQUIRE(dialogs.messages.size() == 2);
+	CHECK(dialogs.messages[1].starts_with("Nothing was saved"));
+	CHECK(dialogs.messages[1].contains("h.xml~"));
+	CHECK(read(fixture.maps / houses) == houses_before);
+	CHECK(read(fixture.maps / spawns) == spawns_before);
+	CHECK(read(fixture.maps / "a.otbm") == map_before);
+	CHECK(fixture.files() == files_before);
+	CHECK_FALSE(fixture.hasMarker());
 }
 
 TEST_CASE("every_companion_of_a_map_version_is_backed_up", "[editor_save]") {

@@ -244,7 +244,7 @@ void MapPropertiesWindow::UpdateProtocolList(std::string_view required_client_id
 	for (ClientVersionList::const_iterator p = protocols.begin(); p != protocols.end(); ++p) {
 		protocol_choice->Append(wxstr((*p)->getName()));
 	}
-	protocol_choice->SetSelection(0);
+	// The client of the map may be missing here. Without a choice the map keeps its version.
 	if (!client.empty()) {
 		protocol_choice->SetStringSelection(client);
 	}
@@ -305,8 +305,8 @@ void MapPropertiesWindow::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
 
 	// The choices of a TFS-RUST map are locked.
 	ClientVersion* selected_client = map.isTfsRust() ? nullptr : ClientVersion::get(nstr(protocol_choice->GetStringSelection()));
-	const ClientVersionID selected_client_id = selected_client ? selected_client->getID() : ClientVersionID {};
-    if (selected_client) {
+	const ClientVersionID selected_client_id = selected_client ? selected_client->getID() : ClientVersionID{};
+	if (selected_client) {
 		new_ver.client = selected_client->getProtocolID();
 		new_ver.items_major = selected_client->getOTBVersion().format_version;
 	}

@@ -240,11 +240,32 @@ TEST_CASE("unknown_field_is_kept", "[ron_item_catalog]") {
 	CHECK(RowWith("scale: 1.5").text("scale") == "1.5");
 	CHECK(std::get<std::vector<Value>>(RowWith("color: Rgb(1, 2, 3)").fields.at("color").data).size() == 3);
 	CHECK(std::get<Fields>(RowWith(R"(resist: {"fire": 5, Ice: 6})").fields.at("resist").data).size() == 2);
-	CHECK(RowWith("flags: [Sparkling]").has("Sparkling"));
 
 	Catalog catalog = Parsed(R"(ItemCatalog(items: [Item(id: 1, name: "x")]))");
 	REQUIRE(ApplyChanges(catalog, Changes("Change(id: 1, sparkle: 3, unset: [glitter])")).has_value());
 	CHECK(catalog.at(1).integer("sparkle") == 3);
+}
+
+TEST_CASE("unknown_flag_names_item_and_flag", "[ron_item_catalog]") {
+	CHECK_THAT(
+		CatalogError("ItemCatalog(items: [\nItem(id: 7, name: \"x\", flags: [Stackable, Movable])])"),
+		ContainsSubstring("line 2: ") && ContainsSubstring("item id 7") && ContainsSubstring("Movable")
+	);
+	for (const std::string field : {"add_flags", "remove_flags"}) {
+		CHECK_THAT(
+			ChangeError(Changes("Change(id: 2, " + field + ": [Movable])")),
+			ContainsSubstring("item id 2") && ContainsSubstring(field) && ContainsSubstring("Movable")
+		);
+	}
+	CHECK_THAT(ChangeError(Changes("", R"(Item(id: 3, name: "new", flags: [Movable]))")), ContainsSubstring("item id 3"));
+}
+
+TEST_CASE("every_flag_of_the_server_is_known", "[ron_item_catalog]") {
+	const ItemRow row = RowWith(
+		"flags: [AlwaysOnTop, Animation, BlockPathFind, BlockProjectile, BlockSolid, Hangable, HasHeight, Light, Horizontal, "
+		"Moveable, Pickupable, Readable, Rotatable, Stackable, Useable, Vertical]"
+	);
+	CHECK(row.flags.size() == 16);
 }
 
 TEST_CASE("overlay_changes_only_named_fields", "[ron_item_catalog]") {

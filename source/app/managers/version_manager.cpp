@@ -98,16 +98,15 @@ bool VersionManager::LoadVersion(ClientVersionID version, wxString& error, std::
 			)) {
 			return false;
 		}
-		const bool loaded_from_ron = getLoadedDialect() == MapDialect::TfsRust;
-		if (reload && g_gui.IsAnyEditorOpen() && loaded_from_ron != (target->getItemDefinitionMode() == ItemDefinitionMode::DatRon)) {
-			error = "The client was changed to or from items.ron. The items of the open maps would become others. Close the maps first.";
+		const ItemReload item_reload{
+			.same_client = reload,
+			.maps_open = g_gui.IsAnyEditorOpen(),
+			.loaded_from_ron = getLoadedDialect() == MapDialect::TfsRust,
+			.reloaded_from_ron = target->getItemDefinitionMode() == ItemDefinitionMode::DatRon,
+		};
+		if (const auto refusal = WhyReloadIsRefused(item_reload, g_item_definitions, prepared.bundle.rows)) {
+			error = wxString::FromUTF8(*refusal);
 			return false;
-		}
-		if (reload && loaded_from_ron && g_gui.IsAnyEditorOpen()) {
-			if (const auto refusal = WhyReloadNeedsClosedMaps(g_item_definitions, prepared.bundle.rows)) {
-				error = wxString::FromUTF8(*refusal);
-				return false;
-			}
 		}
 
 		return CommitPreparedVersion(prepared, error, warnings);

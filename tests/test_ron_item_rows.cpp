@@ -265,5 +265,5 @@ TEST_CASE("unusable_value_names_item_and_field") {
 }
 
 TEST_CASE("fields_the_editor_does_not_use_may_hold_anything") {
-	CHECK_FALSE(FindUnusableField(Row("sparkle: 99999999999999999999, range: \"far\", vocations: [\"knight\"], flags: [Sparkling]")));
+	CHECK_FALSE(FindUnusableField(Row("sparkle: 99999999999999999999, range: \"far\", vocations: [\"knight\"]")));
 }

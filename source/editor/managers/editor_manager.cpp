@@ -520,25 +520,27 @@ bool EditorManager::SaveMap(Editor& editor, MapTab* mapTab, FileName fileName, b
             g_status.SetStatusText(std::format("Map saved: {} ({:.1f} MB) in {:.1f} s.", editor.map.getName(), megabytes, save_seconds));
             spdlog::info("Map saved: {} ({:.1f} MB) in {:.1f} s", editor.map.getName(), megabytes, save_seconds);
         }
-    }
+	} else if (!success) {
+		g_status.SetStatusText("Map not saved.");
+	}
 
-    if (success && mapTab) {
-        const std::string& path = editor.map.getFilename();
-        const Position& position = mapTab->GetScreenCenterPosition();
-        std::ostringstream stream;
-        stream << position;
-        g_settings.setString(Config::RECENT_EDITED_MAP_PATH, path);
-        g_settings.setString(Config::RECENT_EDITED_MAP_POSITION, stream.str());
-    }
+	if (success && mapTab) {
+		const std::string& path = editor.map.getFilename();
+		const Position& position = mapTab->GetScreenCenterPosition();
+		std::ostringstream stream;
+		stream << position;
+		g_settings.setString(Config::RECENT_EDITED_MAP_PATH, path);
+		g_settings.setString(Config::RECENT_EDITED_MAP_POSITION, stream.str());
+	}
 
-    g_status.UpdateTitle();
-    if (success && g_gui.root) {
-        // A cancelled or failed save left the document untouched; skip
-        // the full frame/canvas repaint and the menubar refresh.
-        g_gui.root->UpdateMenubar();
-        g_gui.root->Refresh();
-    }
-    return success;
+	g_status.UpdateTitle();
+	if (success && g_gui.root) {
+		// A cancelled or failed save left the document untouched; skip
+		// the full frame/canvas repaint and the menubar refresh.
+		g_gui.root->UpdateMenubar();
+		g_gui.root->Refresh();
+	}
+	return success;
 }
 
 bool EditorManager::SaveCurrentMap(FileName fileName, bool showdialog) {

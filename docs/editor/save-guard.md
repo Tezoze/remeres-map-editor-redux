@@ -31,7 +31,7 @@ if (!changed.empty() && !DialogUtil::ConfirmDialog("Files changed", list(changed
 ## 4. Invariants & Pitfalls
 - A target that exists without a stamp counts as changed. A new companion file must therefore be stamped by the loader and listed in `filesOfSave`.
 - `filesOfSave` is also the list of files a save backs up, puts back when it fails, and names in the crash marker. A written file that is missing there has no backup.
-- A backup that cannot be made ends the save before anything is written.
+- A backup that cannot be made ends the save before anything is written. That includes a backup name that another file of the same save uses: `h.xml` and `h.dat` both need `h.xml~`, and a companion named `h.xml~` needs it too, even before that file exists.
 - A waypoints file is not read when the map itself holds waypoints. It gets no stamp, so the first save asks.
 - With Save As the file dialog has asked about the map itself, so only its companions are checked.
 - Look for abandoned markers only at start, before the first save: a marker with our own process id is then from an earlier run.

@@ -33,6 +33,7 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <system_error>
 #include <unordered_map>
 
 namespace {
@@ -82,6 +83,19 @@ namespace {
 		return sibling;
 	}
 
+	// Whether this path is a file of the save or a backup the save has just made.
+	bool belongsToSave(const std::filesystem::path& path, std::span<const SavedFile> files) {
+		const wxString name(path.wstring());
+		return std::ranges::any_of(files, [&](const SavedFile& file) {
+			// A file that the save is about to create can only be recognised by its name.
+			if (name.IsSameAs(file.target.wstring(), wxFileName::IsCaseSensitive())) {
+				return true;
+			}
+			std::error_code ec;
+			return std::filesystem::equivalent(path, file.target, ec) || std::filesystem::equivalent(path, file.backup, ec);
+		});
+	}
+
 	// Moves the existing files out of the way. Returns the message for the user when one of them cannot be moved.
 	std::optional<std::string> makeBackups(std::span<SavedFile> files) {
 		for (SavedFile& file : files) {
@@ -92,15 +106,20 @@ namespace {
 				continue;
 			}
 			const std::filesystem::path backup = siblingOf(file.target, std::format("{}~", file.extension));
-			std::filesystem::remove(backup, ec);
-			std::filesystem::rename(file.target, backup, ec);
+			if (belongsToSave(backup, files)) {
+				ec = std::make_error_code(std::errc::file_exists);
+			} else {
+				std::filesystem::remove(backup, ec);
+				std::filesystem::rename(file.target, backup, ec);
+			}
 			if (ec) {
 				const std::string target_name = FileSystem::PathToUtf8(file.target);
 				const std::string backup_name = FileSystem::PathToUtf8(backup);
 				spdlog::error("EditorPersistence: Failed to create backup '{}' -> '{}': {}", target_name, backup_name, ec.message());
 				return std::format(
 					"Nothing was saved, because the file\n\n{}\n\ncould not be renamed to its backup\n\n{}\n\n"
-					"The folder may be read-only, or another program uses the file.",
+					"The folder may be read-only, another program may use the file, or another file of this map needs the same backup "
+					"name.",
 					target_name,
 					backup_name
 				);
@@ -279,9 +298,14 @@ void EditorPersistence::loadMap(Editor& editor, const FileName& fn, const MapLoa
 		);
 	}
 
+	if (editor.map.isTfsRust() && editor.map.getCompression() != OtbmCompression::None) {
+		editor.map.setCompression(OtbmCompression::None);
+		editor.map.warnings.push_back("This file is compressed. TFS-RUST maps are always saved without compression.");
+	}
+
 	if (load_options.force_client_mismatch) {
-        alignForceLoadedMapVersion(editor.map, load_options.reference_otbm, loaded_protocol, loaded_major);
-    }
+		alignForceLoadedMapVersion(editor.map, load_options.reference_otbm, loaded_protocol, loaded_major);
+	}
 }
 
 void EditorPersistence::alignForceLoadedMapVersion(
@@ -432,7 +456,6 @@ bool EditorPersistence::saveMap(Editor& editor, FileName filename, bool showdial
 				// user sees the cancellation being processed instead of a frozen
 				// window; it is destroyed below, after the rollback.
 				g_gui.SetLoadText("Cancelling...");
-				g_gui.SetStatusText("Saving cancelled.");
 			} else if (showdialog) {
 				// Error path: the bar has to go before the modal error dialog.
 				g_gui.DestroyLoadBar();

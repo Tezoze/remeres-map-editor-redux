@@ -8,7 +8,7 @@
 - `io/tfs_rust_data.{h,cpp}`: `FindDataRoot` finds the server folder of a map, `ItemOverlays` its item changes. No wx.
 - `ClientVersion::getItemCatalogSource`: the whole list for a client, or for a map with its `DataRoot`.
 - `data/clients.toml`: `TFS-RUST 7.72` and `TFS-RUST 7.55`, with the keys `rulesVersion` and `serverMaps`.
-- `item_definitions/core/item_reload_check.{h,cpp}`: which changes of the list an open map does not survive.
+- `item_definitions/core/item_reload_check.{h,cpp}`: which changes of the list an open map does not survive (`WhyReloadIsRefused`).
 
 ## 2. When to Use It
 Do:
@@ -37,6 +37,7 @@ if (!g_version.PrepareVersionLoad(client.getID(), source, prepared, error, warni
 - `itemsDbFile` is optional for these clients. It is used for new maps and maps outside a server folder; changes of a version are then found only when `items.ron` lies in a folder named `items`.
 - A RON client keeps OTB 2.7 and OTBM 3 whatever template is applied, because that is what the server writes.
 - `ResolveDataSourceSwitch` applies the template of the new source when a client becomes or stops being a RON client, and brings the old settings back on the way back. A new setting that depends on the source belongs in `ItemSourceSettings`.
+- A new flag of the server belongs in `FLAG_NAMES` in `ron_item_catalog.cpp`, because an unknown one is an error.
 - Ids below 100 are names of liquids and no items.
 - An item whose picture the client lacks is left out and listed in the missing items report.
 - Each file is checked for unusable values after it is applied. The server refuses the same files.

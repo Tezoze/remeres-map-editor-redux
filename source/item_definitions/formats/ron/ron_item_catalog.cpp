@@ -13,6 +13,26 @@ namespace rme::ron {
 		// The server's reader stops at the same depth.
 		constexpr int MAX_DEPTH = 128;
 
+		// The flags of the server's items_ron.rs. It refuses any other name.
+		constexpr std::array<std::string_view, 16> FLAG_NAMES{
+			"AlwaysOnTop",
+			"Animation",
+			"BlockPathFind",
+			"BlockProjectile",
+			"BlockSolid",
+			"Hangable",
+			"HasHeight",
+			"Horizontal",
+			"Light",
+			"Moveable",
+			"Pickupable",
+			"Readable",
+			"Rotatable",
+			"Stackable",
+			"Useable",
+			"Vertical",
+		};
+
 		class SyntaxError : public std::runtime_error {
 			using std::runtime_error::runtime_error;
 		};
@@ -611,6 +631,17 @@ namespace rme::ron {
 			return names;
 		}
 
+		/// Takes a list of flags out of the row. A misspelled one would otherwise be ignored in silence.
+		std::vector<std::string> takeFlags(const Reader& reader, RawRow& row, std::string_view field) {
+			std::vector<std::string> flags = takeNames(reader, row, field);
+			for (const std::string& flag : flags) {
+				if (!std::ranges::contains(FLAG_NAMES, flag)) {
+					reader.fail(row.start, std::format("item id {} has the unknown flag {} in {}", row.id, flag, field));
+				}
+			}
+			return flags;
+		}
+
 		/// Reads a list of rows whose ids `below` must not have.
 		Catalog readItems(Reader& reader, const Catalog& below) {
 			Catalog items;
@@ -619,7 +650,7 @@ namespace rme::ron {
 				if (!raw.fields.contains("name")) {
 					reader.fail(raw.start, std::format("item id {} has no name", raw.id));
 				}
-				const std::vector<std::string> flags = takeNames(reader, raw, "flags");
+				const std::vector<std::string> flags = takeFlags(reader, raw, "flags");
 				ItemRow row{.id = raw.id, .fields = std::move(raw.fields), .flags = Flags(flags.begin(), flags.end())};
 				if (below.contains(raw.id) || !items.try_emplace(raw.id, std::move(row)).second) {
 					reader.fail(raw.start, std::format("duplicate item id {}", raw.id));
@@ -632,8 +663,8 @@ namespace rme::ron {
 			Change change;
 			change.row = readRow(reader, "Change");
 			change.unset = takeNames(reader, change.row, "unset");
-			change.removeFlags = takeNames(reader, change.row, "remove_flags");
-			change.addFlags = takeNames(reader, change.row, "add_flags");
+			change.removeFlags = takeFlags(reader, change.row, "remove_flags");
+			change.addFlags = takeFlags(reader, change.row, "add_flags");
 			if (change.row.fields.contains("flags")) {
 				reader.fail(change.row.start, std::format("change of item id {} must use add_flags and remove_flags", change.row.id));
 			}

@@ -51,3 +51,14 @@ WhyReloadNeedsClosedMaps(const ItemDefinitionStore& loaded, std::span<const Reso
 	}
 	return std::format("Close the maps first. These items are gone or are now of another kind: {}.", ids);
 }
+
+std::optional<std::string>
+WhyReloadIsRefused(const ItemReload& reload, const ItemDefinitionStore& loaded, std::span<const ResolvedItemDefinitionRow> reloaded) {
+	if (!reload.same_client || !reload.maps_open) {
+		return std::nullopt;
+	}
+	if (reload.loaded_from_ron != reload.reloaded_from_ron) {
+		return "The client was changed to or from items.ron. The items of the open maps would become others. Close the maps first.";
+	}
+	return reload.loaded_from_ron ? WhyReloadNeedsClosedMaps(loaded, reloaded) : std::nullopt;
+}

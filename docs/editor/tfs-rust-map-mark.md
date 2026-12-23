@@ -33,4 +33,5 @@ if (map.isTfsRust()) {
 - Tiles in the copy buffer and in previews lie in a plain `BaseMap`, which has no mark.
 - All open maps share the loaded client, so marked and other maps are never open together. "Reload Data Files" is refused when the client was changed to or from `items.ron`.
 - `WhySaveIsRefused` takes the dialect, so a copy outside the server folder is refused too.
+- A compressed file opens with a warning and then counts as uncompressed, as it will be saved.
 - Live sessions are refused on both sides: host and guest compare only the items number.

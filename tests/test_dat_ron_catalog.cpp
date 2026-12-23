@@ -427,6 +427,48 @@ TEST_CASE("long_list_of_changed_items_is_cut", "[dat_ron]") {
 	CHECK_THAT(*refusal, ContainsSubstring("118, 119 and 5 more."));
 }
 
+TEST_CASE("reload_is_refused_only_when_open_maps_would_change", "[dat_ron]") {
+	g_item_definitions.clear();
+	ResolvedItemDefinitionRow row;
+	row.server_id = 100;
+	row.client_id = 100;
+	g_item_definitions.append(row);
+	const std::vector<ResolvedItemDefinitionRow> same{row};
+	std::vector<ResolvedItemDefinitionRow> changed{row};
+	changed.front().group = ITEM_GROUP_CONTAINER;
+
+	constexpr ItemReload ron{.same_client = true, .maps_open = true, .loaded_from_ron = true, .reloaded_from_ron = true};
+	const auto refusal = [&](const ItemReload& reload, const std::vector<ResolvedItemDefinitionRow>& rows) {
+		return WhyReloadIsRefused(reload, g_item_definitions, rows).value_or("");
+	};
+	const auto with = [&](auto change) {
+		ItemReload reload = ron;
+		change(reload);
+		return reload;
+	};
+
+	CHECK(refusal(ron, same).empty());
+	CHECK_THAT(refusal(ron, changed), ContainsSubstring("another kind: 100."));
+
+	// The items became others, even when they look the same.
+	const auto to_ron = with([](ItemReload& reload) { reload.loaded_from_ron = false; });
+	const auto from_ron = with([](ItemReload& reload) { reload.reloaded_from_ron = false; });
+	CHECK_THAT(refusal(to_ron, same), ContainsSubstring("to or from items.ron"));
+	CHECK_THAT(refusal(from_ron, same), ContainsSubstring("to or from items.ron"));
+
+	// Standard clients reload as before.
+	CHECK(refusal({.same_client = true, .maps_open = true}, changed).empty());
+
+	for (ItemReload reload : {ron, to_ron, from_ron}) {
+		reload.maps_open = false;
+		CHECK(refusal(reload, changed).empty());
+		reload.maps_open = true;
+		reload.same_client = false;
+		CHECK(refusal(reload, changed).empty());
+	}
+	g_item_definitions.clear();
+}
+
 TEST_CASE("opened_map_has_the_mark", "[dat_ron][mark]") {
 	RonFixture fixture;
 	fixture.loadClient();
@@ -443,6 +485,34 @@ TEST_CASE("opened_map_has_the_mark", "[dat_ron][mark]") {
 	const Editor standard(copybuffer, MapVersion(MAP_OTBM_3, CLIENT_VERSION_800), file);
 	CHECK(standard.map.getTileCount() == 1);
 	CHECK_FALSE(standard.map.isTfsRust());
+}
+
+TEST_CASE("compressed_server_map_counts_as_uncompressed", "[dat_ron][mark]") {
+	RonFixture fixture;
+	fixture.loadClient();
+	const fs::path path = fixture.root / "copy" / "a.otbm";
+	fs::create_directories(path.parent_path());
+	const FileName file(wxString(path.wstring()));
+	const bool compressed = GENERATE(true, false);
+	Map map;
+	map.convert(MapVersion(MAP_OTBM_3, CLIENT_VERSION_800));
+	map.setCompression(compressed ? OtbmCompression::Gzip : OtbmCompression::None);
+	IOMapOTBM writer(map.getVersion());
+	REQUIRE(writer.saveMap(map, file));
+	const auto warned = [](const Editor& editor) {
+		return std::ranges::any_of(editor.map.getWarnings(), [](const std::string& warning) { return warning.contains("compress"); });
+	};
+
+	CopyBuffer copybuffer;
+	const auto server_map = EditorFactory::LoadFromFile(copybuffer, file);
+	REQUIRE(server_map->map.isTfsRust());
+	CHECK(server_map->map.getCompression() == OtbmCompression::None);
+	CHECK(warned(*server_map) == compressed);
+	CHECK_FALSE(server_map->map.hasChanged());
+
+	const Editor standard(copybuffer, MapVersion(MAP_OTBM_3, CLIENT_VERSION_800), file);
+	CHECK(standard.map.getCompression() == (compressed ? OtbmCompression::Gzip : OtbmCompression::None));
+	CHECK_FALSE(warned(standard));
 }
 
 TEST_CASE("map_properties_keep_the_mark", "[dat_ron][mark]") {

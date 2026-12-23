@@ -24,7 +24,8 @@
 #include <ranges>
 
 std::pair<std::string, std::string> MapXMLIO::normalizeMapFilePaths(const wxFileName& dir, const std::string& filename) {
-	wxFileName resolved(dir.GetPath(wxPATH_GET_SEPARATOR | wxPATH_GET_VOLUME), wxstr(filename));
+	// A folder in the name is left out.
+	wxFileName resolved(dir.GetPath(wxPATH_GET_SEPARATOR | wxPATH_GET_VOLUME), wxFileName(wxstr(filename)).GetFullName());
 	resolved.Normalize(wxPATH_NORM_ALL, dir.GetPath());
 
 	// Security: Prevent path traversal attacks by ensuring the resolved sidecar path
