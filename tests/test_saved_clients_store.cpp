@@ -231,7 +231,18 @@ TEST_CASE("StageProfileRecordsFromDrafts prepares persistence records and suppor
     REQUIRE(staged.records[1].otbmVersions == std::vector<int> {4, 5});
     REQUIRE(staged.defaultProtocolId == 63);
 
-    // Failed write to directory leaves previous file intact; rollback restores previous records if secondary write fails.
+	// Clients with an items file keep its path.
+	for (const ItemDefinitionMode mode : {ItemDefinitionMode::DatOtb, ItemDefinitionMode::DatSrv, ItemDefinitionMode::DatRon}) {
+		ClientConfigDraft withItemsFile = d1;
+		withItemsFile.definitionMode = mode;
+		withItemsFile.itemsDbPath = "server/items";
+		const auto kept = StageProfileRecordsFromDrafts(std::vector<ClientConfigDraft>{withItemsFile});
+		REQUIRE(kept.records.size() == 1);
+		REQUIRE(kept.records[0].itemsDbFile == "server/items");
+		REQUIRE(parseItemDefinitionMode(toString(mode)) == mode);
+	}
+
+	// Failed write to directory leaves previous file intact; rollback restores previous records if secondary write fails.
     REQUIRE_FALSE(SaveSavedClientsToFile(temp.root, staged.records));
     REQUIRE(SaveSavedClientsToFile(savedPath, staged.records));
     REQUIRE(SaveSavedClientsToFile(savedPath, std::vector<ClientProfileRecord> {previousRec}));

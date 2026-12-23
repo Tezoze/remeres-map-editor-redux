@@ -13,7 +13,8 @@ struct PreparedVersionLoad {
     wxString modular_data_path;
     MaterialManifestFiles manifest_files;
     AssetBundle bundle;
-    bool has_otb = false;
+	ItemCatalogSource item_catalog;
+	bool has_otb = false;
     std::vector<std::string> warnings;
 };
 

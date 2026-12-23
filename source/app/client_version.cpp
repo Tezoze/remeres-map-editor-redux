@@ -549,6 +549,14 @@ FileName ClientVersion::getItemsOtbPath(const wxString& modular_data_path) const
     return FileName(modular_data_path + "items.otb");
 }
 
+ItemCatalogSource ClientVersion::getItemCatalogSource() const {
+	if (item_definition_mode != ItemDefinitionMode::DatRon || items_db_file.empty()) {
+		return {};
+	}
+	const wxString data_folder = getDataPath().GetPath(wxPATH_GET_VOLUME | wxPATH_GET_SEPARATOR);
+	return {.items_ron = std::filesystem::path(getItemsOtbPath(data_folder).GetFullPath().ToStdWstring()), .overlays = {}};
+}
+
 bool ClientVersion::hasValidPaths()
 {
     const std::filesystem::path base_dir(

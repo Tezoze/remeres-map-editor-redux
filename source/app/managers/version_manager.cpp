@@ -8,26 +8,28 @@
 
 #include <spdlog/spdlog.h>
 
-#include "ui/gui.h"
-#include "util/file_system.h"
-#include "game/sprites.h"
-#include "game/materials.h"
-#include "game/material_manifest.h"
+#include "app/settings.h"
 #include "brushes/brush.h"
 #include "brushes/managers/brush_manager.h"
-#include "ui/managers/loading_manager.h"
-#include "ui/tool_options_window.h"
-#include "ui/brush_items/brush_items_window.h"
+#include "editor/editor.h"
+#include "game/creature.h"
+#include "game/material_manifest.h"
+#include "game/materials.h"
+#include "game/sprites.h"
 #include "item_definitions/core/asset_bundle_loader.h"
 #include "item_definitions/core/item_definition_store.h"
-#include "app/settings.h"
-#include "ui/map_tab.h"
-#include "editor/editor.h"
+#include "item_definitions/core/item_reload_check.h"
 #include "map/map.h"
 #include "map/tile.h"
-#include "game/creature.h"
+#include "ui/brush_items/brush_items_window.h"
+#include "ui/gui.h"
+#include "ui/managers/loading_manager.h"
+#include "ui/map_tab.h"
+#include "ui/tool_options_window.h"
+#include "util/file_system.h"
 #include <set>
 
+#include <filesystem>
 #include <format>
 #include <ranges>
 
@@ -85,14 +87,35 @@ bool VersionManager::LoadVersion(ClientVersionID version, wxString& error, std::
 			return false;
 		}
 
+		const bool reload = version == loaded_version;
 		PreparedVersionLoad prepared;
-		if (!PrepareVersionLoad(version, prepared, error, warnings)) {
+		if (!PrepareVersionLoad(
+				version,
+				reload ? ItemCatalogForReload(*target) : target->getItemCatalogSource(),
+				prepared,
+				error,
+				warnings
+			)) {
 			return false;
+		}
+		const bool loaded_from_ron = loaded_asset_snapshot && loaded_asset_snapshot->definitionMode == ItemDefinitionMode::DatRon;
+		if (reload && loaded_from_ron && g_gui.IsAnyEditorOpen()) {
+			if (const auto refusal = WhyReloadNeedsClosedMaps(g_item_definitions, prepared.bundle.rows)) {
+				error = wxString::FromUTF8(*refusal);
+				return false;
+			}
 		}
 
 		return CommitPreparedVersion(prepared, error, warnings);
 	}
 	return true;
+}
+
+ItemCatalogSource VersionManager::ItemCatalogForReload(const ClientVersion& client_version) const {
+	// The loaded list may be the one beside a map. It stays, unless the client was given another one since.
+	const bool same_settings = loaded_asset_snapshot && loaded_asset_snapshot->definitionMode == client_version.getItemDefinitionMode()
+		&& loaded_asset_snapshot->itemsDbFile == client_version.getItemsDbFile();
+	return same_settings ? loaded_item_catalog : client_version.getItemCatalogSource();
 }
 
 ClientVersionID VersionManager::GetCurrentVersionID() const {
@@ -118,7 +141,11 @@ wxString VersionManager::GetModularDataPath() const {
 	return GetModularDataPath(*getLoadedVersion());
 }
 
-bool VersionManager::CheckModularClientData(const ClientVersion& client_version, wxString& error) const {
+bool VersionManager::CheckModularClientData(
+	const ClientVersion& client_version,
+	const ItemCatalogSource& item_catalog,
+	wxString& error
+) const {
 	const wxString modular_data_path = GetModularDataPath(client_version);
 	if (modular_data_path.empty() || !wxFileName(modular_data_path).DirExists()) {
 		error = "Missing modular client data directory: " + modular_data_path;
@@ -137,11 +164,27 @@ bool VersionManager::CheckModularClientData(const ClientVersion& client_version,
 		return false;
 	}
 
-	if (mode == ItemDefinitionMode::DatOtb || mode == ItemDefinitionMode::ProtobufOtb) {
-        const FileName otb_file = client_version.getItemsOtbPath(modular_data_path);
+	if (UsesItemsOtb(mode)) {
+		const FileName otb_file = client_version.getItemsOtbPath(modular_data_path);
         if (!otb_file.FileExists()) {
             error = "Missing items.otb: " + otb_file.GetFullPath();
             return false;
+		}
+	}
+
+	if (mode == ItemDefinitionMode::DatRon) {
+		if (item_catalog.items_ron.empty()) {
+			error = wxstr(std::format("Client {} has no items.ron. Set its path in Client Configuration.", client_version.getName()));
+			return false;
+		}
+		std::vector<std::filesystem::path> files{item_catalog.items_ron};
+		files.append_range(item_catalog.overlays);
+		for (const std::filesystem::path& file : files) {
+			std::error_code ec;
+			if (!std::filesystem::is_regular_file(file, ec)) {
+				error = wxString::FromUTF8(std::format("Missing item list: {}", FileSystem::PathToUtf8(file)));
+				return false;
+			}
 		}
 	}
 
@@ -149,7 +192,11 @@ bool VersionManager::CheckModularClientData(const ClientVersion& client_version,
 }
 
 bool VersionManager::PrepareVersionLoad(
-	ClientVersionID version, PreparedVersionLoad& prepared, wxString& error, std::vector<std::string>& warnings
+	ClientVersionID version,
+	const ItemCatalogSource& item_catalog,
+	PreparedVersionLoad& prepared,
+	wxString& error,
+	std::vector<std::string>& warnings
 ) const {
 	ClientVersion* target_version = ClientVersion::get(version);
 	if (target_version == nullptr) {
@@ -157,12 +204,16 @@ bool VersionManager::PrepareVersionLoad(
 		return false;
 	}
 
-	if (!CheckModularClientData(*target_version, error)) {
+	if (!CheckModularClientData(*target_version, item_catalog, error)) {
 		return false;
 	}
 
 	struct ScopedLoadBar {
 		ScopedLoadBar() {
+			// Tests load a client without a window.
+			if (!g_gui.root) {
+				return;
+			}
 			g_loading.CreateLoadBar("Loading asset files");
 			g_loading.SetLoadDone(0, "Loading canonical asset bundle...");
 		}
@@ -186,6 +237,7 @@ bool VersionManager::PrepareVersionLoad(
 	asset_request.spr_path = target_version->getSpritesPath();
     asset_request.otb_path = target_version->getItemsOtbPath(modular_data_path);
     asset_request.xml_paths.assign(manifest_files.items.begin(), manifest_files.items.end());
+	asset_request.item_catalog = item_catalog;
 
 	AssetBundle bundle;
 	AssetBundleLoader bundle_loader;
@@ -198,7 +250,8 @@ bool VersionManager::PrepareVersionLoad(
 	prepared.modular_data_path = modular_data_path;
 	prepared.manifest_files = std::move(manifest_files);
 	prepared.bundle = std::move(bundle);
-	prepared.has_otb = (asset_request.mode != ItemDefinitionMode::DatOnly && asset_request.mode != ItemDefinitionMode::ProtobufOnly);
+	prepared.item_catalog = item_catalog;
+	prepared.has_otb = UsesItemsOtb(asset_request.mode);
 	return true;
 }
 
@@ -221,6 +274,7 @@ bool VersionManager::CommitPreparedVersion(PreparedVersionLoad& prepared, wxStri
 	loaded_version = prepared.version;
 	g_gui.gfx.client_version = getLoadedVersion();
 	last_load_has_otb = prepared.has_otb;
+	loaded_item_catalog = prepared.item_catalog;
 
 	g_loading.CreateLoadBar("Loading asset files");
 	g_loading.SetLoadDone(20, "Installing graphics...");
@@ -302,7 +356,8 @@ void VersionManager::AppendMissingItemWarnings(std::vector<std::string>& warning
 		appendServerClientMissingItems(warnings, "Items missing from tibia.dat", last_missing_items.missing_in_dat);
 	}
 	if (!last_missing_items.missing_in_otb.empty()) {
-		const std::string missing_in_otb_label = last_load_has_otb ? "tibia.dat items not in items.otb" : "tibia.dat items not referenced by items.xml";
+		const std::string missing_in_otb_label
+			= std::format("tibia.dat items {} {}", last_load_has_otb ? "not in" : "not referenced by", last_missing_items.items_file);
 		appendClientMissingItems(warnings, missing_in_otb_label, last_missing_items.missing_in_otb);
 	}
 	if (!last_missing_items.xml_no_otb.empty()) {

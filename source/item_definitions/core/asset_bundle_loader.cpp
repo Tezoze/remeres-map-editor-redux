@@ -10,12 +10,13 @@
 
 namespace {
 	ItemDefinitionLoadInput toDefinitionInput(const AssetLoadRequest& request, const DatCatalog& dat_catalog) {
-		return ItemDefinitionLoadInput {
+		return ItemDefinitionLoadInput{
 			.mode = request.mode,
 			.dat_path = request.dat_path,
 			.otb_path = request.otb_path,
 			.xml_path = request.xml_path,
 			.xml_paths = request.xml_paths,
+			.item_catalog = request.item_catalog,
 			.client_version = request.client_version,
 			.graphics = nullptr,
 			.dat_catalog = &dat_catalog,
@@ -27,12 +28,13 @@ bool AssetBundleLoader::load(const AssetLoadRequest& request, AssetBundle& bundl
 	bundle = {};
 
 	DatItemParser dat_parser;
-	const auto definition_input = ItemDefinitionLoadInput {
+	const auto definition_input = ItemDefinitionLoadInput{
 		.mode = request.mode,
 		.dat_path = request.dat_path,
 		.otb_path = request.otb_path,
 		.xml_path = request.xml_path,
 		.xml_paths = request.xml_paths,
+		.item_catalog = request.item_catalog,
 		.client_version = request.client_version,
 		.graphics = nullptr,
 		.dat_catalog = nullptr,
@@ -56,7 +58,8 @@ bool AssetBundleLoader::load(const AssetLoadRequest& request, AssetBundle& bundl
 		}
 		case ItemDefinitionMode::DatOtb:
 		case ItemDefinitionMode::DatOnly:
-		case ItemDefinitionMode::DatSrv: {
+		case ItemDefinitionMode::DatSrv:
+		case ItemDefinitionMode::DatRon: {
 			DatItemParser dat_parser;
 			if (!dat_parser.parseCatalog(definition_input, bundle.dat_catalog, error, warnings)) {
 				return false;
@@ -75,6 +78,7 @@ bool AssetBundleLoader::load(const AssetLoadRequest& request, AssetBundle& bundl
 			return false;
 	}
 
+	bundle.missing_items.items_file = ItemsFileName(request.mode);
 	ItemDefinitionsLoader definitions_loader;
 	if (!definitions_loader.assemble(toDefinitionInput(request, bundle.dat_catalog), bundle.fragments, bundle.rows, error, warnings, &bundle.missing_items)) {
 		return false;

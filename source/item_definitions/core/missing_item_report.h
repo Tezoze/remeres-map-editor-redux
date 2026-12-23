@@ -17,8 +17,9 @@ struct MissingItemEntry {
 };
 
 struct MissingItemReport {
-	std::vector<MissingItemEntry> missing_in_dat;   // In OTB/XML but not in DAT
-	std::vector<MissingItemEntry> missing_in_otb;   // In DAT but not in OTB
+	std::string items_file; // The file that was compared with the DAT
+	std::vector<MissingItemEntry> missing_in_dat; // In OTB/XML/RON but not in DAT
+	std::vector<MissingItemEntry> missing_in_otb; // In DAT but not in the items file
 	std::vector<MissingItemEntry> xml_no_otb;       // In XML but not in OTB
 	std::vector<MissingItemEntry> otb_no_xml;       // In OTB but not in XML
 };

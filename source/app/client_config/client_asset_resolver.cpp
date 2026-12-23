@@ -667,10 +667,8 @@ namespace rme::app::client_config {
             }
             return p;
         };
-        const bool noOtb
-            = (candidate.definitionMode == ItemDefinitionMode::DatOnly || candidate.definitionMode == ItemDefinitionMode::ProtobufOnly);
-        const std::string nextItemsDb = noOtb ? std::string() : candidate.itemsDbPath;
-        const bool datFormatChanged = !candidate.isProtobuf() && baseline->datFormat != ResolveDatFormatForVersion(candidate.version);
+		const std::string nextItemsDb = UsesItemsFile(candidate.definitionMode) ? candidate.itemsDbPath : std::string();
+		const bool datFormatChanged = !candidate.isProtobuf() && baseline->datFormat != ResolveDatFormatForVersion(candidate.version);
         return trimTrailingSeparators(baseline->clientPath) != trimTrailingSeparators(candidate.clientPath)
             || baseline->dataDirectory != candidate.dataDirectory || baseline->metadataFile != candidate.metadataFile
             || baseline->spritesFile != candidate.spritesFile || baseline->itemsDbFile != nextItemsDb

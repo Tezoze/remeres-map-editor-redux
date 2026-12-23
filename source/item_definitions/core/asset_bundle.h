@@ -21,6 +21,7 @@ struct AssetLoadRequest {
 	wxFileName xml_path;
 	// Preferred modular XML inputs. xmlInputPaths() uses these first and xml_path can be removed after migration.
 	std::vector<wxFileName> xml_paths;
+	ItemCatalogSource item_catalog;
 	ClientVersion* client_version = nullptr;
 };
 

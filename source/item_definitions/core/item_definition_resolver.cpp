@@ -1,8 +1,10 @@
 #include "item_definitions/core/item_definition_resolver.h"
 #include "item_definitions/formats/dat/dat_catalog.h"
+#include "item_definitions/formats/ron/ron_item_rows.h"
 
 #include <algorithm>
 #include <format>
+#include <iterator>
 #include <ranges>
 #include <unordered_map>
 #include <unordered_set>
@@ -27,6 +29,12 @@ namespace {
 		return !xml.client_id.has_value() && server_id > 0 && server_id < 100;
 	}
 
+	void markTooltipType(ResolvedItemDefinitionRow& row) {
+		if (isTooltipType(row.type)) {
+			row.flags |= flagMask(ItemFlag::Tooltipable);
+		}
+	}
+
 	void finalizeDerivedProperties(ResolvedItemDefinitionRow& row) {
 		if (row.type == ITEM_TYPE_NONE && row.volume > 0) {
 			row.type = ITEM_TYPE_CONTAINER;
@@ -40,9 +48,7 @@ namespace {
 			row.group = ITEM_GROUP_MAGICFIELD;
 		}
 
-		if (isTooltipType(row.type)) {
-			row.flags |= flagMask(ItemFlag::Tooltipable);
-		}
+		markTooltipType(row);
 	}
 
 	// Check if a DAT item is empty/invalid and should be skipped
@@ -86,6 +92,10 @@ bool ItemDefinitionResolver::resolve(const ItemDefinitionLoadInput& input, const
 		case ItemDefinitionMode::DatOnly:
 		case ItemDefinitionMode::ProtobufOnly:
 			return resolveDatOnly(input, fragments, rows, error, warnings, missingReport);
+
+		// items.ron
+		case ItemDefinitionMode::DatRon:
+			return resolveDatRon(input, fragments, rows, error, warnings, missingReport);
 
 		// items.srv
 		case ItemDefinitionMode::DatSrv:
@@ -352,6 +362,65 @@ bool ItemDefinitionResolver::resolveDatOnly(const ItemDefinitionLoadInput& input
 		return false;
 	}
 
+	return true;
+}
+
+bool ItemDefinitionResolver::resolveDatRon(
+	const ItemDefinitionLoadInput& input,
+	const ItemDefinitionFragments& fragments,
+	std::vector<ResolvedItemDefinitionRow>& rows,
+	wxString& error,
+	std::vector<std::string>& warnings,
+	MissingItemReport* missingReport
+) {
+	// Lower ids are the names of liquids.
+	constexpr uint16_t FIRST_ITEM_ID = 100;
+
+	rows.reserve(fragments.ron.size());
+	std::vector<ResolvedItemDefinitionRow> disguised;
+	std::unordered_set<ClientItemId> drawn_ids;
+
+	for (const auto& [id, item] : fragments.ron) {
+		if (id < FIRST_ITEM_ID) {
+			continue;
+		}
+		const ClientItemId drawn_id = rme::ron::DrawnClientId(item);
+		const auto drawn = fragments.dat.find(drawn_id);
+		if (drawn == fragments.dat.end()) {
+			if (missingReport) {
+				missingReport->missing_in_dat.push_back({
+					.server_id = id,
+					.client_id = drawn_id,
+					.name = std::string(item.text("name")),
+					.description = std::string(item.text("description")),
+				});
+			} else {
+				warnings.push_back(std::format("Skipping items.ron entry {} because DAT client id {} is missing.", id, drawn_id));
+			}
+			continue;
+		}
+
+		drawn_ids.insert(drawn_id);
+		ResolvedItemDefinitionRow row = rme::ron::ToDefinitionRow(item, drawn->second);
+		markTooltipType(row);
+		(drawn_id == id ? rows : disguised).push_back(std::move(row));
+	}
+
+	// The store finds the first row of a client id: the item drawn as itself, else the lowest id.
+	std::ranges::move(disguised, std::back_inserter(rows));
+
+	if (missingReport) {
+		for (const auto& [client_id, dat] : fragments.dat) {
+			if (!drawn_ids.contains(client_id) && !isDatItemEmptyOrInvalid(dat, input.dat_catalog, client_id)) {
+				missingReport->missing_in_otb.push_back({.server_id = 0, .client_id = client_id, .name = "", .description = ""});
+			}
+		}
+	}
+
+	if (rows.empty()) {
+		error = "No item definitions were resolved from DAT/RON.";
+		return false;
+	}
 	return true;
 }
 

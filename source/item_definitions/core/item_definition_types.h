@@ -5,8 +5,11 @@
 
 #include <cctype>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <vector>
 
 class Brush;
 class RAWBrush;
@@ -91,12 +94,41 @@ enum DatFormat {
 	DAT_FORMAT_1057
 };
 
-enum class ItemDefinitionMode : uint8_t {
-	DatOtb,
-	DatOnly,
-	DatSrv,
-	ProtobufOtb,
-	ProtobufOnly
+enum class ItemDefinitionMode : uint8_t { DatOtb, DatOnly, DatSrv, ProtobufOtb, ProtobufOnly, DatRon };
+
+/// Items come from an items.otb, so the ids on a map are its server ids.
+[[nodiscard]] constexpr bool UsesItemsOtb(ItemDefinitionMode mode) noexcept {
+	return mode == ItemDefinitionMode::DatOtb || mode == ItemDefinitionMode::ProtobufOtb;
+}
+
+/// The client has an items database path of its own (items.otb, items.srv or items.ron).
+[[nodiscard]] constexpr bool UsesItemsFile(ItemDefinitionMode mode) noexcept {
+	return UsesItemsOtb(mode) || mode == ItemDefinitionMode::DatSrv || mode == ItemDefinitionMode::DatRon;
+}
+
+/// The file that says which items there are.
+[[nodiscard]] constexpr std::string_view ItemsFileName(ItemDefinitionMode mode) noexcept {
+	switch (mode) {
+		case ItemDefinitionMode::DatOtb:
+		case ItemDefinitionMode::ProtobufOtb:
+			return "items.otb";
+		case ItemDefinitionMode::DatSrv:
+			return "items.srv";
+		case ItemDefinitionMode::DatRon:
+			return "items.ron";
+		case ItemDefinitionMode::DatOnly:
+		case ItemDefinitionMode::ProtobufOnly:
+			break;
+	}
+	return "items.xml";
+}
+
+/// The item list of a TFS-RUST server: the base and the changes on top of it, in the order they are applied.
+struct ItemCatalogSource {
+	std::filesystem::path items_ron;
+	std::vector<std::filesystem::path> overlays;
+
+	bool operator==(const ItemCatalogSource&) const = default;
 };
 
 inline std::string toString(ItemDefinitionMode mode) {
@@ -111,6 +143,8 @@ inline std::string toString(ItemDefinitionMode mode) {
 			return "protobuf_otb";
 		case ItemDefinitionMode::ProtobufOnly:
 			return "protobuf_only";
+		case ItemDefinitionMode::DatRon:
+			return "dat_ron";
 	}
 	return "dat_otb";
 }
@@ -134,6 +168,9 @@ inline std::optional<ItemDefinitionMode> parseItemDefinitionMode(std::string val
 	}
 	if (value == "protobuf_only") {
 		return ItemDefinitionMode::ProtobufOnly;
+	}
+	if (value == "dat_ron") {
+		return ItemDefinitionMode::DatRon;
 	}
 	return std::nullopt;
 }

@@ -452,7 +452,9 @@ public:
 	FileName getDataPath() const;
 	FileName getLocalDataPath() const;
     FileName getItemsOtbPath(const wxString& modular_data_path) const;
-    FileName getClientPath() const {
+	/// The items.ron this client is set up with. Empty for other clients and without a path.
+	[[nodiscard]] ItemCatalogSource getItemCatalogSource() const;
+	FileName getClientPath() const {
 		return client_path;
 	}
 	wxFileName getMetadataPath() const {

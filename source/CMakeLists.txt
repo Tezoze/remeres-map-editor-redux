@@ -112,6 +112,8 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/game/waypoints.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_types.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_fragments.h
+    ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_rows.h
+    ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_reload_check.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_recipe.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_parser.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_store.h
@@ -128,6 +130,8 @@ set(rme_H
 	${CMAKE_CURRENT_LIST_DIR}/item_definitions/formats/protobuf/protobuf_item_parser.h
 	${CMAKE_CURRENT_LIST_DIR}/item_definitions/formats/protobuf/protobuf_shift_bounds.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/formats/ron/ron_item_catalog.h
+    ${CMAKE_CURRENT_LIST_DIR}/item_definitions/formats/ron/ron_item_parser.h
+    ${CMAKE_CURRENT_LIST_DIR}/item_definitions/formats/ron/ron_item_rows.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/formats/xml/xml_item_parser.h
 
     ${CMAKE_CURRENT_LIST_DIR}/ingame_preview/floor_visibility_calculator.h
@@ -659,10 +663,13 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_resolver.cpp
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_store_builder.cpp
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definitions_loader.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_reload_check.cpp
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/formats/dat/dat_item_parser.cpp
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/formats/otb/otb_item_parser.cpp
 	${CMAKE_CURRENT_LIST_DIR}/item_definitions/formats/protobuf/protobuf_item_parser.cpp
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/formats/ron/ron_item_catalog.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/item_definitions/formats/ron/ron_item_parser.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/item_definitions/formats/ron/ron_item_rows.cpp
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/formats/xml/xml_item_parser.cpp
 
     ${CMAKE_CURRENT_LIST_DIR}/ingame_preview/floor_visibility_calculator.cpp

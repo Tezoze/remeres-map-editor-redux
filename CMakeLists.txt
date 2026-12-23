@@ -410,6 +410,15 @@ rme_add_catch2_test(test_item_decay tests/test_item_decay.cpp source/item_defini
 # --- Unit tests for reading the TFS-RUST item catalog and its version changes ---
 rme_add_catch2_test(test_ron_item_catalog tests/test_ron_item_catalog.cpp source/item_definitions/formats/ron/ron_item_catalog.cpp)
 
+# --- Unit tests for turning a row of items.ron into a row of the editor ---
+rme_add_catch2_test(
+	test_ron_item_rows
+	tests/test_ron_item_rows.cpp
+	source/item_definitions/core/item_decay.cpp
+	source/item_definitions/formats/ron/ron_item_catalog.cpp
+	source/item_definitions/formats/ron/ron_item_rows.cpp
+)
+
 # --- Unit test for pure border ground-variant placement decisions ---
 rme_add_catch2_test(test_ground_border_placement tests/test_ground_border_placement.cpp)
 
@@ -447,6 +456,12 @@ add_test(NAME test_disk_write_errors COMMAND test_disk_write_errors)
 rme_add_full_editor_test(test_editor_save tests/test_editor_save.cpp)
 target_link_libraries(test_editor_save PRIVATE Catch2::Catch2WithMain)
 add_test(NAME test_editor_save COMMAND test_editor_save)
+
+# --- Full-editor tests for loading a client whose items come from items.ron ---
+rme_add_full_editor_test(test_dat_ron_catalog tests/test_dat_ron_catalog.cpp)
+target_link_libraries(test_dat_ron_catalog PRIVATE Catch2::Catch2WithMain)
+target_compile_definitions(test_dat_ron_catalog PRIVATE RME_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME test_dat_ron_catalog COMMAND test_dat_ron_catalog)
 
 # --- Full-editor tests that every edit without undo marks the map as changed ---
 rme_add_full_editor_test(test_map_changed tests/test_map_changed.cpp)

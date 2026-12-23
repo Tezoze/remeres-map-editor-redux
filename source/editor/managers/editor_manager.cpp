@@ -278,13 +278,14 @@ std::optional<MapVersionID> EditorManager::ForceLoadReferenceOtbm() const
 bool EditorManager::SwitchClientVersionForLoad(ClientVersion& target)
 {
     wxString error;
-    if (!g_version.CheckModularClientData(target, error)) {
-        g_status.SetStatusText("Failed to switch client version.");
+	const ItemCatalogSource item_catalog = target.getItemCatalogSource();
+	if (!g_version.CheckModularClientData(target, item_catalog, error)) {
+		g_status.SetStatusText("Failed to switch client version.");
         DialogUtil::PopupDialog(g_gui.root, "Cannot Switch Client", error, wxOK | wxICON_WARNING);
         return false;
-    }
+	}
 
-    if (!target.hasConfiguredClientPath()) {
+	if (!target.hasConfiguredClientPath()) {
         g_status.SetStatusText("Target client is not configured.");
         DialogUtil::PopupDialog(
             g_gui.root, "Client Not Configured",
@@ -312,13 +313,13 @@ bool EditorManager::SwitchClientVersionForLoad(ClientVersion& target)
 
     std::vector<std::string> warnings;
     PreparedVersionLoad prepared;
-    if (!g_version.PrepareVersionLoad(target.getID(), prepared, error, warnings)) {
-        g_status.SetStatusText("Failed to switch client version.");
+	if (!g_version.PrepareVersionLoad(target.getID(), item_catalog, prepared, error, warnings)) {
+		g_status.SetStatusText("Failed to switch client version.");
         DialogUtil::PopupDialog(g_gui.root, "Error", error, wxOK | wxICON_ERROR);
         return false;
-    }
+	}
 
-    if (!CloseAllEditors()) {
+	if (!CloseAllEditors()) {
         g_status.SetStatusText("Map load cancelled.");
         return false;
     }
@@ -554,8 +555,8 @@ bool EditorManager::LoadMap(const FileName& fileName, const MapLoadOptions& init
 
         if (decision.resolution == MapLoadResolution::PromptMismatch) {
             wxString modular_error;
-            const bool has_modular_data = g_version.CheckModularClientData(*target, modular_error);
-            const bool has_configured_paths = target->hasConfiguredClientPath() && target->getClientPath().DirExists();
+			const bool has_modular_data = g_version.CheckModularClientData(*target, target->getItemCatalogSource(), modular_error);
+			const bool has_configured_paths = target->hasConfiguredClientPath() && target->getClientPath().DirExists();
             const SwitchPreconditionStatus switch_status = EvaluateSwitchPrecondition(SwitchPreconditionInput {
                 .is_same_client = current->getID() == target->getID(),
                 .has_modular_data = has_modular_data,

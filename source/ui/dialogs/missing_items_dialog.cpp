@@ -53,8 +53,13 @@ void MissingItemsDialog::BuildUI() {
 		headerTextContent = "The following items have mismatched definitions between items.otb, tibia.dat, and items.xml.\n"
 		                   "Items without definitions will be marked as invalid on the map.";
 	} else {
-		headerTextContent = "The following items have mismatched definitions between tibia.dat and items.xml.\n"
-		                   "Items without definitions will be marked as invalid on the map.";
+		headerTextContent = wxString::FromUTF8(
+			std::format(
+				"The following items have mismatched definitions between tibia.dat and {}.\n"
+				"Items without definitions will be marked as invalid on the map.",
+				report.items_file
+			)
+		);
 	}
 	auto* headerText = new wxStaticText(this, wxID_ANY, headerTextContent,
 		wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT);
@@ -87,8 +92,9 @@ void MissingItemsDialog::BuildUI() {
 		row.push_back(wxVariant(wxString::FromUTF8(entry.description)));
 		listMissingInDat->AppendItem(row);
 	}
-	countMissingInDat->SetLabelText(wxString::FromUTF8(std::format("Items in {} missing from tibia.dat: {}",
-		hasOtb ? "items.otb" : "items.xml", report.missing_in_dat.size())));
+	countMissingInDat->SetLabelText(
+		wxString::FromUTF8(std::format("Items in {} missing from tibia.dat: {}", report.items_file, report.missing_in_dat.size()))
+	);
 	page1->SetSizer(sizer1);
 	notebook->AddPage(page1, wxString::FromUTF8(std::format("Missing in DAT ({})", report.missing_in_dat.size())));
 
@@ -109,10 +115,11 @@ void MissingItemsDialog::BuildUI() {
 		row.push_back(wxVariant(wxString::FromUTF8(entry.name.empty() ? "(no name)" : entry.name)));
 		listMissingInOtb->AppendItem(row);
 	}
-	countMissingInOtb->SetLabelText(wxString::FromUTF8(std::format("Items in tibia.dat not referenced by {}: {}",
-		hasOtb ? "items.otb" : "items.xml", report.missing_in_otb.size())));
+	countMissingInOtb->SetLabelText(
+		wxString::FromUTF8(std::format("Items in tibia.dat not referenced by {}: {}", report.items_file, report.missing_in_otb.size()))
+	);
 	page2->SetSizer(sizer2);
-	notebook->AddPage(page2, wxString::FromUTF8(std::format("DAT not in {} ({})", hasOtb ? "OTB" : "XML", report.missing_in_otb.size())));
+	notebook->AddPage(page2, wxString::FromUTF8(std::format("DAT not in {} ({})", report.items_file, report.missing_in_otb.size())));
 
 	// Section 3: XML no OTB (only shown if hasOtb is true)
 	if (hasOtb) {
@@ -199,22 +206,23 @@ wxString MissingItemsDialog::GenerateReportText() const {
 	wxString text;
 	text += "=== Missing Item Definitions Report ===\n\n";
 
-	if (hasOtb) {
-		text += wxString::FromUTF8(std::format("--- Items in items.otb missing from tibia.dat ({}) ---\n", report.missing_in_dat.size()));
-	} else {
-		text += wxString::FromUTF8(std::format("--- Items in items.xml missing from tibia.dat ({}) ---\n", report.missing_in_dat.size()));
-	}
+	text += wxString::FromUTF8(
+		std::format("--- Items in {} missing from tibia.dat ({}) ---\n", report.items_file, report.missing_in_dat.size())
+	);
 	for (const auto& entry : report.missing_in_dat) {
 		text += wxString::FromUTF8(std::format("Server ID: {}, Client ID: {}, Name: {}, Description: {}\n",
 			entry.server_id, entry.client_id, entry.name, entry.description));
 	}
 	text += "\n";
 
-	if (hasOtb) {
-		text += wxString::FromUTF8(std::format("--- Items in tibia.dat missing from items.otb ({}) ---\n", report.missing_in_otb.size()));
-	} else {
-		text += wxString::FromUTF8(std::format("--- Items in tibia.dat not referenced by items.xml ({}) ---\n", report.missing_in_otb.size()));
-	}
+	text += wxString::FromUTF8(
+		std::format(
+			"--- Items in tibia.dat {} {} ({}) ---\n",
+			hasOtb ? "missing from" : "not referenced by",
+			report.items_file,
+			report.missing_in_otb.size()
+		)
+	);
 	for (const auto& entry : report.missing_in_otb) {
 		text += wxString::FromUTF8(std::format("Client ID: {}\n", entry.client_id));
 	}

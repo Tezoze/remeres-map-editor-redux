@@ -442,9 +442,8 @@ namespace rme::app::client_config {
             rec.definitionMode = d.definitionMode;
             rec.metadataFile = d.metadataFile;
             rec.spritesFile = d.spritesFile;
-            const bool noOtb = (d.definitionMode == ItemDefinitionMode::DatOnly || d.definitionMode == ItemDefinitionMode::ProtobufOnly);
-            rec.itemsDbFile = noOtb ? std::string() : d.itemsDbPath;
-            rec.dataDirectory = d.dataDirectory;
+			rec.itemsDbFile = UsesItemsFile(d.definitionMode) ? d.itemsDbPath : std::string();
+			rec.dataDirectory = d.dataDirectory;
             rec.clientPath = d.clientPath;
             rec.datSignature = d.datSignature;
             rec.sprSignature = d.sprSignature;

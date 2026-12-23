@@ -237,9 +237,8 @@ namespace rme::ui::dialogs {
             cv.setDataDirectory(d.dataDirectory);
             cv.setMetadataFile(d.metadataFile);
             cv.setSpritesFile(d.spritesFile);
-            const bool noOtb = (d.definitionMode == ItemDefinitionMode::DatOnly || d.definitionMode == ItemDefinitionMode::ProtobufOnly);
-            cv.setItemsDbFile(noOtb ? std::string() : d.itemsDbPath);
-            cv.setOtbId(d.otbId);
+			cv.setItemsDbFile(UsesItemsFile(d.definitionMode) ? d.itemsDbPath : std::string());
+			cv.setOtbId(d.otbId);
             cv.setOtbMajor(d.otbMajor);
 
             std::vector<MapVersionID> mapVers;

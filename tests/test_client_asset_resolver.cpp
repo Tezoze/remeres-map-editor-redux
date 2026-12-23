@@ -403,7 +403,17 @@ TEST_CASE("DidLoadedAssetsChange keeps reload warning pending across repeated Ap
     datBaseline.definitionMode = ItemDefinitionMode::DatOnly;
     REQUIRE_FALSE(DidLoadedAssetsChange(datBaseline, datOnly));
 
-    // Version change crossing DatFormat boundary (860 -> 780) requires reload, whereas same DatFormat (860 -> 870) does not.
+	// A RON client keeps its path to items.ron there.
+	ClientConfigDraft datRon = unchanged;
+	datRon.definitionMode = ItemDefinitionMode::DatRon;
+	datRon.itemsDbPath = "server/data/items/items.ron";
+	LoadedClientAssetSnapshot ronBaseline = baseline;
+	ronBaseline.definitionMode = ItemDefinitionMode::DatRon;
+	REQUIRE(DidLoadedAssetsChange(ronBaseline, datRon));
+	ronBaseline.itemsDbFile = datRon.itemsDbPath;
+	REQUIRE_FALSE(DidLoadedAssetsChange(ronBaseline, datRon));
+
+	// Version change crossing DatFormat boundary (860 -> 780) requires reload, whereas same DatFormat (860 -> 870) does not.
     REQUIRE(ResolveDatFormatForVersion(1098) == DAT_FORMAT_1057);
     REQUIRE(ResolveDatFormatForVersion(860) == DAT_FORMAT_86);
     REQUIRE(ResolveDatFormatForVersion(870) == DAT_FORMAT_86);
