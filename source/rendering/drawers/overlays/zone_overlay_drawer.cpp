@@ -250,8 +250,8 @@ void ZoneOverlayDrawer::drawFloor(SpriteBatch& sprite_batch,
 		cluster_finder_.findClusters(z, bounds, visible_zone_tiles_);
 	}
 
-	// 3. Spawns Pass (Ground level)
-	if (options.show_spawns && view.zoom <= kZoomLODCutoff) {
+	// 3. Spawns Pass (Ground level). SpawnHomeDrawer draws those of TFS-RUST maps.
+	if (options.show_spawns && !map.isTfsRust() && view.zoom <= kZoomLODCutoff) {
 		const bool show_spawn_details = (view.zoom <= kSpawnLODDetailThreshold);
 		const int max_coarse_radius = std::max(kMaxCoarseRadius, g_settings.getInteger(Config::MAX_SPAWN_RADIUS));
 		const int coarse_min_x = bounds.start_x - max_coarse_radius;

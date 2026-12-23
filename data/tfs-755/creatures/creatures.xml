@@ -495,4 +495,6 @@
     <creature name="Zebron" type="npc" looktype="128" lookhead="95" lookbody="15" looklegs="109" lookfeet="76" />
     <creature name="Zerbrus" type="npc" looktype="131" lookhead="76" lookbody="38" looklegs="76" lookfeet="95" />
     <creature name="Zoltan" type="npc" looktype="130" lookhead="95" lookbody="94" looklegs="95" lookfeet="57" />
+    <creature name="Cobra" type="npc" lookitem="2051" />
+    <creature name="Demon Skeleton" type="npc" looktype="37" />
 </creatures>

@@ -307,6 +307,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/overlays/marker_drawer.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/overlays/preview_drawer.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/overlays/selection_drawer.h
+    ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/overlays/spawn_home_drawer.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/overlays/blocking_overlay_rules.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/overlays/zone_overlay_drawer.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/overlays/zone_overlay_rules.h
@@ -669,6 +670,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/game/material_include_resolver.cpp
     ${CMAKE_CURRENT_LIST_DIR}/game/material_manifest.cpp
     ${CMAKE_CURRENT_LIST_DIR}/game/spawn.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/game/spawn_entry.cpp
     ${CMAKE_CURRENT_LIST_DIR}/game/town.cpp
     ${CMAKE_CURRENT_LIST_DIR}/game/preview_preferences.cpp
     ${CMAKE_CURRENT_LIST_DIR}/game/waypoints.cpp
@@ -819,6 +821,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/overlays/marker_drawer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/overlays/preview_drawer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/overlays/selection_drawer.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/overlays/spawn_home_drawer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/overlays/zone_overlay_drawer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/rendering/indicators/technical_item_registry.cpp
     ${CMAKE_CURRENT_LIST_DIR}/rendering/indicators/zone_cluster_finder.cpp

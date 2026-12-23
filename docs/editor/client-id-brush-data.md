@@ -33,7 +33,7 @@ python3 -m unittest tools/tfs_rust/test_generate_brush_data.py tools/tfs_rust/te
 - 7.55 has only client ids 100-4393 and 4597-4602, so most borders of grass, sea, sand and snow are missing there. `grass` and `swamp` come from `data/740`: one tile, no border. Mountain border 35 and flat roof border 8 keep only some of their edges.
 - `generate_brush_data.py` writes `creatures/creatures.xml` only when it does not exist. It never overwrites that file or one another script lists in `generated.json`, not even with `--force`. So `palettes.xml` belongs to `generate_creatures.py`, which only adds entries to it: remove the entry of a lost tileset by hand.
 - `generate_creatures.py` takes `rulesVersion` from the entry in `clients.toml` that uses the folder, and reads `versions/<v>/` and `removed.txt` over the base like the server. It needs Python 3.11. In a new folder it needs `--force` once, for the 7.6 `creatures.xml`.
-- It writes nothing when a file has no name, a name is used twice, or a `world/*spawn*.xml` names a creature the server lacks. The editor finds creatures by name alone, so an NPC with the name of a monster is left out and listed.
+- It writes nothing when a file has no name, a name is used twice, or a `world/*spawn*.xml` names a creature the server lacks. An NPC with the name of a monster is listed. It stands last in `creatures.xml`, which gives it its own look on the map, but it has no brush, because brushes are found by name alone.
 - A creature without a look is shown as a fire (item 2118).
 - A file listed for this script that it no longer makes is deleted. If it was changed since, the script stops unless `--force` is given.
 - `items/items.xml` is empty on purpose: items come from `items.ron`, but the editor wants the file to exist.

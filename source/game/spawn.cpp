@@ -20,11 +20,18 @@
 #include "map/tile.h"
 #include "game/spawn.h"
 
+void Spawn::setEntries(std::vector<SpawnEntry> new_entries) {
+	entries = std::move(new_entries);
+	label = SpawnLabel(entries);
+}
+
 void Spawn::join(Spawn&& other) {
 	if (const auto radius = other.getRadius(); radius && radius > getRadius()) {
 		setSize(*radius);
 	}
-	std::ranges::move(other.entries, std::back_inserter(entries));
+	auto all = std::move(entries);
+	std::ranges::move(other.entries, std::back_inserter(all));
+	setEntries(std::move(all));
 	for (auto& attribute : other.extra) {
 		// Two attributes with one name would make the file unreadable.
 		if (!std::ranges::contains(extra, attribute.first, &SpawnAttributes::value_type::first)) {

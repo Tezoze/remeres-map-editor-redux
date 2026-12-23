@@ -89,8 +89,17 @@ void CreatureNameDrawer::clear() {
 }
 
 void CreatureNameDrawer::addLabel(const Position& pos, std::string_view name, const Creature* c, int displacement_x, int displacement_y) {
-	const int spawntime = c ? c->getSpawnTime() : 0;
-	const bool is_npc = c ? c->isNpc() : false;
+	addLabel(pos, name, c ? c->getSpawnTime() : 0, c && c->isNpc(), displacement_x, displacement_y);
+}
+
+void CreatureNameDrawer::addLabel(
+	const Position& pos,
+	std::string_view name,
+	int spawntime,
+	bool is_npc,
+	int displacement_x,
+	int displacement_y
+) {
 	const bool has_timer = rme::rendering::ShouldDisplayCreatureTimer(is_npc, spawntime);
 	if (name.empty() && !has_timer) {
 		return;

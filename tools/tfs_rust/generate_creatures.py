@@ -155,13 +155,14 @@ def read_folder(files, read):
 
 
 def read_creatures(server_data, rules):
-    """Creatures by lower case name, the way the editor looks them up."""
+    """Creatures by lower case name, the way the editor looks them up, and the NPCs named like a monster."""
     # A monster file is switched off by a # anywhere in its name, an NPC file only by one in front.
     monsters = read_folder([file for file in lua_files(server_data, rules, "monster") if "#" not in file.name], read_monster)
     npcs = read_folder(lua_files(server_data, rules, "npc/scripts"), read_npc)
-    for key in sorted(npcs.keys() & monsters.keys()):
-        print("NPC '%s' has the name of a monster, the editor shows the monster" % npcs[key].get("name"))
-    return dict(sorted((npcs | monsters).items()))
+    twins = [npcs[key] for key in sorted(npcs.keys() & monsters.keys())]
+    for npc in twins:
+        print("NPC '%s' has the name of a monster: it is drawn with its own look, but has no brush" % npc.get("name"))
+    return dict(sorted((npcs | monsters).items())), twins
 
 
 def check_spawns(server_data, creatures):
@@ -211,13 +212,15 @@ def with_creature_tilesets(palettes_path, paths):
 
 
 def generate(server_data, out, rules, force, source_tilesets=DATA_DIR / "760" / TILESETS_DIR):
-    creatures = read_creatures(server_data, rules)
+    creatures, twins = read_creatures(server_data, rules)
     check_spawns(server_data, creatures)
     tilesets = sort_into_tilesets(
         creatures, {"%s/%s" % (TILESETS_DIR, path.name): read_xml(path) for path in sorted(source_tilesets.glob("*.xml"))})
 
     root = ET.Element("creatures")
     root.extend(creatures.values())
+    # The editor keeps the first of two with one name, so these come last.
+    root.extend(twins)
     files = {CREATURES_FILE: to_xml(root)}
     files |= {path: to_xml(tileset) for path, tileset in tilesets.items()}
     files[PALETTES_FILE] = with_creature_tilesets(out / PALETTES_FILE, tilesets)

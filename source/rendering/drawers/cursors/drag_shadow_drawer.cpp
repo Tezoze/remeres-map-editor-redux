@@ -3,17 +3,18 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "rendering/drawers/cursors/drag_shadow_drawer.h"
+#include "editor/editor.h"
+#include "game/sprites.h"
+#include "map/tile.h"
 #include "map/tile_operations.h"
-#include "rendering/core/sprite_batch.h"
-#include "rendering/drawers/entities/item_drawer.h"
-#include "rendering/drawers/entities/sprite_drawer.h"
-#include "rendering/drawers/entities/creature_drawer.h"
-#include "rendering/core/render_view.h"
 #include "rendering/core/drawing_options.h"
 #include "rendering/core/render_frame_context.h"
-#include "editor/editor.h"
-#include "map/tile.h"
-#include "game/sprites.h"
+#include "rendering/core/render_view.h"
+#include "rendering/core/sprite_batch.h"
+#include "rendering/drawers/entities/creature_drawer.h"
+#include "rendering/drawers/entities/item_drawer.h"
+#include "rendering/drawers/entities/sprite_drawer.h"
+#include "rendering/drawers/overlays/spawn_home_drawer.h"
 
 #include "game/item.h"
 #include "game/creature.h"
@@ -29,7 +30,18 @@ DragShadowDrawer::~DragShadowDrawer() {
 
 #include "rendering/core/primitive_renderer.h"
 
-void DragShadowDrawer::draw(SpriteBatch& sprite_batch, Editor& editor, const std::optional<Position>& drag_start, ItemDrawer* item_drawer, SpriteDrawer* sprite_drawer, CreatureDrawer* creature_drawer, const RenderView& view, const DrawingOptions& options, const RenderFrameContext* ctx) {
+void DragShadowDrawer::draw(
+	SpriteBatch& sprite_batch,
+	Editor& editor,
+	const std::optional<Position>& drag_start,
+	ItemDrawer* item_drawer,
+	SpriteDrawer* sprite_drawer,
+	CreatureDrawer* creature_drawer,
+	rme::rendering::SpawnHomeDrawer& spawn_home_drawer,
+	const RenderView& view,
+	const DrawingOptions& options,
+	const RenderFrameContext* ctx
+) {
 	if (!drag_start.has_value()) {
 		return;
 	}
@@ -97,7 +109,15 @@ void DragShadowDrawer::draw(SpriteBatch& sprite_batch, Editor& editor, const std
 							.ctx = ctx
 						});
 					}
-					if (tile->spawn && tile->spawn->isSelected()) {
+					if (tile->spawn && tile->spawn->isSelected() && editor.map.isTfsRust()) {
+						if (ctx && options.show_spawns) {
+							spawn_home_drawer.drawRadius(sprite_batch, *tile->spawn, pos, *ctx);
+							spawn_home_drawer.drawMarker(sprite_batch, pos, *ctx, 0.85f);
+						}
+						if (ctx && options.show_creatures) {
+							spawn_home_drawer.drawCreature(sprite_batch, *tile->spawn, pos, *ctx, DrawColor(160, 160, 160, 160));
+						}
+					} else if (tile->spawn && tile->spawn->isSelected()) {
 						const AtlasRegion* white_pixel = ctx ? ctx->atlas.getWhitePixel() : nullptr;
 						if (white_pixel) {
 							const int radius = tile->spawn->getSize();

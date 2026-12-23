@@ -461,7 +461,7 @@ bool MapXMLIO::loadSpawnHomes(Map& map, const pugi::xml_document& doc) {
 		}
 		spawn->file_order = home.file_order;
 		spawn->extra = std::move(home.extra);
-		spawn->entries = std::move(home.entries);
+		spawn->setEntries(std::move(home.entries));
 
 		Tile* tile = map.getOrCreateTile(home.centre);
 		if (tile->spawn) {
@@ -496,7 +496,7 @@ std::expected<void, std::string> MapXMLIO::buildSpawnHomes(Map& map, pugi::xml_d
 			return std::unexpected(std::format("the tile {}, {}, {} has a {}", position.x, position.y, position.z, problem));
 		}
 		if (tile.spawn) {
-			expected += 1 + tile.spawn->entries.size();
+			expected += 1 + tile.spawn->getEntries().size();
 		}
 	}
 
@@ -510,7 +510,7 @@ std::expected<void, std::string> MapXMLIO::buildSpawnHomes(Map& map, pugi::xml_d
 				.centre = position,
 				.radius = spawn.getRadius(),
 				.extra = spawn.extra,
-				.entries = spawn.entries,
+				.entries = spawn.getEntries(),
 			});
 		}
 	}

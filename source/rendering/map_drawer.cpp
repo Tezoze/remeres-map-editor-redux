@@ -40,8 +40,9 @@
 
 MapDrawer::MapDrawer(Editor& editor) :
 	editor(editor),
+	spawn_home_drawer(creature_drawer, sprite_drawer, creature_name_drawer),
 	tile_renderer(&item_drawer, &sprite_drawer, &creature_drawer, &creature_name_drawer, &floor_drawer, &marker_drawer, &editor),
-	map_layer_drawer(&tile_renderer, &grid_drawer, &zone_overlay_drawer, editor.map),
+	map_layer_drawer(&tile_renderer, &grid_drawer, &zone_overlay_drawer, spawn_home_drawer, editor.map),
 	lua_overlay_drawer(editor) {
 
 	options.Update();
@@ -154,6 +155,7 @@ void MapDrawer::Draw(const InteractionRenderState& interaction) {
 	zone_overlay_drawer.syncMissingGroundCache(editor.map.getChangeTracker(), editor.map, options.show_missing_ground);
 
 	creature_name_drawer.clear();
+	spawn_home_drawer.beginFrame();
 	options.transient_selection_bounds = std::nullopt;
 
 	if (options.boundbox_selection) {
@@ -234,7 +236,18 @@ void MapDrawer::Draw(const InteractionRenderState& interaction) {
 	// of the map. This call was lost in the OpenGL 4.5 renderer rewrite.
 	floor_drawer.draw(sprite_batch, &item_drawer, &sprite_drawer, &creature_drawer, view, options, editor.map, &ctx);
 
-	drag_shadow_drawer.draw(sprite_batch, editor, interaction.drag_start_position, &item_drawer, &sprite_drawer, &creature_drawer, view, options, &ctx);
+	drag_shadow_drawer.draw(
+		sprite_batch,
+		editor,
+		interaction.drag_start_position,
+		&item_drawer,
+		&sprite_drawer,
+		&creature_drawer,
+		spawn_home_drawer,
+		view,
+		options,
+		&ctx
+	);
 
 	live_cursor_drawer.draw(sprite_batch, view, editor, options, *atlas);
 	brush_overlay_drawer.draw(sprite_batch, interaction.brush_drag_state, &item_drawer, &sprite_drawer, &creature_drawer, view, options, editor, *atlas, ctx);
@@ -289,7 +302,22 @@ void MapDrawer::DrawMap(const RenderFrameContext& ctx, const InteractionRenderSt
 
 		if (secondary_map) {
 			Brush* current_brush = interaction.current_brush ? interaction.current_brush : g_brush_manager.GetCurrentBrush();
-			preview_drawer.draw(sprite_batch, interaction.is_pasting, secondary_map, floor_view, map_z, options, editor, &item_drawer, &sprite_drawer, &creature_drawer, options.current_house_id, current_brush, &ctx);
+			preview_drawer.draw(
+				sprite_batch,
+				interaction.is_pasting,
+				secondary_map,
+				floor_view,
+				map_z,
+				options,
+				editor,
+				&item_drawer,
+				&sprite_drawer,
+				&creature_drawer,
+				spawn_home_drawer,
+				options.current_house_id,
+				current_brush,
+				&ctx
+			);
 		}
 	}
 }

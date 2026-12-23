@@ -34,6 +34,7 @@ public:
 		return labels.empty();
 	}
 	void addLabel(const Position& pos, std::string_view name, const Creature* c, int displacement_x = 0, int displacement_y = 0);
+	void addLabel(const Position& pos, std::string_view name, int spawntime, bool is_npc, int displacement_x, int displacement_y);
 	void draw(NVGcontext* vg, const RenderView& view, const CreatureLabelDrawOptions& options = {});
 
 	static void DrawTibiaNameAndBar(

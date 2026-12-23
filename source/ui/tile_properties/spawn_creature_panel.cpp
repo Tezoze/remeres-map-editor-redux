@@ -2,17 +2,18 @@
 // This file is part of Remere's Map Editor
 //////////////////////////////////////////////////////////////////////
 
-#include "app/main.h"
 #include "ui/tile_properties/spawn_creature_panel.h"
-#include <format>
-#include "map/tile.h"
-#include "map/map.h"
-#include "util/image_manager.h"
-#include "game/spawn.h"
+#include "app/main.h"
 #include "game/creature.h"
-#include "ui/gui_ids.h"
+#include "game/creatures.h"
+#include "game/spawn.h"
+#include "map/map.h"
+#include "map/tile.h"
 #include "ui/controls/outfit_view.h"
 #include "ui/gui.h"
+#include "ui/gui_ids.h"
+#include "util/image_manager.h"
+#include <format>
 
 SpawnCreaturePanel::SpawnCreaturePanel(wxWindow* parent) :
 	wxPanel(parent, wxID_ANY) {
@@ -65,6 +66,10 @@ void SpawnCreaturePanel::SetTile(Tile* tile) {
 		creature_text->SetLabelText(wxstr(tile->creature->getName()));
 		// A look type without a sprite shows the dragon icon (OutfitView fallback).
 		creature_view->SetOutfit(tile->creature->getLookType());
+		creature_view->Show();
+	} else if (const SpawnEntry* first = tile && tile->spawn ? FirstCreature(tile->spawn->getEntries()) : nullptr) {
+		creature_text->SetLabelText(wxstr(tile->spawn->getLabel()));
+		creature_view->SetOutfit(g_creatures.lookOf(first->name, first->kind == SpawnEntry::Kind::Npc));
 		creature_view->Show();
 	} else {
 		creature_text->SetLabelText("No Creature");

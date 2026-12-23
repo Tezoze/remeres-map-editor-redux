@@ -1,14 +1,15 @@
 #include "rendering/drawers/overlays/preview_drawer.h"
-#include "rendering/core/sprite_batch.h"
-#include "rendering/core/primitive_renderer.h"
-#include "rendering/core/render_frame_context.h"
-#include "rendering/drawers/entities/item_drawer.h"
-#include "rendering/drawers/entities/creature_drawer.h"
-#include "rendering/drawers/overlays/zone_overlay_rules.h"
 #include "brushes/brush.h"
 #include "editor/copybuffer.h"
 #include "editor/editor.h"
 #include "map/map_region.h"
+#include "rendering/core/primitive_renderer.h"
+#include "rendering/core/render_frame_context.h"
+#include "rendering/core/sprite_batch.h"
+#include "rendering/drawers/entities/creature_drawer.h"
+#include "rendering/drawers/entities/item_drawer.h"
+#include "rendering/drawers/overlays/spawn_home_drawer.h"
+#include "rendering/drawers/overlays/zone_overlay_rules.h"
 #include "rendering/indicators/zone_flags.h"
 
 PreviewDrawer::PreviewDrawer() {
@@ -17,7 +18,22 @@ PreviewDrawer::PreviewDrawer() {
 PreviewDrawer::~PreviewDrawer() {
 }
 
-void PreviewDrawer::draw(SpriteBatch& sprite_batch, bool is_pasting, BaseMap* secondary_map, const RenderView& view, int map_z, const DrawingOptions& options, Editor& editor, ItemDrawer* item_drawer, SpriteDrawer* sprite_drawer, CreatureDrawer* creature_drawer, uint32_t current_house_id, Brush* current_brush, const RenderFrameContext* ctx) {
+void PreviewDrawer::draw(
+	SpriteBatch& sprite_batch,
+	bool is_pasting,
+	BaseMap* secondary_map,
+	const RenderView& view,
+	int map_z,
+	const DrawingOptions& options,
+	Editor& editor,
+	ItemDrawer* item_drawer,
+	SpriteDrawer* sprite_drawer,
+	CreatureDrawer* creature_drawer,
+	rme::rendering::SpawnHomeDrawer& spawn_home_drawer,
+	uint32_t current_house_id,
+	Brush* current_brush,
+	const RenderFrameContext* ctx
+) {
 	mult_zone_quads_.clear();
 	if (secondary_map != nullptr && !options.ingame) {
 		Brush* brush = current_brush;
@@ -126,6 +142,15 @@ void PreviewDrawer::draw(SpriteBatch& sprite_batch, bool is_pasting, BaseMap* se
 					}
 					if (tile->creature && options.show_creatures) {
 						creature_drawer->BlitCreature(sprite_batch, sprite_drawer, draw_x, draw_y, tile->creature.get(), CreatureDrawOptions { .ctx = ctx });
+					}
+					if (tile->spawn && ctx && editor.map.isTfsRust()) {
+						const Position centre(map_x, map_y, map_z);
+						if (options.show_spawns) {
+							spawn_home_drawer.drawMarker(sprite_batch, centre, *ctx, static_cast<float>(base_alpha) / 255.0f);
+						}
+						if (options.show_creatures) {
+							spawn_home_drawer.drawCreature(sprite_batch, *tile->spawn, centre, *ctx, DrawColor(255, 255, 255, base_alpha));
+						}
 					}
 				}
 			};

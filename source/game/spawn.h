@@ -97,7 +97,15 @@ public:
 	void join(Spawn&& other);
 
 	// Only for TFS-RUST maps, where creatures belong to a spawn and not to the tile they stand on
-	std::vector<SpawnEntry> entries;
+	[[nodiscard]] const std::vector<SpawnEntry>& getEntries() const noexcept {
+		return entries;
+	}
+	void setEntries(std::vector<SpawnEntry> new_entries);
+	// SpawnLabel() of the entries, kept because it is drawn in every frame
+	[[nodiscard]] const std::string& getLabel() const noexcept {
+		return label;
+	}
+
 	// Place in the spawn file
 	uint32_t file_order = LAST_IN_FILE;
 	SpawnAttributes extra;
@@ -108,6 +116,10 @@ protected:
 	uint8_t kinds = 0;
 	bool has_radius = true;
 	bool selected;
+
+private:
+	std::vector<SpawnEntry> entries;
+	std::string label;
 };
 
 using SpawnPositionList = std::set<Position>;

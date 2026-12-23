@@ -224,6 +224,11 @@ void TilePropertiesPanel::OnSpawnSelected() {
 }
 
 void TilePropertiesPanel::OnCreatureSelected() {
+	if (current_tile && current_tile->spawn && FirstCreature(current_tile->spawn->getEntries())) {
+		// The creatures of a TFS-RUST map are a part of the spawn.
+		OnSpawnSelected();
+		return;
+	}
 	HideAllPropertyPanels();
 
 	if (current_tile && current_tile->creature) {

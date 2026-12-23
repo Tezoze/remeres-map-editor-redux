@@ -79,7 +79,7 @@
         "tilesets/terrain/Walls.xml": "a93ab01ddb062c6fcd44c1e0afa8e1c31195cfdbcbfdd60dfc9346a50842193f"
     },
     "generate_creatures.py": {
-        "creatures/creatures.xml": "b8c1dea243648478915d639688fb9bb3df2b39e98d7d4f799bf3d47ad4b37098",
+        "creatures/creatures.xml": "d8eeda057d1214b93fc35b9da2cef9baf7528ba60c5d72d632a6a2b64356e79d",
         "palettes.xml": "38cbb2bfd49094f0cd012ab57c10874aedfe5b1eef2e2f1f6d3f64439daf6aa1",
         "tilesets/creatures/Animals.xml": "2a4a7c085a19ecb0c065bdc2d5656193ace4f0658543588ab24bc319cab478bd",
         "tilesets/creatures/Bosses.xml": "91b3685e0cf20f14f46a7abe9e871149b779466d292e40fc8fa5c4015ca5cff4",

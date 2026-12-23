@@ -23,6 +23,7 @@
 #include "map/map_region.h"
 #include "map/tile.h"
 #include "map/tile_operations.h"
+#include "rendering/utilities/tile_describer.h"
 #include "map_diff/map_xml_meaning.h"
 #include "support/dialog_answers.h"
 #include "support/real_files.h"
@@ -307,8 +308,58 @@ TEST_CASE("spawns_with_one_centre_are_joined", "[spawn_homes]") {
 		spawn(centre, 9, std::string(kTwoRats) + bats + bats) + "\t<spawn centerx=\"1\" centery=\"1\" centerz=\"7\" radius=\"1\" />\n"
 	);
 	CHECK(open.files.save(open.map) == joined);
+	CHECK(open.map.getTile(centre)->spawn->getLabel() == "Rat x2, Bat x2");
 	REQUIRE(open.map.getWarnings().size() == 2);
 	CHECK_THAT(open.map.getWarnings()[0], ContainsSubstring("100, 100, 7"));
+}
+
+TEST_CASE("spawn_is_described_with_its_creatures", "[spawn_homes]") {
+	const Position centre(100, 100, 7);
+	const auto valkyrie = [](std::string_view time) { return std::format("\t\t<monster name=\"Valkyrie\" x=\"0\" y=\"0\"{} />\n", time); };
+	const std::string slow = valkyrie(" spawntime=\"600\"");
+	const auto described = [&](std::string_view entries, bool spawns = true, bool creatures = true) {
+		OpenMap open(spawnFile(spawn(centre, 50, entries)));
+		return TileDescriber::GetDescription(open.map.getTile(centre), spawns, creatures, MapDialect::TfsRust);
+	};
+	CHECK(described(slow + slow) == "Valkyrie x2, 600 s, radius 50");
+	CHECK(described(slow + valkyrie(" spawntime=\"400\"")) == "Valkyrie x2, 400 to 600 s, radius 50");
+	// The time of the server when the file gives none.
+	CHECK(described(valkyrie("")) == "Valkyrie, 60 s, radius 50");
+	CHECK(described("") == "Spawn, radius 50");
+	CHECK(described("\t\t<!-- note -->\n") == "Spawn, radius 50");
+	CHECK(described(slow, false) == "Valkyrie, 600 s");
+	CHECK(described(slow, true, false) == "Spawn, radius 50");
+	CHECK(described(slow, false, false).starts_with("Item "));
+
+	OpenMap bare(spawnFile("\t<spawn centerx=\"100\" centery=\"100\" centerz=\"7\">\n" + slow + "\t</spawn>\n"));
+	CHECK(TileDescriber::GetDescription(bare.map.getTile(centre), true, true, MapDialect::TfsRust) == "Valkyrie, 600 s");
+}
+
+TEST_CASE("standard_spawn_is_described_as_before", "[spawn_homes]") {
+	const Position centre(100, 100, 7);
+	OpenMap open(spawnFile(spawn(centre, 3, kTwoRats)), MapDialect::Standard);
+	CHECK(TileDescriber::GetDescription(open.map.getTile(centre), true, true, MapDialect::Standard) == "Spawn radius: 3");
+}
+
+TEST_CASE("npc_with_the_name_of_a_monster_has_its_own_look", "[creatures]") {
+	const SpawnFixture files;
+	write(files.root / "creatures.xml", R"(<creatures>
+	<creature name="cobra" type="monster" lookitem="81" />
+	<creature name="Sam" type="npc" lookitem="131" />
+	<creature name="Cobra" type="npc" lookitem="2051" />
+</creatures>)");
+	wxString error;
+	std::vector<std::string> warnings;
+	REQUIRE(g_creatures.loadFromXML(fileName(files.root / "creatures.xml"), true, error, warnings));
+	CHECK(warnings.empty());
+	CHECK(g_creatures.lookOf("COBRA", false).lookItem == 81);
+	CHECK(g_creatures.lookOf("cobra", true).lookItem == 2051);
+	CHECK(g_creatures.lookOf("sam", true).lookItem == 131);
+	CHECK(g_creatures.lookOf("Nobody", false).lookType == DEFAULT_UNKNOWN_CREATURE_OUTFIT.lookType);
+	CHECK_FALSE(g_creatures["Cobra"]->isNpc);
+
+	g_creatures.clear(true);
+	CHECK(g_creatures.lookOf("cobra", true).lookItem == 0);
 }
 
 TEST_CASE("unknown_spawn_file_is_not_loaded", "[spawn_homes]") {
@@ -515,7 +566,7 @@ TEST_CASE("standard_map_spawns_unchanged", "[spawn_homes]") {
 		MapDialect::Standard
 	);
 	const Spawn& spawn_there = *open.map.getTile(centre)->spawn;
-	CHECK(spawn_there.entries.empty());
+	CHECK(spawn_there.getEntries().empty());
 	CHECK(open.map.getTile(centre)->creature);
 	CHECK(open.map.getTileL(Position(103, 103, 7))->getSpawnCount() == 2);
 	CHECK(open.map.getWarnings().empty());

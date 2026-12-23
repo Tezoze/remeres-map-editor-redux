@@ -673,11 +673,16 @@ Every creature must stand in a tileset, because only then does the editor make a
 **Interfaces:**
 - Produces: `[[nodiscard]] std::string SpawnLabel(std::span<const SpawnEntry> entries);` in `spawn_entry.h`: `"Valkyrie x2"`, `"Rat x3, Wolf"`, `""` for no entries. Stored in `Spawn` when the entries change, so drawing allocates nothing.
 
-- [ ] **Step 1: Write the failing tests** for the three labels above and for order (first appearance).
-- [ ] **Step 2: Run and see them fail; implement `SpawnLabel`; run and see them pass.**
-- [ ] **Step 3: Drawer.** For every spawn in view, taken from `map.spawns` by floor: outfit of the first entry at centre plus offset through `CreatureDrawer`, then the label. Follows "Show creatures". Entries of kind `Raw` are skipped. `CreatureNameDrawer::addLabel` gets an overload with name, spawn time and kind, because it reads a `Creature` today. The drag shadow and the paste preview draw spawns the same way.
-- [ ] **Step 4: Radius.** On TFS-RUST maps the square is drawn only for selected or hovered spawns, as an outline; the centre marker for all. Ten overlapping washes per screen are unreadable.
-- [ ] **Step 5: By eye:** monsters and NPCs with their outfits and labels, Thais depot and a cave; status bar "Valkyrie x2, 600 s, radius 50"; no drop in frame rate at 10% zoom.
+- [x] **Step 1: Write the failing tests** for the three labels above and for order (first appearance).
+- [x] **Step 2: Run and see them fail; implement `SpawnLabel`; run and see them pass.**
+- [x] **Step 3: Drawer.** For every spawn in view, taken from `map.spawns` by floor: outfit of the first entry at centre plus offset through `CreatureDrawer`, then the label. Follows "Show creatures". Entries of kind `Raw` are skipped. `CreatureNameDrawer::addLabel` gets an overload with name, spawn time and kind, because it reads a `Creature` today. The drag shadow and the paste preview draw spawns the same way.
+- [x] **Step 4: Radius.** On TFS-RUST maps the square is drawn only for selected or hovered spawns, as an outline; the centre marker for all. Ten overlapping washes per screen are unreadable.
+- [x] **Step 5: By eye:** monsters and NPCs with their outfits and labels, Thais depot and a cave; status bar "Valkyrie x2, 600 s, radius 50"; no drop in frame rate at 10% zoom. Seen on copies of both maps. Thais at 12% zoom with software OpenGL: outfits cost under 0.5 ms of a 100 ms frame, the names about 8 ms. The frame rate on a real graphics card is still to be checked by the user.
+
+Changes made while implementing:
+- The entries of a `Spawn` are read with `getEntries()` and set with `setEntries()`, which renews the label.
+- `ZoneOverlayDrawer` leaves the spawns of TFS-RUST maps to `SpawnHomeDrawer`, which also draws marker and outline. The marker lies under the creature, because both stand on the centre and it hid the outfit.
+- An NPC with the name of a monster (today Cobra and Demon Skeleton) has its own look: `generate_creatures.py` writes it last into `creatures.xml`, and `g_creatures.lookOf(name, is_npc)` finds it. It still has no brush.
 
 ### Task 22: Edit the spawns
 

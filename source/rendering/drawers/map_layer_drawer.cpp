@@ -16,18 +16,19 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "rendering/drawers/map_layer_drawer.h"
-#include <glad/glad.h>
-#include "rendering/core/chunk_cache_manager.h"
 #include "app/definitions.h"
-#include "rendering/drawers/tiles/tile_renderer.h"
-#include "rendering/drawers/overlays/grid_drawer.h"
-#include "rendering/drawers/overlays/zone_overlay_drawer.h"
 #include "live/live_client.h"
 #include "map/map.h"
-#include "rendering/core/render_view.h"
+#include "rendering/core/chunk_cache_manager.h"
 #include "rendering/core/drawing_options.h"
-#include "rendering/core/sprite_batch.h"
 #include "rendering/core/render_frame_context.h"
+#include "rendering/core/render_view.h"
+#include "rendering/core/sprite_batch.h"
+#include "rendering/drawers/overlays/grid_drawer.h"
+#include "rendering/drawers/overlays/spawn_home_drawer.h"
+#include "rendering/drawers/overlays/zone_overlay_drawer.h"
+#include "rendering/drawers/tiles/tile_renderer.h"
+#include <glad/glad.h>
 
 #include <cmath>
 #include <limits>
@@ -52,12 +53,18 @@ namespace {
 	}};
 }
 
-MapLayerDrawer::MapLayerDrawer(TileRenderer* tile_renderer, GridDrawer* grid_drawer, rme::rendering::ZoneOverlayDrawer* zone_overlay_drawer, Map& map) :
+MapLayerDrawer::MapLayerDrawer(
+	TileRenderer* tile_renderer,
+	GridDrawer* grid_drawer,
+	rme::rendering::ZoneOverlayDrawer* zone_overlay_drawer,
+	rme::rendering::SpawnHomeDrawer& spawn_home_drawer,
+	Map& map
+) :
 	tile_renderer(tile_renderer),
 	grid_drawer(grid_drawer),
 	zone_overlay_drawer(zone_overlay_drawer),
-	map(map) {
-}
+	spawn_home_drawer(spawn_home_drawer),
+	map(map) {}
 
 MapLayerDrawer::~MapLayerDrawer() {
 }
@@ -214,6 +221,7 @@ void MapLayerDrawer::Draw(SpriteBatch& sprite_batch, int map_z, LiveClient* live
 
 		// 6. Dynamic overlay pass: ONLY tiles recorded with dynamic elements!
 		chunk_cache->renderDynamicOverlays(map_z, map, ctx, sprite_batch, *tile_renderer);
+		spawn_home_drawer.drawFloor(sprite_batch, map, map_z, ctx);
 		sprite_batch.flush(ctx.atlas);
 
 		// 7. Badges pass: cluster zone badges and waypoint indicators (floating on top of all items and terrain)
@@ -225,6 +233,7 @@ void MapLayerDrawer::Draw(SpriteBatch& sprite_batch, int map_z, LiveClient* live
             }
             zone_overlay_drawer->drawFloorWaypoints(sprite_batch, map_z, view, map, options, ctx.atlas);
 			zone_overlay_drawer->drawFloorBadges(sprite_batch, map_z, view, map, secondary_map, options, ctx.atlas);
+			spawn_home_drawer.drawFloorRadii(sprite_batch, map, map_z, ctx);
 			sprite_batch.flush(ctx.atlas);
 		}
 	} else {
@@ -268,6 +277,7 @@ void MapLayerDrawer::Draw(SpriteBatch& sprite_batch, int map_z, LiveClient* live
 
 			tile_renderer->RenderDynamicEntities(sprite_batch, location, ctx, draw_x, draw_y, true, true);
 		});
+		spawn_home_drawer.drawFloor(sprite_batch, map, map_z, ctx);
 		sprite_batch.flush(ctx.atlas);
 
 		// 5. Badges pass: cluster zone badges and waypoint indicators (floating on top of all items and terrain)
@@ -279,6 +289,7 @@ void MapLayerDrawer::Draw(SpriteBatch& sprite_batch, int map_z, LiveClient* live
             }
             zone_overlay_drawer->drawFloorWaypoints(sprite_batch, map_z, view, map, options, ctx.atlas);
 			zone_overlay_drawer->drawFloorBadges(sprite_batch, map_z, view, map, secondary_map, options, ctx.atlas);
+			spawn_home_drawer.drawFloorRadii(sprite_batch, map, map_z, ctx);
 			sprite_batch.flush(ctx.atlas);
 		}
 	}

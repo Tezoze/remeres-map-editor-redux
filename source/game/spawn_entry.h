@@ -7,12 +7,16 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
 
 /// Attributes the editor does not know, in the order of the file.
 using SpawnAttributes = std::vector<std::pair<std::string, std::string>>;
+
+/// Seconds.
+inline constexpr int DEFAULT_SPAWN_TIME = 60;
 
 /// One creature that belongs to a spawn of a TFS-RUST map.
 struct SpawnEntry {
@@ -30,7 +34,7 @@ struct SpawnEntry {
 	int dx = 0;
 	int dy = 0;
 	std::optional<int> dz{};
-	/// In seconds. The server takes 60 when it is missing.
+	/// In seconds. The server takes DEFAULT_SPAWN_TIME when it is missing.
 	std::optional<int> spawntime{};
 	std::optional<int> direction{};
 	SpawnAttributes extra{};
@@ -39,6 +43,12 @@ struct SpawnEntry {
 
 	bool operator==(const SpawnEntry&) const = default;
 };
+
+/// The first one that is not Raw, or nullptr.
+[[nodiscard]] const SpawnEntry* FirstCreature(std::span<const SpawnEntry> entries);
+
+/// The creatures in the order they first appear, such as "Rat x3, Wolf".
+[[nodiscard]] std::string SpawnLabel(std::span<const SpawnEntry> entries);
 
 /// A part of the spawn file that is not an ordinary <spawn>, kept as text.
 struct SpawnRawBlock {

@@ -117,11 +117,15 @@ class ReadsCreatures(ServerFolder):
         self.generate()
         self.assertIn("Tiquanda's \"Revenge\"", self.creatures())
 
-    def test_shared_name_keeps_the_monster_and_names_the_npc(self):
+    def test_shared_name_gives_the_npc_a_look_but_no_brush(self):
         self.serve("npc/scripts/bear.lua", npc("Bear"))
         output = self.generate()
+        names = list(self.creatures())
         self.assertEqual(self.creatures()["bear"]["type"], "monster")
-        self.assertNotIn("Bear", self.creatures())
+        self.assertEqual(self.creatures()["Bear"], {"type": "npc", "looktype": "6"})
+        # The editor keeps the first of two and takes only the look of the other.
+        self.assertLess(names.index("bear"), names.index("Bear"))
+        self.assertEqual(self.tileset("NPCs"), ["Sam"])
         self.assertIn("Bear", output)
 
     def test_file_without_a_name_stops_with_its_path(self):

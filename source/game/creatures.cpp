@@ -314,6 +314,11 @@ CreatureType* CreatureType::loadFromOTXML(const FileName& filename, pugi::xml_do
 	return ct;
 }
 
+bool CreatureNameLess::operator()(std::string_view a, std::string_view b) const noexcept {
+	const auto lower = [](char c) { return std::tolower(static_cast<unsigned char>(c)); };
+	return std::ranges::lexicographical_compare(a, b, {}, lower, lower);
+}
+
 CreatureDatabase::CreatureDatabase() {
 	////
 }
@@ -323,6 +328,7 @@ CreatureDatabase::~CreatureDatabase() {
 }
 
 void CreatureDatabase::clear(bool standard_only) {
+	npc_twin_looks.clear();
 	if (!standard_only) {
 		for (auto& [_, creature] : creature_map) {
 			delete creature;
@@ -345,11 +351,21 @@ void CreatureDatabase::clear(bool standard_only) {
 }
 
 CreatureType* CreatureDatabase::operator[](const std::string& name) {
-	auto iter = creature_map.find(as_lower_str(name));
+	auto iter = creature_map.find(name);
 	if (iter != creature_map.end()) {
 		return iter->second;
 	}
 	return nullptr;
+}
+
+const Outfit& CreatureDatabase::lookOf(std::string_view name, bool is_npc) const {
+	if (is_npc) {
+		if (const auto twin = npc_twin_looks.find(name); twin != npc_twin_looks.end()) {
+			return twin->second;
+		}
+	}
+	const auto creature = creature_map.find(name);
+	return creature != creature_map.end() ? creature->second->outfit : DEFAULT_UNKNOWN_CREATURE_OUTFIT;
 }
 
 CreatureType* CreatureDatabase::addMissingCreatureType(const std::string& name, bool isNpc) {
@@ -417,6 +433,9 @@ bool CreatureDatabase::loadFromXML(const FileName& filename, bool standard, wxSt
 				if (existing->missing || (!existing->standard && standard)) {
 					delete existing;
 					creature_map[as_lower_str(creatureType->name)] = creatureType;
+				} else if (creatureType->isNpc && !existing->isNpc) {
+					npc_twin_looks.insert_or_assign(creatureType->name, creatureType->outfit);
+					delete creatureType;
 				} else {
 					warnings.push_back(std::format("Duplicate creature type name \"{}\"! Discarding...", creatureType->name));
 					delete creatureType;

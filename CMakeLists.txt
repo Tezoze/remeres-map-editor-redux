@@ -519,6 +519,9 @@ add_test(NAME test_edit_keeps_values COMMAND test_edit_keeps_values)
 rme_add_catch2_test(test_spawn_home_xml tests/test_spawn_home_xml.cpp source/io/spawn_home_xml.cpp source/ext/pugixml.cpp)
 target_include_directories(test_spawn_home_xml PRIVATE tests)
 
+# --- Unit test for the name shown at a spawn of a TFS-RUST map ---
+rme_add_catch2_test(test_spawn_label tests/test_spawn_label.cpp source/game/spawn_entry.cpp)
+
 # --- Full-editor tests that the spawns of a TFS-RUST map keep their creatures and its houses their data ---
 rme_add_full_editor_test(test_spawn_homes tests/test_spawn_homes.cpp ${RME_MAP_DIFF_SOURCES})
 target_include_directories(test_spawn_homes PRIVATE tests tools)

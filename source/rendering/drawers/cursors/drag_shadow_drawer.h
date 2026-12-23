@@ -15,6 +15,9 @@ struct DrawingOptions;
 class ItemDrawer;
 class SpriteDrawer;
 class CreatureDrawer;
+namespace rme::rendering {
+	class SpawnHomeDrawer;
+}
 class SpriteBatch;
 class PrimitiveRenderer;
 struct RenderFrameContext;
@@ -24,7 +27,18 @@ public:
 	DragShadowDrawer();
 	~DragShadowDrawer();
 
-	void draw(SpriteBatch& sprite_batch, Editor& editor, const std::optional<Position>& drag_start, ItemDrawer* item_drawer, SpriteDrawer* sprite_drawer, CreatureDrawer* creature_drawer, const RenderView& view, const DrawingOptions& options, const RenderFrameContext* ctx = nullptr);
+	void draw(
+		SpriteBatch& sprite_batch,
+		Editor& editor,
+		const std::optional<Position>& drag_start,
+		ItemDrawer* item_drawer,
+		SpriteDrawer* sprite_drawer,
+		CreatureDrawer* creature_drawer,
+		rme::rendering::SpawnHomeDrawer& spawn_home_drawer,
+		const RenderView& view,
+		const DrawingOptions& options,
+		const RenderFrameContext* ctx = nullptr
+	);
 };
 
 #endif

@@ -22,8 +22,9 @@
 
 #include "app/definitions.h"
 #include "app/settings.h"
-#include "rendering/core/drawing_options.h"
 #include "rendering/core/chunk_cache_manager.h"
+#include "rendering/core/creature_animation.h"
+#include "rendering/core/drawing_options.h"
 #include "rendering/core/primitive_renderer.h"
 #include "rendering/core/render_interaction_state.h"
 #include "rendering/core/render_view.h"
@@ -44,6 +45,7 @@
 #include "rendering/drawers/overlays/marker_drawer.h"
 #include "rendering/drawers/overlays/preview_drawer.h"
 #include "rendering/drawers/overlays/selection_drawer.h"
+#include "rendering/drawers/overlays/spawn_home_drawer.h"
 #include "rendering/drawers/overlays/zone_overlay_drawer.h"
 #include "rendering/drawers/tiles/floor_drawer.h"
 #include "rendering/drawers/tiles/shade_drawer.h"
@@ -73,6 +75,7 @@ class MapDrawer {
 	SpriteDrawer sprite_drawer;
 	CreatureDrawer creature_drawer;
 	CreatureNameDrawer creature_name_drawer;
+	rme::rendering::SpawnHomeDrawer spawn_home_drawer;
 	HookIndicatorDrawer hook_indicator_drawer;
 	DoorIndicatorDrawer door_indicator_drawer;
 	LassoOverlayDrawer lasso_overlay_drawer;
@@ -150,11 +153,14 @@ public:
 	// Whether the last frame drew something that animates, i.e. whether the editor still
 	// needs to repaint on the animation timer.
 	[[nodiscard]] bool HasVisibleAnimation() const {
-		return chunk_cache_manager.hasVisibleAnimation();
+		return VisibleAnimationStepMs() != 0;
 	}
 	// Average duration of the shortest animation frame on screen; 0 when nothing animates.
 	[[nodiscard]] uint32_t VisibleAnimationStepMs() const {
-		return chunk_cache_manager.visibleAnimationStepMs();
+		return rme::rendering::animation::ShortestStepMs(
+			static_cast<int>(chunk_cache_manager.visibleAnimationStepMs()),
+			static_cast<int>(spawn_home_drawer.animationStepMs())
+		);
 	}
 	// Whether the last frame drew chunks that were still waiting for sprites.
 	[[nodiscard]] bool HasIncompleteChunks() const {

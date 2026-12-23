@@ -28,12 +28,19 @@ class SpriteBatch;
 class ChunkCacheManager;
 
 namespace rme::rendering {
-class ZoneOverlayDrawer;
+	class SpawnHomeDrawer;
+	class ZoneOverlayDrawer;
 }
 
 class MapLayerDrawer {
 public:
-	MapLayerDrawer(TileRenderer* tile_renderer, GridDrawer* grid_drawer, rme::rendering::ZoneOverlayDrawer* zone_overlay_drawer, Map& map);
+	MapLayerDrawer(
+		TileRenderer* tile_renderer,
+		GridDrawer* grid_drawer,
+		rme::rendering::ZoneOverlayDrawer* zone_overlay_drawer,
+		rme::rendering::SpawnHomeDrawer& spawn_home_drawer,
+		Map& map
+	);
 	~MapLayerDrawer();
 
 	void Draw(SpriteBatch& sprite_batch, int map_z, LiveClient* live_client, const RenderFrameContext& ctx, ChunkCacheManager* chunk_cache = nullptr, const BaseMap* secondary_map = nullptr);
@@ -42,6 +49,7 @@ private:
 	TileRenderer* tile_renderer;
 	GridDrawer* grid_drawer;
 	rme::rendering::ZoneOverlayDrawer* zone_overlay_drawer;
+	rme::rendering::SpawnHomeDrawer& spawn_home_drawer;
 	Map& map;
 };
 
