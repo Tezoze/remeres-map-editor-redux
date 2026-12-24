@@ -24,7 +24,7 @@ Step 1 of the design, the quest window, is finished: ten tasks, reviewed, approv
 1. **The user tries the window** (Map > Quests...) on the real map and says what to change. The 34 quests of 7.72 have names in `data/editor/quests.json` of the server folder since 24 December 2026, and four of them were put together from parts, which leaves 25. The 8.60 ones from newer NPCs still have numbers.
    Still open: Windows, a normal desktop, scaling above 100 %, "Open file" with a real program.
 2. **The user decides about the branch**: keep it, merge it into `feature/tfs-rust-maps`, or push it and open a pull request. Not answered yet. Do none of these unasked.
-3. **Write the plan for step 2, playing and checks.** No plan exists yet, and AGENTS.md wants it approved before any code. The design is approved: rules 4 to 6 in [the design](../specs/2026-12-24-quest-flow-design.md). Its parts:
+3. **Step 2, playing and checks.** [The plan](2026-12-24-quest-window-step-2.md) is written and waits for the approval of the user; no code before that. The design is approved: rules 4 to 6 in [the design](../specs/2026-12-24-quest-flow-design.md). Its parts:
    - *Playing:* the user walks through a quest in the window, picks the branch and the result of a chance, and sees what is possible next. Nothing is written. `MoveFinder` (`quest_moves.h`) already gives the possible moves for a state.
    - *Checks:* a condition no value can meet (Kevin asks for 232 = 6, which never gets above 1), a number read but never set, a chest or door on the map without an entry and the other way round, and, as a hint only, a needed item nobody gives.
      Where a script cannot be read, or `QuestWalks::complete` is false, a check says "cannot tell".
@@ -34,7 +34,6 @@ Step 1 of the design, the quest window, is finished: ten tasks, reviewed, approv
    - *Teleporters* (same request). `teleporters_772.lua` takes the quest number from its table: `quest = {259, 0}` at 33178, 32664, 15. Read such entries, so that this step appears in quest 259.
    - *Talks that go on after a step.* A move ends at the first answer that changes a quest value. The Riddler sets 212 = 1 and asks on in the same talk, so 33 steps of the Paradox Tower are shown as not reached although a player can do them.
      The pretend player must be able to keep talking. Joined with its rewards, the quest also says "search stopped".
-   To settle in the plan: where the buttons and the list of findings go in the window, and which part comes first.
 4. **Later: step 3, quest files.** One file per quest that the server reads too. It changes the server, so it needs its own approved plan. See "Step 3 in outline" in the design.
 
 ## State
