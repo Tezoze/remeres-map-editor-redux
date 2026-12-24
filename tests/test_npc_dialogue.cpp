@@ -368,8 +368,9 @@ TEST_CASE("every_npc_file_is_read", "[.][real]") {
 				unreadable.insert(npc.name);
 			}
 		}
-		const std::set<std::string> expected
-			= version == 772 ? std::set<std::string>{} : std::set<std::string>{"Edala", "Eremo", "Henricus", "Humphrey", "Norf", "Pydar"};
+		const std::set<std::string> expected = version == 772
+			? std::set<std::string>{}
+			: std::set<std::string>{"Edala", "Eremo", "Henricus", "Humphrey", "Norf", "Pydar", "Ruprecht"};
 		CHECK(unreadable == expected);
 	}
 }
