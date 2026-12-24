@@ -24,6 +24,9 @@ namespace rme::quest {
 		std::vector<uint32_t> item_ids;
 		std::vector<uint32_t> action_ids;
 		std::optional<int> x, y, z;
+		/// Where the place comes from: "toPosition", "fromPosition", or both.
+		bool of_target = false;
+		bool of_start = false;
 		/// A quest value is part of it.
 		bool asks_number = false;
 		/// The number of a quest value is computed.
@@ -36,6 +39,8 @@ namespace rme::quest {
 		[[nodiscard]] std::optional<Position> position() const;
 		/// Holds for every player who uses an item, such as "isPlayer()".
 		[[nodiscard]] bool alwaysTrue() const;
+		/// Both can never hold at once.
+		[[nodiscard]] bool excludes(const ScriptCondition& other) const;
 		/// The opposite, or nothing when that is more than one test of a quest value.
 		[[nodiscard]] std::optional<NumberTest> opposite() const;
 	};

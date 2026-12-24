@@ -102,9 +102,24 @@ The Python prototype of the plan's rules, made by the plan reviewer, is in `.sup
 On Xvfb with a copy of the server: Postman and Djinns as in their reports; jump to Kevin; 7.72 and 8.60; dark and light; 880 and 1340 wide; rename, join, hide, door, and open again; closing the tab, changing the version and quitting while it reads; half a `kevin.lua`; a damaged `quests.json`, and one changed by others; `map750.otbm`; a map outside a server folder; an ordinary map (entry is grey). Not tried: Windows, a real desktop with a window manager, scaling above 100 %, "Open file" with a real program.
 Seen and left alone: on Linux the shared `NanoVGTableCtrl` draws its last column below its scroll bar. The count of steps is therefore aligned to the left.
 
+## The review of the whole branch
+
+One fresh reader, after task 10, and a second one for the fixes. None of the findings came up with the files of the server as they were. Fixed, each with a test that failed before unless noted:
+
+- A mistake inside `npc:dialogue(...)` or `NpcAppendRules(...)`, such as a missing comma, threw and left the window empty. It is now a problem with file and line, and the NPC is left out, as on the server. The same mistake in a table outside a call was already found by the statement reader.
+- `followNeeds` never ended when an answer led back to its own topic under the same test.
+- A conversation could go on for ever ("more" adds 1 to the amount). Limits: 50,000 answers and 40 phrases in a conversation, 1,000,000 answers in a quest. The real files need at most 12,000, 11 and 120,000. Past a limit `QuestWalks::complete` is false. A stop also ends a conversation.
+- `elseif` did not say that the arms before it must not have run. It now has their opposite as a need, or is uncertain when that is more than one test. In the real files this changes one script, `magician_hat_puzzle.lua`, where the first arm is a matter of luck. An arm is also uncertain when its script has set the number it asks for before, and a test of `target:getStorageValue` counts as unreadable, because that is another player.
+- News of the old book could fill the list while the message about a damaged `quests.json` was open. `QuestWindow::read` now asks everything first and forgets the old book last; `QuestLoader::clear` is for a map that left its server folder. Tried by hand, no automated test for the window itself.
+- Smaller: `splitRow` keeps the name when one number of another version is left; numbers in NPC files are cut to 32 bits as on the server; `README*` and `LICENSE*` are skipped as on the server, and a folder without permission no longer ends the listing (not tested; as on the server, nothing says that it was skipped).
+- Left as it is: taking away the link of a chest to its door also removes unknown fields of that link. There is nothing left they could belong to.
+- Known and left: after a set with a computed number, later tests still count as certain. The computed call itself is listed as unreadable.
+
+Verdict after the fixes: approved.
+
 ## Notes for what comes next
 
-- The whole branch gets one review by a fresh reader. Then step 2 of the design (checks) and step 3 (quest files) need plans of their own.
+- Step 2 of the design (checks) and step 3 (quest files) need plans of their own.
 - `docs/ui/quest-window.md` says how the window works.
 - `tools/arch/build.sh` output: look at the exit code, not only for the word "error".
 - `tests/support/quest_samples.h` holds a server folder in memory for tests.

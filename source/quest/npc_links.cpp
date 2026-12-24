@@ -7,6 +7,7 @@
 #include "quest/npc_answer.h"
 
 #include <algorithm>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <ranges>
@@ -150,7 +151,7 @@ namespace rme::quest {
 						}
 						facts_[i].needs_before.clear();
 						for (const int64_t topic : rule.topics) {
-							facts_[i].needs_before.append_range(at_topic.at(topic));
+							addOnce(facts_[i].needs_before, at_topic.at(topic));
 						}
 						if (rule.next) {
 							const auto [entry, first] = next.try_emplace(*rule.next, stillTrue(facts_[i]));
@@ -161,7 +162,10 @@ namespace rme::quest {
 							}
 						}
 					}
-					again = next != at_topic;
+					// Tests only ever drop out, so this ends. Their order may still change.
+					again = !std::ranges::equal(next, at_topic, [](const auto& a, const auto& b) {
+						return a.first == b.first && std::ranges::is_permutation(a.second, b.second);
+					});
 					at_topic = std::move(next);
 				}
 				for (RuleFacts& facts : facts_) {
@@ -169,10 +173,16 @@ namespace rme::quest {
 				}
 			}
 
+			static void addOnce(std::vector<NumberTest>& to, const std::vector<NumberTest>& tests) {
+				std::ranges::copy_if(tests, std::back_inserter(to), [&](const NumberTest& test) {
+					return !std::ranges::contains(to, test);
+				});
+			}
+
 			/// The tests that hold after a rule has run.
 			static std::vector<NumberTest> stillTrue(const RuleFacts& facts) {
 				std::vector<NumberTest> tests = facts.needs_before;
-				tests.append_range(facts.needs);
+				addOnce(tests, facts.needs);
 				std::erase_if(tests, [&](const NumberTest& test) {
 					return std::ranges::contains(facts.sets, test.number, &NumberAssignment::first);
 				});

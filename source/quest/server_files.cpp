@@ -96,9 +96,15 @@ namespace rme::quest {
 			return removed.ends_with('/') ? relative.starts_with(removed) : relative == removed;
 		}
 
+		/// A file the server skips.
+		bool isNote(std::string_view name) {
+			return name.starts_with('#') || name.starts_with('.') || name.starts_with("README") || name.starts_with("LICENSE");
+		}
+
 		void addLayer(Files& files, const Layer& layer, const Folder& folder) {
 			std::error_code ec;
-			fs::recursive_directory_iterator entry(layer.path / folder.name, fs::directory_options::follow_directory_symlink, ec);
+			constexpr auto OPTIONS = fs::directory_options::follow_directory_symlink | fs::directory_options::skip_permission_denied;
+			fs::recursive_directory_iterator entry(layer.path / folder.name, OPTIONS, ec);
 			for (const fs::recursive_directory_iterator end; !ec && entry != end; entry.increment(ec)) {
 				const std::string name = utf8(entry->path().filename());
 				std::error_code unknown;
@@ -106,7 +112,7 @@ namespace rme::quest {
 					if (!folder.subfolders || name.starts_with('.')) {
 						entry.disable_recursion_pending();
 					}
-				} else if (entry->path().extension() == ".lua" && !name.starts_with('#') && !name.starts_with('.')) {
+				} else if (entry->path().extension() == ".lua" && !isNote(name)) {
 					std::string relative = utf8(entry->path().lexically_relative(layer.path));
 					ServerFile file{.path = entry->path(), .relative = relative, .layer = layer.version};
 					files.insert_or_assign(std::move(relative), std::move(file));

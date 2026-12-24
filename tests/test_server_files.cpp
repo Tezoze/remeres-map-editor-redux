@@ -183,3 +183,11 @@ TEST_CASE("version_choices", "[quest]") {
 	CHECK(all == std::vector<uint32_t>{740, 772, 800, 860});
 	CHECK(exact == std::vector<uint32_t>{772, 860});
 }
+
+TEST_CASE("notes_are_no_scripts", "[quest]") {
+	const ServerTree tree;
+	tree.write("npc/scripts/README.lua");
+	tree.write("npc/scripts/LICENSE-old.lua");
+	tree.write("npc/scripts/kevin.lua");
+	CHECK(names(ListServerFiles(tree.data, 772).npcs) == Names{"npc/scripts/kevin.lua"});
+}

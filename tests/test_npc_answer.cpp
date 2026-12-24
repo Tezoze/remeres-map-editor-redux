@@ -3,6 +3,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstdint>
 #include <optional>
 #include <set>
 #include <string>
@@ -176,6 +177,17 @@ TEST_CASE("compares_and_counts", "[npc]") {
 	CHECK(fits("{ countMoney = true }", ">=", "20000"));
 	CHECK(fits("{ spellKnown = 5 }", "=", "0"));
 	CHECK(fits("{ burning = true }", "=", "0"));
+}
+
+TEST_CASE("huge_quest_values_are_counted_with_32_bits", "[npc]") {
+	const auto result = [](const std::string& op, const std::string& right, const std::string& expected) {
+		Talk talk(rule(test("{ binary = { op = \"" + op + "\", lhs = { questValue = 41 }, rhs = " + right + " } }", "=", expected), ""));
+		talk.state.numbers[41] = INT64_MAX;
+		return talk.pick("x") == 0;
+	};
+	CHECK(result("+", "1", "2147483647"));
+	CHECK(result("*", "{ questValue = 41 }", "2147483647"));
+	CHECK(result("-", "1", "2147483646"));
 }
 
 TEST_CASE("topic_is_cleared", "[npc]") {

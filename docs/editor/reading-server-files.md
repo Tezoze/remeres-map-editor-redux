@@ -31,7 +31,8 @@ const QuestPlaces places = FindQuestPlaces(editor.map);
 
 ## 4. Invariants & Pitfalls
 - A quest value that was never set is 0 for NPCs and doors, but -1 for scripts.
-- A script branch has the conditions of every arm around it, and the opposite of an early `return` before it.
+- A script branch has the conditions of every arm around it, and the opposite of earlier arms and of an early `return` before it.
+- `QuestWalks::complete` is false when a conversation or a search was cut short. Say so instead of "not reachable".
 - An answer from a shared file such as `guards-thais` belongs to every NPC that uses that file.
 - The readers follow the server. When its rules change, change them here too, and run the tests on the real files, which are skipped otherwise:
   `RME_TFS_DATA=<server>/data ctest --test-dir build-arch -R _real --output-on-failure`

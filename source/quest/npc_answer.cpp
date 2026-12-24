@@ -5,6 +5,7 @@
 #include "quest/npc_answer.h"
 
 #include <algorithm>
+#include <limits>
 #include <utility>
 
 namespace rme::quest {
@@ -16,6 +17,11 @@ namespace rme::quest {
 		constexpr int64_t HEALTHY_HP = 1000;
 		/// The server cuts every number a player says.
 		constexpr int64_t LARGEST_SPOKEN_NUMBER = 500;
+
+		/// The server calculates with 32 bits.
+		int64_t inRange(int64_t number) {
+			return std::clamp<int64_t>(number, std::numeric_limits<int32_t>::min(), std::numeric_limits<int32_t>::max());
+		}
 
 		bool isDigit(char c) {
 			return c >= '0' && c <= '9';
@@ -162,11 +168,11 @@ namespace rme::quest {
 				}
 				switch (expr.op) {
 					case Operator::Plus:
-						return *left + *right;
+						return inRange(inRange(*left) + inRange(*right));
 					case Operator::Minus:
-						return *left - *right;
+						return inRange(inRange(*left) - inRange(*right));
 					case Operator::Times:
-						return *left * *right;
+						return inRange(inRange(*left) * inRange(*right));
 					case Operator::Compare:
 						return Holds(*left, expr.compare, *right) ? 1 : 0;
 				}

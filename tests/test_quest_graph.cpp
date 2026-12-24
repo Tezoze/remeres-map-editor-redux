@@ -519,3 +519,15 @@ TEST_CASE("items_a_rule_asks_for", "[links]") {
 	CHECK(facts[2].needs_items.empty());
 	CHECK(facts[2].lacks_items == std::vector<uint32_t>{5});
 }
+
+TEST_CASE("rules_that_lead_back_to_their_own_topic", "[graph]") {
+	Server server;
+	server.npc(
+		"Kevin",
+		rule(words("again") + topic(1) + asks(5, "=", 1), setsTopic(1)) + rule(words("yes") + topic(1), sets(6, 1))
+			+ rule(GREETING + words("hi$") + asks(5, "=", 1), setsTopic(1))
+	);
+	const std::vector<RuleFacts> facts = FactsOfRules(server.npcs().npcs[0]);
+	CHECK(facts[1].needs_before == std::vector<NumberTest>{{5, Compare::Equal, 1}});
+	CHECK(facts[0].needs_before.empty());
+}

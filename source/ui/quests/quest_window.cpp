@@ -191,13 +191,14 @@ void QuestWindow::read() {
 	if (!editor_) {
 		return;
 	}
-	forgetBook();
 	const std::filesystem::path map(wxstr(editor_->map.getFilename()).ToStdWstring());
 	const auto data = rme::tfs_rust::FindDataRoot(map);
 	for (wxWindow* control : std::initializer_list<wxWindow*>{search_, version_, show_hidden_, read_again_}) {
 		control->Enable(data.has_value());
 	}
 	if (!data) {
+		forgetBook();
+		loader_.clear();
 		flow_->ShowMessage(
 			"This map does not lie in the data folder of a TFS-RUST server, so there are no quests to show. "
 			"Open the map from the folder of the server."
@@ -218,6 +219,8 @@ void QuestWindow::read() {
 		const ScopedLoadingBar bar("Looking for NPCs, chests and doors...");
 		places = FindQuestPlaces(editor_->map);
 	}
+	// Only now: news of the old book may come in while a message about the names is open.
+	forgetBook();
 	loader_.read({.root = root_, .version = choices[version_->GetSelection()].version, .places = std::move(places)}, corrections());
 }
 

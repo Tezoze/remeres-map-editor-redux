@@ -151,3 +151,29 @@ TEST_CASE("missing_folder_gives_an_empty_book", "[loader]") {
 	REQUIRE(loader.book());
 	CHECK(loader.book()->quests.empty());
 }
+
+TEST_CASE("nothing_is_left_after_clear", "[loader]") {
+	const DataFolder folder;
+	folder.npc("Kevin", TWO_QUESTS);
+	QuestLoader loader([] {});
+	loader.read(folder.source(), {});
+	REQUIRE(waitFor(loader));
+	REQUIRE(loader.book());
+	loader.clear();
+	CHECK_FALSE(loader.book());
+	CHECK_FALSE(loader.walksOf(0));
+	CHECK_FALSE(loader.isBusy());
+}
+
+TEST_CASE("broken_table_does_not_hide_other_quests", "[loader]") {
+	const DataFolder folder;
+	folder.npc("Kevin", TWO_QUESTS);
+	folder.npc("Broken", "{ when = {} actions = {} }");
+	QuestLoader loader([] {});
+	loader.read(folder.source(), {});
+	REQUIRE(waitFor(loader));
+	CHECK(loader.error().empty());
+	REQUIRE(loader.book());
+	CHECK(loader.book()->quests.size() == 2);
+	CHECK(loader.book()->npcs.problems.size() == 1);
+}

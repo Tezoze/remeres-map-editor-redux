@@ -9,6 +9,8 @@
 
 #include <algorithm>
 #include <map>
+#include <ranges>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -148,6 +150,8 @@ namespace rme::quest {
 			bool certain = true;
 			bool takes_used_item = false;
 			std::vector<NumberAssignment> sets;
+			/// The numbers that may have been set before it, by the arms around it and by those an earlier "if" ran.
+			std::set<uint32_t> changed;
 			std::vector<ChestItem> gives;
 			std::vector<ChestItem> takes;
 		};
@@ -224,6 +228,7 @@ namespace rme::quest {
 					latest.insert_or_assign(name, handlers_.size());
 					handlers_.emplace_back();
 				} else if (IsCode(tokens_[at], "{")) {
+					// The value of a statement has been read once before, so there is no mistake in it.
 					chests_.read({.key = name, .value = ReadLuaValue(tokens_, at, lua_.text).value()});
 				} else {
 					latest.erase(name);
@@ -295,15 +300,32 @@ namespace rme::quest {
 			void readIf(const LuaStatement& statement, Arm& around) {
 				/// For the "else": all arms before it do not run.
 				ScriptCondition otherwise;
+				std::vector<ScriptCondition> earlier;
+				/// Those of the arms that end with a return.
 				std::vector<ScriptCondition> returned;
+				/// Those of the arms that do not.
+				std::vector<ScriptCondition> passed;
+				std::set<uint32_t> changed_inside;
 				for (const LuaArm& part : statement.arms) {
 					const ScriptCondition own = part.condition ? readCondition(*part.condition) : otherwise;
 					Arm arm;
 					arm.range = part.range;
+					ScriptCondition needed = own;
+					for (const ScriptCondition& before : earlier) {
+						if (part.condition && !own.excludes(before)) {
+							addOpposite(needed, before);
+						}
+					}
+					arm.changed = around.changed;
+					arm.changed.insert_range(around.sets | std::views::transform(&NumberAssignment::first));
+					// The needs of a branch are those before the script runs.
+					const auto is_stale = [&](const NumberTest& need) { return arm.changed.contains(need.number); };
+					needed.certain &= std::ranges::none_of(needed.needs, is_stale);
+					const bool asks_stale = std::ranges::any_of(own.needs, is_stale);
 					arm.condition = around.condition;
-					arm.condition.add(own);
+					arm.condition.add(needed);
 					arm.after_unread = around.after_unread;
-					arm.reads = own.asks_number;
+					arm.reads = needed.asks_number;
 					readBody(part.body, arm);
 					if (!finish(arm)) {
 						addOnce(around.gives, arm.gives);
@@ -311,10 +333,20 @@ namespace rme::quest {
 						around.takes_used_item |= arm.takes_used_item;
 					}
 					addOpposite(otherwise, own);
-					if (!part.body.empty() && part.body.back().kind == LuaStatement::Kind::Return) {
-						returned.push_back(own);
+					earlier.push_back(own);
+					if (part.body.empty() || part.body.back().kind != LuaStatement::Kind::Return) {
+						passed.push_back(own);
+						changed_inside.insert_range(arm.changed);
+						changed_inside.insert_range(arm.sets | std::views::transform(&NumberAssignment::first));
+						continue;
 					}
+					returned.push_back(own);
+					returned.back().certain &= !asks_stale;
+					// Where an arm before it runs as well, its condition may be true and the script still goes on.
+					returned.back().certain &= !part.condition
+						|| std::ranges::all_of(passed, [&](const ScriptCondition& before) { return own.excludes(before); });
 				}
+				around.changed.insert_range(changed_inside);
 				for (const ScriptCondition& condition : returned) {
 					if (!condition.alwaysTrue()) {
 						addOpposite(around.condition, condition);

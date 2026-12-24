@@ -33,7 +33,7 @@ namespace rme::quest {
 		class WalkSearch {
 		public:
 			WalkSearch(const QuestBook& book, const Quest& quest, std::stop_token stop) :
-				quest_(quest), stop_(std::move(stop)), finder_(book, quest) {}
+				quest_(quest), stop_(std::move(stop)), finder_(book, quest, stop_) {}
 
 			QuestWalks search() {
 				if (auto first = attempt({}, {})) {
@@ -94,7 +94,7 @@ namespace rme::quest {
 
 			/// Nothing when the search has to stop.
 			std::optional<Kept> attempt(const Given& given, const Avoid& avoid) {
-				if (attempts_ >= MOST_WALKS || stop_.stop_requested()) {
+				if (attempts_ >= MOST_WALKS || finder_.isExhausted() || stop_.stop_requested()) {
 					complete_ = false;
 					return std::nullopt;
 				}
@@ -216,7 +216,7 @@ namespace rme::quest {
 				std::ranges::stable_sort(kept_, {}, rank);
 				QuestWalks result;
 				std::ranges::copy_if(quest_.steps, std::back_inserter(result.not_reached), [&](uint32_t step) { return isMissing(step); });
-				result.complete = complete_;
+				result.complete = complete_ && finder_.isComplete();
 				for (Kept& one : kept_) {
 					if (!result.walks.empty()) {
 						const std::vector<WalkedMove>& first = result.walks.front().moves;

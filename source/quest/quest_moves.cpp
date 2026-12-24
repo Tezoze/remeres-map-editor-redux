@@ -22,6 +22,11 @@ namespace rme::quest {
 		/// With more results than this, a chance tries only those that can matter.
 		constexpr int64_t MOST_RESULTS = 20;
 		constexpr size_t MOST_GIVEN = 64;
+		/// A conversation can go round for ever. The largest one of the known servers needs 12000 answers, 11 phrases and,
+		/// with all others of its quest, 120000 answers.
+		constexpr size_t MOST_ANSWERS = 50'000;
+		constexpr size_t MOST_ANSWERS_OF_A_QUEST = 1'000'000;
+		constexpr size_t MOST_PHRASES = 40;
 		/// A quest value that was never set.
 		constexpr int64_t NOT_SET_FOR_NPCS = 0;
 		constexpr int64_t NOT_SET_FOR_SCRIPTS = -1;
@@ -135,8 +140,8 @@ namespace rme::quest {
 	/// The conversations with the NPCs of a quest.
 	class MoveFinder::Talks {
 	public:
-		Talks(const QuestBook& book, const Quest& quest) :
-			book_(book), quest_(quest), numbers_(quest.numbers.begin(), quest.numbers.end()) {
+		Talks(const QuestBook& book, const Quest& quest, std::stop_token stop) :
+			book_(book), quest_(quest), stop_(std::move(stop)), numbers_(quest.numbers.begin(), quest.numbers.end()) {
 			std::map<uint32_t, std::map<uint32_t, uint32_t>> steps;
 			for (const uint32_t step : quest.steps) {
 				if (const auto* answer = std::get_if<AnswerRef>(&book.steps[step].from)) {
@@ -161,6 +166,7 @@ namespace rme::quest {
 					Talk talk;
 					talk.state = state;
 					std::vector<Move> found;
+					answers_ = 0;
 					greet(speakers_[i], given, talk, false, found);
 					known = known_.emplace(std::move(key), std::move(found)).first;
 				}
@@ -177,6 +183,13 @@ namespace rme::quest {
 					moves.push_back(std::move(move));
 				}
 			}
+		}
+
+		[[nodiscard]] bool isComplete() const {
+			return complete_;
+		}
+		[[nodiscard]] bool isExhausted() const {
+			return all_answers_ >= MOST_ANSWERS_OF_A_QUEST;
 		}
 
 	private:
@@ -214,8 +227,13 @@ namespace rme::quest {
 
 		const QuestBook& book_;
 		const Quest& quest_;
+		std::stop_token stop_;
 		std::set<uint32_t> numbers_;
 		std::vector<Speaker> speakers_;
+		/// Tried in this conversation, and in all.
+		size_t answers_ = 0;
+		size_t all_answers_ = 0;
+		bool complete_ = true;
 		std::map<Key, std::vector<Move>> known_;
 
 		static Speaker prepare(const NpcScript& npc, std::map<uint32_t, uint32_t> steps) {
@@ -283,16 +301,22 @@ namespace rme::quest {
 			return std::ranges::to<std::vector>(results);
 		}
 
+		/// Whether one more answer may be tried.
+		bool mayGoOn() {
+			if (stop_.stop_requested() || answers_ >= MOST_ANSWERS || isExhausted()) {
+				complete_ = false;
+				return false;
+			}
+			++answers_;
+			++all_answers_;
+			return true;
+		}
+
 		/// Says something, with every result of every chance. Calls `next` with the conversation after each answer and its rule.
 		void
-		say(const Speaker& speaker,
-			const Given& given,
-			const Talk& talk,
-			Situation situation,
-			const std::string& text,
-			const auto& next) const {
+		say(const Speaker& speaker, const Given& given, const Talk& talk, Situation situation, const std::string& text, const auto& next) {
 			std::vector<std::vector<int64_t>> open(1);
-			while (!open.empty()) {
+			while (!open.empty() && mayGoOn()) {
 				std::vector<int64_t> results = std::move(open.back());
 				open.pop_back();
 				size_t used = 0;
@@ -357,7 +381,7 @@ namespace rme::quest {
 		}
 
 		/// Greets the NPC and searches the conversation, nearest first.
-		void greet(const Speaker& speaker, const Given& given, const Talk& start, bool again, std::vector<Move>& moves) const {
+		void greet(const Speaker& speaker, const Given& given, const Talk& start, bool again, std::vector<Move>& moves) {
 			for (const std::string& greeting : speaker.greetings) {
 				std::vector<Talk> begun;
 				const auto listen = [&](const Talk& before, std::vector<Talk>& to) {
@@ -387,8 +411,13 @@ namespace rme::quest {
 							std::vector<Talk> heard;
 							say(speaker, given, talk, Situation::Default, text, listen(talk, heard));
 							for (Talk& next : heard) {
-								if (seen.insert(next.session).second) {
+								if (!seen.insert(next.session).second) {
+									continue;
+								}
+								if (next.said.size() < MOST_PHRASES) {
 									open.push_back(std::move(next));
+								} else {
+									complete_ = false;
 								}
 							}
 						}
@@ -416,8 +445,8 @@ namespace rme::quest {
 		}
 	};
 
-	MoveFinder::MoveFinder(const QuestBook& book, const Quest& quest) :
-		book_(book), quest_(quest), talks_(std::make_unique<Talks>(book, quest)) {
+	MoveFinder::MoveFinder(const QuestBook& book, const Quest& quest, std::stop_token stop) :
+		book_(book), quest_(quest), talks_(std::make_unique<Talks>(book, quest, std::move(stop))) {
 		std::map<uint32_t, std::vector<RuleFacts>> facts;
 		for (const uint32_t index : quest.steps) {
 			const Step& step = book.steps[index];
@@ -452,6 +481,14 @@ namespace rme::quest {
 			}
 		}
 		return moves;
+	}
+
+	bool MoveFinder::isComplete() const {
+		return talks_->isComplete();
+	}
+
+	bool MoveFinder::isExhausted() const {
+		return talks_->isExhausted();
 	}
 
 	const std::set<uint32_t>& MoveFinder::numbersOf(uint32_t step) const {

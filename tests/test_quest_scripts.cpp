@@ -450,3 +450,128 @@ TEST_CASE("scripts_are_accounted_for", "[.][real]") {
 		}
 	}
 }
+
+TEST_CASE("mistake_inside_a_chest_table_is_named", "[script]") {
+	Server server;
+	server.script("a.lua", samples::chestTable(samples::chest(1014, 14, 1)));
+	server.script(
+		"b.lua",
+		"local fine = {\n" + samples::chest(1015, 15, 1) + "}\nlocal chests = {\n [1016] = { storageValue = 16 item = { id = 1 } },\n}\n"
+	);
+	server.script("c.lua", samples::chestTable(samples::chest(1017, 17, 1)));
+	const ScriptSet set = ReadScripts(server.files(), server.reader(), {});
+	REQUIRE(set.problems.size() == 1);
+	CHECK(set.files[set.problems[0].file].relative == "scripts/b.lua");
+	CHECK(set.problems[0].error.line == 5);
+	REQUIRE(set.chests.size() == 2);
+	CHECK(set.chests[0].number == 14);
+	CHECK(set.chests[1].number == 17);
+}
+
+TEST_CASE("elseif_runs_when_the_arms_before_do_not", "[script]") {
+	const auto second = [](const std::string& first_condition, const std::string& condition) {
+		const ScriptSet set = scriptsOf(onUse(
+			"id(9)",
+			"if " + first_condition + " then\n player:setStorageValue(5, 1)\nelseif " + condition
+				+ " then\n player:setStorageValue(5, 3)\nend"
+		));
+		REQUIRE(set.branches.size() == 2);
+		return set.branches[1];
+	};
+	const std::string below_three = "player:getStorageValue(5) < 3";
+	const ScriptBranch above = second("player:getStorageValue(5) < 1", below_three);
+	CHECK(above.needs == Tests{{5, Compare::Less, 3}, {5, Compare::GreaterEqual, 1}});
+	CHECK(above.certain);
+	const ScriptBranch other_number = second("player:getStorageValue(6) == 1", below_three);
+	CHECK(other_number.needs == Tests{{5, Compare::Less, 3}, {6, Compare::NotEqual, 1}});
+	CHECK(other_number.certain);
+	// Both can never be true, so the first arm says nothing about the second.
+	const ScriptBranch apart = second("player:getStorageValue(5) >= 3", below_three);
+	CHECK(apart.needs == Tests{{5, Compare::Less, 3}});
+	CHECK(apart.certain);
+	const ScriptBranch other_target
+		= second("target:getId() == 7 and player:getStorageValue(6) == 1", "target:getId() == 8 and " + below_three);
+	CHECK(other_target.needs == Tests{{5, Compare::Less, 3}});
+	CHECK(other_target.certain);
+	// The opposite of these is more than one test.
+	CHECK_FALSE(second("player:getStorageValue(6) == 1 and player:getStorageValue(7) == 1", below_three).certain);
+	CHECK_FALSE(second("lucky()", below_three).certain);
+	CHECK_FALSE(second("target:getId() == 7", below_three).certain);
+	// Two places and two players, so both can be true.
+	CHECK_FALSE(second("toPosition.x == 5", "fromPosition.x == 6 and " + below_three).certain);
+	CHECK_FALSE(second("target:getStorageValue(5) == 7", below_three).certain);
+	CHECK(second("toPosition.x == 5", "toPosition.x == 6 and " + below_three).certain);
+}
+
+TEST_CASE("value_set_before_an_if_does_not_decide_it", "[script]") {
+	const ScriptSet set = scriptsOf(onUse(
+		"id(9)",
+		"if player:getStorageValue(5) == 1 then\n player:setStorageValue(5, 2)\n if player:getStorageValue(5) == 2 then\n"
+		"  player:setStorageValue(7, 1)\n elseif player:getStorageValue(6) == 1 then\n  player:setStorageValue(7, 2)\n end\nend"
+	));
+	const auto second = std::ranges::find(set.branches, Sets{{7, 2}}, &ScriptBranch::sets);
+	REQUIRE(second != set.branches.end());
+	CHECK(second->needs == Tests{{5, Compare::Equal, 1}, {6, Compare::Equal, 1}, {5, Compare::NotEqual, 2}});
+	// The needs are those before the script runs, and it has changed 5 since.
+	CHECK_FALSE(second->certain);
+
+	const ScriptSet one_after_the_other = scriptsOf(onUse(
+		"id(9)",
+		"if player:getStorageValue(5) == 1 then\n player:setStorageValue(5, 2)\nend\n"
+		"if player:getStorageValue(5) == 2 then\n player:setStorageValue(7, 1)\nend"
+	));
+	REQUIRE(one_after_the_other.branches.size() == 2);
+	CHECK(one_after_the_other.branches[0].certain);
+	CHECK_FALSE(one_after_the_other.branches[1].certain);
+}
+
+TEST_CASE("return_that_asks_a_number_set_before", "[script]") {
+	const auto after = [](const std::string& body) {
+		const ScriptSet set = scriptsOf(onUse("id(9)", body));
+		const auto last = std::ranges::find_if(set.branches, [](const ScriptBranch& branch) {
+			return std::ranges::contains(branch.sets, NumberAssignment(7, 1));
+		});
+		REQUIRE(last != set.branches.end());
+		return *last;
+	};
+	const std::string get = "player:getStorageValue";
+	const std::string set = "player:setStorageValue";
+	const std::string stop = " then\n return true\nend\n";
+	CHECK_FALSE(after("if " + get + "(1) == 1 then\n " + set + "(5, 2)\nend\nif " + get + "(5) == 2" + stop + set + "(7, 1)").certain);
+	CHECK_FALSE(after("if " + get + "(5) == 1 then\n " + set + "(5, 2)\n if " + get + "(5) ~= 2" + stop + set + "(7, 1)\nend").certain);
+	// What the arm itself sets comes after its condition.
+	const std::string inside = " then\n if " + get + "(1) == 1 then\n  " + set + "(5, 2)\n end\n return true\nend\n";
+	CHECK(after("if " + get + "(5) == 1" + inside + set + "(7, 1)").certain);
+	CHECK(after("if " + get + "(1) == 1 then\n " + set + "(6, 2)\nend\nif " + get + "(5) == 2" + stop + set + "(7, 1)").certain);
+}
+
+TEST_CASE("elseif_without_a_number_of_its_own", "[script]") {
+	const ScriptSet set = scriptsOf(onUse(
+		"id(9)",
+		"if player:getStorageValue(5) == 1 then\n player:say(\"hm\")\nelseif target:getId() == 7 then\n player:addItem(100, 1)\nend\n"
+		"player:setStorageValue(8, 1)"
+	));
+	const auto reward = std::ranges::find(set.branches, Items{{100, 1}}, &ScriptBranch::gives);
+	REQUIRE(reward != set.branches.end());
+	CHECK(reward->needs == Tests{{5, Compare::NotEqual, 1}});
+	CHECK(reward->targets == std::vector<uint32_t>{7});
+	const auto last = std::ranges::find(set.branches, Sets{{8, 1}}, &ScriptBranch::sets);
+	REQUIRE(last != set.branches.end());
+	CHECK(last->gives.empty());
+}
+
+TEST_CASE("return_in_a_later_arm_leaves_the_first_arm_open", "[script]") {
+	const auto after = [](const std::string& first_body) {
+		const ScriptSet set = scriptsOf(onUse(
+			"id(9)",
+			"if player:getStorageValue(5) < 1 then\n" + first_body
+				+ "\nelseif player:getStorageValue(6) == 1 then\n return true\nend\nplayer:setStorageValue(5, 9)"
+		));
+		REQUIRE(set.branches.size() == 3);
+		const auto last = std::ranges::find(set.branches, Sets{{5, 9}}, &ScriptBranch::sets);
+		REQUIRE(last != set.branches.end());
+		return *last;
+	};
+	CHECK(after("return true").certain);
+	CHECK_FALSE(after("player:say(\"hm\")").certain);
+}

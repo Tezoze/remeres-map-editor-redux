@@ -12,6 +12,7 @@
 #include <map>
 #include <memory>
 #include <set>
+#include <stop_token>
 #include <string>
 #include <vector>
 
@@ -41,14 +42,19 @@ namespace rme::quest {
 
 	class MoveFinder {
 	public:
-		/// Both must live as long as this.
-		MoveFinder(const QuestBook& book, const Quest& quest);
+		/// The book and the quest must live as long as this. After a stop, moves are missing.
+		MoveFinder(const QuestBook& book, const Quest& quest, std::stop_token stop = {});
 		~MoveFinder();
 		MoveFinder(const MoveFinder&) = delete;
 		MoveFinder& operator=(const MoveFinder&) = delete;
 
 		/// Remembers conversations, so that asking again in another state is fast.
 		[[nodiscard]] std::vector<Move> find(const PlayState& state, const Given& given);
+
+		/// False: a conversation had more ways than are worth trying, so moves may be missing.
+		[[nodiscard]] bool isComplete() const;
+		/// No new conversation is tried any more.
+		[[nodiscard]] bool isExhausted() const;
 
 		/// Every quest number that decides whether the step is possible, or that it changes.
 		[[nodiscard]] const std::set<uint32_t>& numbersOf(uint32_t step) const;

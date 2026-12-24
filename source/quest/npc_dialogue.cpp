@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <map>
 #include <span>
 #include <string_view>
@@ -78,9 +79,10 @@ namespace rme::quest {
 			return value ? std::get_if<std::string>(&value->data) : nullptr;
 		}
 
+		/// The server cuts a whole number to 32 bits.
 		std::optional<int64_t> numberOf(const LuaValue* value) {
 			const auto* number = value ? std::get_if<int64_t>(&value->data) : nullptr;
-			return number ? std::optional(*number) : std::nullopt;
+			return number ? std::optional<int64_t>(static_cast<int32_t>(*number)) : std::nullopt;
 		}
 
 		bool isTrue(const LuaValue* value) {
@@ -362,7 +364,10 @@ namespace rme::quest {
 					return literal(*number);
 				}
 				if (const auto* broken = std::get_if<double>(&value.data)) {
-					return literal(static_cast<int64_t>(*broken));
+					// The server takes the nearest number of 32 bits.
+					constexpr double LOWEST = std::numeric_limits<int32_t>::min();
+					constexpr double HIGHEST = std::numeric_limits<int32_t>::max();
+					return literal(static_cast<int64_t>(std::clamp(*broken, LOWEST, HIGHEST)));
 				}
 				if (const auto* name = textOf(&value)) {
 					return exprNamed(lower(*name));
@@ -502,8 +507,11 @@ namespace rme::quest {
 				if (!source) {
 					return;
 				}
-				NpcFile(*this, *source).read();
-				if (set_.npcs.size() == npcs_before) {
+				if (auto error = NpcFile(*this, *source).read()) {
+					// The server does not load such a file either.
+					set_.npcs.resize(npcs_before);
+					set_.problems.push_back({.file = index, .error = std::move(*error)});
+				} else if (set_.npcs.size() == npcs_before) {
 					set_.problems.push_back({.file = index, .error = {.message = "no NpcType(\"name\") in this file", .line = 1}});
 				}
 			}
@@ -522,12 +530,17 @@ namespace rme::quest {
 			public:
 				NpcFile(NpcReader& reader, const Source& source) : reader_(reader), source_(source) {}
 
-				void read() {
+				/// Returns the mistake that ended it, if any.
+				std::optional<ReadError> read() {
 					for (const LuaStatement& statement : source_.statements) {
 						if (!readDeclaration(statement) && !readCall(statement)) {
 							noteCode(statement);
 						}
+						if (error_) {
+							break;
+						}
 					}
+					return std::move(error_);
 				}
 
 			private:
@@ -535,9 +548,16 @@ namespace rme::quest {
 				const Source& source_;
 				/// Tables that may turn out to hold rules, by the name of their variable.
 				std::map<std::string, RuleList, std::less<>> lists_;
+				std::optional<ReadError> error_;
 
-				[[nodiscard]] LuaValue valueAt(size_t at) const {
-					return ReadLuaValue(source_.tokens, at, source_.text).value();
+				/// Nothing, and `error_`, for a mistake inside the value: what stands inside a call is read here for the first time.
+				[[nodiscard]] std::optional<LuaValue> valueAt(size_t at) {
+					auto value = ReadLuaValue(source_.tokens, at, source_.text);
+					if (!value) {
+						error_ = std::move(value.error());
+						return std::nullopt;
+					}
+					return std::move(*value);
 				}
 
 				/// `local npc = NpcType("Name")` or `local rules = { … }`.
@@ -562,7 +582,9 @@ namespace rme::quest {
 						return false;
 					}
 					RuleList list;
-					RuleReader(source_.file, source_.text, list).readList(valueAt(begin));
+					if (const auto value = valueAt(begin)) {
+						RuleReader(source_.file, source_.text, list).readList(*value);
+					}
 					lists_.insert_or_assign(source_.tokens[name.begin].text, std::move(list));
 					return true;
 				}
@@ -584,7 +606,9 @@ namespace rme::quest {
 					// "npc:dialogue(NpcDialogue({", whatever the variable is called.
 					if (cursor.take(LuaToken::Kind::Name) && cursor.skip({":", "dialogue", "(", "NpcDialogue", "("})
 						&& !reader_.set_.npcs.empty()) {
-						attach(valueAt(cursor.at()));
+						if (const auto dialogue = valueAt(cursor.at())) {
+							attach(*dialogue);
+						}
 						return true;
 					}
 					return false;
@@ -593,7 +617,9 @@ namespace rme::quest {
 				void append(RuleList& list, TokenCursor cursor, const LuaStatement& statement) {
 					const size_t begin = cursor.at();
 					if (!cursor.skip({"NpcCatalogs", "["})) {
-						RuleReader(source_.file, source_.text, list).readList(valueAt(begin));
+						if (const auto value = valueAt(begin)) {
+							RuleReader(source_.file, source_.text, list).readList(*value);
+						}
 						return;
 					}
 					const std::string* name = cursor.take(LuaToken::Kind::Text);
@@ -690,6 +716,7 @@ namespace rme::quest {
 				}
 				RuleList list;
 				size_t at = source->statements.back().values.front().begin;
+				// The value of a statement has been read once before, so there is no mistake in it.
 				RuleReader(index, source->text, list).readList(ReadLuaValue(source->tokens, at, source->text).value());
 				for (NpcRule& rule : list.rules) {
 					rule.catalog = name;

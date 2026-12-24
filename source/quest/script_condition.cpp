@@ -89,7 +89,9 @@ namespace rme::quest {
 			}
 			const size_t at = tokens.size() - 5;
 			const auto number = IntegerOf(tokens[tokens.size() - 2]);
-			const bool fits = Follows(tokens, at, {":", method, "("}) && IsCode(tokens.back(), ")") && number;
+			// The quest values and items of another player are not those of this one.
+			const bool fits
+				= Follows(tokens, at, {":", method, "("}) && IsCode(tokens.back(), ")") && number && !IsCode(tokens.front(), "target");
 			return fits && isReceiver(tokens.first(at)) ? std::optional(static_cast<uint32_t>(*number)) : std::nullopt;
 		}
 
@@ -153,6 +155,8 @@ namespace rme::quest {
 			} else {
 				return false;
 			}
+			to.of_target |= IsCode(test.left.front(), "toPosition");
+			to.of_start |= IsCode(test.left.front(), "fromPosition");
 			return true;
 		}
 
@@ -174,6 +178,32 @@ namespace rme::quest {
 			return known && isReceiver(part.first(at));
 		}
 
+		/// Something has one of the ids and also one of the others, which cannot be.
+		bool differ(const std::vector<uint32_t>& ids, const std::vector<uint32_t>& others) {
+			return std::ranges::any_of(ids, [&](uint32_t id) {
+				return std::ranges::any_of(others, [&](uint32_t other) { return id != other; });
+			});
+		}
+
+		bool neverBoth(const NumberTest& a, const NumberTest& b) {
+			if (a.number != b.number) {
+				return false;
+			}
+			if (a.compare == Compare::Equal) {
+				return !Holds(a.value, b.compare, b.value);
+			}
+			if (b.compare == Compare::Equal) {
+				return !Holds(b.value, a.compare, a.value);
+			}
+			const auto isBelow = [](Compare compare) { return compare == Compare::Less || compare == Compare::LessEqual; };
+			const auto isAbove = [](Compare compare) { return compare == Compare::Greater || compare == Compare::GreaterEqual; };
+			const auto apart = [](const NumberTest& below, const NumberTest& above) {
+				const bool touch = below.compare == Compare::LessEqual && above.compare == Compare::GreaterEqual;
+				return below.value < above.value || (below.value == above.value && !touch);
+			};
+			return (isBelow(a.compare) && isAbove(b.compare) && apart(a, b)) || (isAbove(a.compare) && isBelow(b.compare) && apart(b, a));
+		}
+
 		bool readPart(Tokens part, ScriptCondition& to) {
 			if (part.empty()) {
 				return false;
@@ -193,6 +223,8 @@ namespace rme::quest {
 		x = other.x ? other.x : x;
 		y = other.y ? other.y : y;
 		z = other.z ? other.z : z;
+		of_target |= other.of_target;
+		of_start |= other.of_start;
 		asks_number |= other.asks_number;
 		computed_number |= other.computed_number;
 		certain &= other.certain;
@@ -206,6 +238,15 @@ namespace rme::quest {
 	bool ScriptCondition::alwaysTrue() const {
 		return certain && needs.empty() && needs_items.empty() && targets.empty() && item_ids.empty() && action_ids.empty() && !x && !y
 			&& !z;
+	}
+
+	bool ScriptCondition::excludes(const ScriptCondition& other) const {
+		const bool same_place = !(of_target || other.of_target) || !(of_start || other.of_start);
+		const bool elsewhere = (x && other.x && x != other.x) || (y && other.y && y != other.y) || (z && other.z && z != other.z);
+		return differ(targets, other.targets) || differ(item_ids, other.item_ids) || differ(action_ids, other.action_ids)
+			|| (same_place && elsewhere) || std::ranges::any_of(needs, [&](const NumberTest& test) {
+				   return std::ranges::any_of(other.needs, [&](const NumberTest& other_test) { return neverBoth(test, other_test); });
+			   });
 	}
 
 	std::optional<NumberTest> ScriptCondition::opposite() const {

@@ -428,7 +428,9 @@ namespace rme::quest {
 				// Numbers this version does not have stay as they are.
 				entry->value.numbers = without(std::move(entry->value.numbers), row);
 			}
-			entry = split && entry->value.numbers.size() < 2 ? rows_.erase(entry) : std::next(entry);
+			const size_t left = entry->value.numbers.size();
+			const bool says_nothing = left == 0 || (left == 1 && entry->value.name.empty() && entry->others.empty());
+			entry = split && says_nothing ? rows_.erase(entry) : std::next(entry);
 		}
 	}
 

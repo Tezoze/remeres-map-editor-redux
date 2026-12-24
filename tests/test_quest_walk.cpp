@@ -344,3 +344,43 @@ TEST_CASE("shared_answer_is_reached_at_any_npc", "[walk]") {
 	const Walked walked(sample, 40);
 	CHECK(walked.steps() == Steps{0});
 }
+
+namespace {
+
+	const std::string MORE
+		= "{ set = { var = \"amount\", value = { binary = { op = \"+\", lhs = { session = \"amount\" }, rhs = 1 } } } },";
+
+	std::string dice(const std::string& var) {
+		return "{ set = { var = \"" + var + "\", value = { random = { 1, 20 } } } },";
+	}
+
+} // namespace
+
+TEST_CASE("endless_conversation_ends", "[walk]") {
+	const Walked walked(
+		kevin(
+			rule(words("a") + asks(40, "=", 0), setsTopic(1)) + rule(words("more") + topic(1), MORE + setsTopic(1))
+			+ rule(words("yes") + topic(1) + asks(40, "=", 0), sets(40, 1))
+		),
+		40
+	);
+	CHECK(walked.steps() == Steps{walked.step(3)});
+	CHECK_FALSE(walked.walks.complete);
+}
+
+TEST_CASE("many_chances_end", "[walk]") {
+	const std::string all = dice("amount") + dice("price") + dice("data") + dice("type") + dice("amount") + dice("price");
+	const Walked walked(kevin(rule(words("a") + asks(40, "=", 0), all + sets(40, 1))), 40);
+	CHECK(walked.steps() == Steps{walked.step(1)});
+	CHECK_FALSE(walked.walks.complete);
+}
+
+TEST_CASE("stop_ends_a_long_conversation", "[walk]") {
+	const std::string all = dice("amount") + dice("price") + dice("data") + dice("type") + dice("amount") + dice("price");
+	const Sample sample = kevin(rule(words("a") + asks(40, "=", 0), all + sets(40, 1)));
+	const QuestBook book = sample.book();
+	std::stop_source stop;
+	stop.request_stop();
+	MoveFinder finder(book, *QuestOf(book, 40), stop.get_token());
+	CHECK(finder.find({}, {}).empty());
+}

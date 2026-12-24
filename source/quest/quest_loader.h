@@ -43,6 +43,8 @@ namespace rme::quest {
 		void read(QuestSource source, Corrections corrections);
 		/// Groups the quests again, from the files already read.
 		void rebuild(Corrections corrections);
+		/// Stops, and forgets what was read.
+		void clear();
 		/// Waits until the background work has ended. Nothing more is reported.
 		void stop();
 

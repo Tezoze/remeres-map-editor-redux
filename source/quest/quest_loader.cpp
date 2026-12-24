@@ -42,6 +42,13 @@ namespace rme::quest {
 		start(book_ ? std::optional(FilesRead{std::move(book_->npcs), std::move(book_->scripts)}) : std::nullopt, std::move(corrections));
 	}
 
+	void QuestLoader::clear() {
+		stop();
+		walks_.clear();
+		book_.reset();
+		error_.clear();
+	}
+
 	void QuestLoader::stop() {
 		thread_.request_stop();
 		if (thread_.joinable()) {
@@ -71,9 +78,7 @@ namespace rme::quest {
 	}
 
 	void QuestLoader::start(std::optional<FilesRead> files, Corrections corrections) {
-		walks_.clear();
-		book_.reset();
-		error_.clear();
+		clear();
 		busy_ = true;
 		thread_ = std::jthread([this, files = std::move(files), corrections = std::move(corrections)](std::stop_token stop) mutable {
 			std::string error;

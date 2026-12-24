@@ -373,3 +373,51 @@ TEST_CASE("every_npc_file_is_read", "[.][real]") {
 		CHECK(unreadable == expected);
 	}
 }
+
+TEST_CASE("mistake_inside_a_table_is_named", "[npc]") {
+	const std::string start = "local npc = NpcType(\"Broken\")\n";
+	const std::string missing_comma = "{\n { when = { words = { \"a\" } } actions = {} },\n}";
+	Server server;
+	server.npcFile("a.lua", dialogue(""));
+	server.npcFile("b.lua", start + "npc:dialogue(NpcDialogue({ rules = " + missing_comma + " }))\n");
+	server.npcFile("c.lua", start + "local rules = " + missing_comma + "\nnpc:dialogue(NpcDialogue({ rules = rules }))\n");
+	server.npcFile(
+		"d.lua",
+		start + "local rules = {}\nNpcAppendRules(rules, " + missing_comma + ")\nnpc:dialogue(NpcDialogue({ rules = rules }))\n"
+	);
+	server.npcFile(
+		"e.lua",
+		"local npc = NpcType(\"Suzy\")\nlocal rules = {}\nNpcAppendRules(rules, NpcCatalogs[\"bank\"])\n"
+		"npc:dialogue(NpcDialogue({ rules = rules }))\n"
+	);
+	server.catalogFile("bank", "return " + missing_comma + "\n");
+	server.npcFile("f.lua", dialogue(""));
+	const NpcSet set = ReadNpcs(server.files(), server.reader(), {});
+	// The server does not load a file with such a mistake either. Suzy only lacks the shared answers.
+	REQUIRE(set.npcs.size() == 3);
+	CHECK(set.npcs[1].name == "Suzy");
+	CHECK(set.npcs[1].unreadable.size() == 1);
+	std::vector<std::pair<std::string, uint32_t>> problems;
+	for (const FileProblem& problem : set.problems) {
+		problems.emplace_back(set.files[problem.file].relative, problem.error.line);
+	}
+	CHECK(
+		problems
+		== std::vector<std::pair<std::string, uint32_t>>{
+			{"npc/scripts/b.lua", 3},
+			{"npc/scripts/c.lua", 3},
+			{"npc/scripts/d.lua", 4},
+			{"npc/catalogs/bank.lua", 2}
+		}
+	);
+}
+
+TEST_CASE("huge_numbers_become_those_of_the_server", "[npc]") {
+	const OneRule rule(
+		"{ expr = { questValue = 5 }, op = \"<\", rhs = 4294967297 }, { expr = { questValue = 5 }, op = \"<\", rhs = 1e300 }",
+		""
+	);
+	// It cuts whole numbers to 32 bits, and takes the nearest one for others.
+	CHECK(rule.when()[0].right.first == 1);
+	CHECK(rule.when()[1].right.first == INT32_MAX);
+}

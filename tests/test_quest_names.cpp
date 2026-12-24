@@ -324,6 +324,20 @@ TEST_CASE("row_keeps_numbers_of_other_versions", "[names]") {
 	CHECK(names.forMap(MAP).rows[0].numbers == Numbers{900, 901});
 }
 
+TEST_CASE("one_number_of_another_version_keeps_the_name", "[names]") {
+	const DataFolder folder;
+	folder.write(R"({ "version": 1, "rows": [ { "numbers": [248, 249, 900], "name": "Ranks", "icon": 3 },
+		{ "numbers": [10, 11, 901] } ] })");
+	QuestNames names = folder.load();
+	names.splitRow(Numbers{248, 249});
+	names.splitRow(Numbers{10, 11});
+	REQUIRE(names.forMap(MAP).rows.size() == 1);
+	CHECK(names.forMap(MAP).rows[0].numbers == Numbers{900});
+	CHECK(names.forMap(MAP).rows[0].name == "Ranks");
+	REQUIRE(names.save() == SaveResult::Saved);
+	CHECK_THAT(folder.text(), ContainsSubstring("\"icon\": 3"));
+}
+
 TEST_CASE("doors_belong_to_a_map", "[names]") {
 	const DataFolder folder;
 	QuestNames names = folder.load();
