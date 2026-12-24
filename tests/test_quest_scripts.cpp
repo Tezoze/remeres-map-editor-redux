@@ -656,3 +656,14 @@ TEST_CASE("number_is_calculated", "[script]") {
 	CHECK(numbers == std::set<uint32_t>{1, 7, 8});
 	CHECK(scriptsOf(onUse("id(1)", "local a = player:getStorageValue(ids[1])")).unread_sets.empty());
 }
+
+TEST_CASE("number_that_is_added_to_is_computed", "[script]") {
+	Server server;
+	server.script("levers.lua", onUse("id(9)", "for i = 1, 5 do player:setStorageValue(100 + i, 1) end"));
+	const ScriptSet set = ReadScripts(server.files(), server.reader(), {});
+	CHECK(set.branches.empty());
+	REQUIRE(set.unreadable.size() == 1);
+	CHECK(set.unreadable[0].kind == Unread::Kind::Number);
+	CHECK(set.unreadable[0].hides_quest);
+	CHECK(std::ranges::contains(set.unread_sets, 100U, &UnreadSet::number));
+}

@@ -626,14 +626,15 @@ namespace rme::quest {
 						return true;
 					}
 					// "npc:dialogue(NpcDialogue({", whatever the variable is called.
-					if (cursor.take(LuaToken::Kind::Name) && cursor.skip({":", "dialogue", "(", "NpcDialogue", "("})
-						&& !reader_.set_.npcs.empty()) {
-						if (const auto dialogue = valueAt(cursor.at())) {
-							attach(*dialogue);
-						}
-						return true;
+					if (!cursor.take(LuaToken::Kind::Name) || !cursor.skip({":", "dialogue", "("}) || reader_.set_.npcs.empty()) {
+						return false;
 					}
-					return false;
+					if (!cursor.skip({"NpcDialogue", "("})) {
+						reader_.set_.npcs.back().unreadable.push_back({.where = whereIs(statement), .kind = Unread::Kind::Answers});
+					} else if (const auto dialogue = valueAt(cursor.at())) {
+						attach(*dialogue);
+					}
+					return true;
 				}
 
 				void append(RuleList& list, TokenCursor cursor, const LuaStatement& statement) {
@@ -767,6 +768,7 @@ namespace rme::quest {
 				if (source->statements.empty() || source->statements.back().kind != LuaStatement::Kind::Return
 					|| source->statements.back().values.size() != 1) {
 					set_.problems.push_back({.file = index, .error = {.message = "the file does not return its rules", .line = 1}});
+					AddPossibleSets(set_.problems.back(), source->text, set_.unread_sets);
 					return std::nullopt;
 				}
 				RuleList list;

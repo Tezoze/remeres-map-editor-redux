@@ -24,15 +24,15 @@ Step 1 of the design, the quest window, is finished: ten tasks, reviewed, approv
 1. **The user tries the window** (Map > Quests...) on the real map and says what to change. The 34 quests of 7.72 have names in `data/editor/quests.json` of the server folder since 24 December 2026, and four of them were put together from parts, which leaves 25. The 8.60 ones from newer NPCs still have numbers.
    Still open: Windows, a normal desktop, scaling above 100 %, "Open file" with a real program.
 2. **The user decides about the branch**: keep it, merge it into `feature/tfs-rust-maps`, or push it and open a pull request. Not answered yet. Do none of these unasked.
-3. **Step 2, playing and checks.** [The plan](2026-12-24-quest-window-step-2.md) is approved and being built, see "State of step 2". The design is approved: rules 4 to 6 in [the design](../specs/2026-12-24-quest-flow-design.md). Its parts:
-   - *Playing:* the user walks through a quest in the window, picks the branch and the result of a chance, and sees what is possible next. Nothing is written. `MoveFinder` (`quest_moves.h`) already gives the possible moves for a state.
+3. **Step 2, playing and checks, is finished**: [the plan](2026-12-24-quest-window-step-2.md) with eight tasks, reviewed, committed locally, nothing pushed. See "State of step 2". The user tries it next, as in point 1. The design is approved: rules 4 to 6 in [the design](../specs/2026-12-24-quest-flow-design.md). Its parts:
+   - *Playing:* the user walks through a quest in the window, picks the branch and the result of a chance, and sees what is possible next. Nothing is written. `MoveFinder` (`quest_moves.h`) gives the possible moves for a state.
    - *Checks:* a condition no value can meet (Kevin asks for 232 = 6, which never gets above 1), a number read but never set, a chest or door on the map without an entry and the other way round, and, as a hint only, a needed item nobody gives.
      Where a script cannot be read, or `QuestWalks::complete` is false, a check says "cannot tell".
    - *Clearer "cannot be read" list* (asked for by the user, 24 December 2026, after seeing the 14 lines of 8.60). Each line says why, such as "the price is calculated",
      and lines that hide no quest value come last: the blessing prices of Edala, Eremo, Humphrey, Norf and Pydar, the trades of Ruprecht, `ceremonial_mask.lua`.
      Henricus hides quest values (his reward list and a named number), so he stays on top.
    - *Teleporters* (same request). `teleporters_772.lua` takes the quest number from its table: `quest = {259, 0}` at 33178, 32664, 15. Read such entries, so that this step appears in quest 259.
-   - *Talks that go on after a step.* A move ends at the first answer that changes a quest value. The Riddler sets 212 = 1 and asks on in the same talk, so 33 steps of the Paradox Tower are shown as not reached although a player can do them.
+   - *Talks that go on after a step.* A move ends at the first answer that changes a quest value. The Riddler sets 212 = 1 and asks on in the same talk, so 33 steps of the Paradox Tower were shown as not reached although a player can do them.
      The pretend player must be able to keep talking. Joined with its rewards, the quest also says "search stopped".
 4. **Later: step 3, quest files.** One file per quest that the server reads too. It changes the server, so it needs its own approved plan. See "Step 3 in outline" in the design.
 
@@ -189,6 +189,20 @@ One fresh reader, after task 10, and a second one for the fixes. None of the fin
 - Known and left: after a set with a computed number, later tests still count as certain. The computed call itself is listed as unreadable.
 
 Verdict after the fixes: approved.
+
+## The review of step 2
+
+A fresh reviewer read `c97bb8f6..ce28f326` and found no crash and no lifetime or thread bug. Corrected afterwards, each with a test that failed before:
+- `setStorageValue(100 + i, 1)` was read as number 100. It is a calculated number now, and listed (`number_that_is_added_to_is_computed`).
+- Answers that get lost, because a shared file does not return them or because `npc:dialogue(d)` takes them from a variable, led to "nothing sets it". It is "cannot tell" now, and the variable is listed (`lost_answers_mean_cannot_tell`, `dialogue_from_a_variable_is_listed`).
+- The list of findings stayed open when another map tab hid the quest window. Tried by hand, before and after.
+
+The reports of the real files are the same as before. Known and left alone, because none of it is in the real files or it is small:
+- A calculated number can only be one of the whole numbers in its file, as the plan says. `base + 3` with `base = 100`, a number from another file, or a file that cannot be opened, can still give a wrong "nothing sets it". The calculation itself is listed under "Cannot be read".
+- Action ids that are registered from a table, or compared through a variable, give a wrong "chest on the map without an entry".
+- With two `NpcType` in one file, only the second one's unreadable places are looked at for quest values. A `setStorageValue` inside the condition of an `if` is not seen.
+- When all quests are checked, the list is filled again and loses its selected line.
+- After one talk that is too large, the status of a game says "There may be more" to its end.
 
 ## Notes for what comes next
 

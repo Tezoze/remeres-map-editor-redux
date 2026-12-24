@@ -163,6 +163,13 @@ QuestWindow::~QuestWindow() {
 	DetachEditor();
 }
 
+bool QuestWindow::Show(bool show) {
+	if (!show && findings_) {
+		findings_->Hide();
+	}
+	return wxDialog::Show(show);
+}
+
 void QuestWindow::DetachEditor() {
 	play_.reset();
 	loader_.stop();

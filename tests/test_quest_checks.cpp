@@ -329,3 +329,26 @@ TEST_CASE("group_without_lines_is_left_out", "[checks]") {
 	REQUIRE(groups.size() == 1);
 	CHECK(groups[0].kind == FindingGroup::Kind::CannotBeRead);
 }
+
+TEST_CASE("lost_answers_mean_cannot_tell", "[checks]") {
+	const std::string cannot_tell = "cannot tell whether 252 = 1 can be true: code sets the number";
+	const auto asks_for_it = [] { return kevin(rule(words("a") + asks(252, "=", 1), sets(40, 1))); };
+
+	Sample shared = asks_for_it();
+	shared.server.catalogFile("guards", "local r = { " + rule(words("b"), sets(252, 1)) + " }\nNpcCatalogs[\"guards\"] = r\n");
+	shared.server.npcFile(
+		"Guard.lua",
+		"local npc = NpcType(\"Guard\")\nlocal rules = {}\nNpcAppendRules(rules, NpcCatalogs[\"guards\"])\n"
+		"npc:dialogue(NpcDialogue({ rules = rules }))\n"
+	);
+	const std::vector<Finding> by_shared = CheckBook(brokenBook(shared));
+	CHECK(textsOf(by_shared) == Texts{cannot_tell});
+
+	Sample stored = asks_for_it();
+	stored.server.npcFile(
+		"Guard.lua",
+		"local npc = NpcType(\"Guard\")\nlocal d = NpcDialogue({ rules = { " + rule(words("b"), sets(252, 1)) + " } })\nnpc:dialogue(d)\n"
+	);
+	const QuestBook book = stored.book();
+	CHECK(textsOf(CheckBook(book)) == Texts{cannot_tell});
+}

@@ -519,7 +519,8 @@ namespace rme::quest {
 					const std::string& name = tokens_[i].text;
 					const auto first = IntegerOf(tokens_[i + 2]);
 					if (method && (name == "setStorageValue" || name == "getStorageValue")) {
-						if (!first) {
+						// "100 + i" begins with a number, but is none.
+						if (!first || !IsCode(tokens_[i + 3], name == "setStorageValue" ? "," : ")")) {
 							const bool unread_set = name == "setStorageValue" && !readFromPlaces(i + 2, arm);
 							computed |= unread_set || name == "getStorageValue";
 							sets_computed |= unread_set;

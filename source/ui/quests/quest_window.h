@@ -40,6 +40,9 @@ public:
 	/// The map goes away: nothing uses it from now on.
 	void DetachEditor();
 
+	/// The list of findings goes away with the window.
+	bool Show(bool show = true) override;
+
 private:
 	Editor* editor_;
 	/// Owned by this window.

@@ -605,3 +605,14 @@ TEST_CASE("code_in_an_npc_file_sets_a_number", "[npc]") {
 	CHECK(numbers.contains(7));
 	CHECK(numbers.contains(8));
 }
+
+TEST_CASE("dialogue_from_a_variable_is_listed", "[npc]") {
+	const Unread unread = onlyUnread(
+		"local npc = NpcType(\"Kevin\")\nlocal d = NpcDialogue({ rules = { { actions = { { setQuestValue = { id = 40, value = 1 } } } } } "
+		"})\n"
+		"npc:dialogue(d)\n"
+	);
+	CHECK(unread.kind == Unread::Kind::Answers);
+	CHECK(unread.hides_quest);
+	CHECK(unread.where.place.line == 3);
+}
