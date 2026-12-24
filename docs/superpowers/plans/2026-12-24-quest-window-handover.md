@@ -5,7 +5,7 @@ For whoever continues this work. Updated in the commit of every task.
 ## Read first
 
 1. [AGENTS.md](../../../AGENTS.md): hard rules.
-2. [The plan](2026-12-24-quest-window-step-1.md): ten tasks, with interfaces and tests.
+2. [The plan of step 1](2026-12-24-quest-window-step-1.md): ten tasks, with interfaces and tests. All done.
 3. [The design](../specs/2026-12-24-quest-flow-design.md): why, and what comes after step 1.
 
 ## What the user decided
@@ -17,9 +17,23 @@ For whoever continues this work. Updated in the commit of every task.
   2. "Needs first" **says where a number comes from**, such as "327 = 1, from The Queen of the Banshees".
   3. The rows, one per quest number, are good as they are.
 
+## Next step
+
+Step 1 of the design, the quest window, is finished: ten tasks, reviewed, approved, committed locally, nothing pushed.
+
+1. **The user tries the window** (Map > Quests...) on the real map and says what to change. Naming quests there creates `data/editor/quests.json` in the server folder.
+   Still open: Windows, a normal desktop, scaling above 100 %, "Open file" with a real program.
+2. **The user decides about the branch**: keep it, merge it into `feature/tfs-rust-maps`, or push it and open a pull request. Not answered yet. Do none of these unasked.
+3. **Write the plan for step 2, playing and checks.** No plan exists yet, and AGENTS.md wants it approved before any code. The design is approved: rules 4 to 6 in [the design](../specs/2026-12-24-quest-flow-design.md). It has two parts:
+   - *Playing:* the user walks through a quest in the window, picks the branch and the result of a chance, and sees what is possible next. Nothing is written. `MoveFinder` (`quest_moves.h`) already gives the possible moves for a state.
+   - *Checks:* a condition no value can meet (Kevin asks for 232 = 6, which never gets above 1), a number read but never set, a chest or door on the map without an entry and the other way round, and, as a hint only, a needed item nobody gives.
+     Where a script cannot be read, or `QuestWalks::complete` is false, a check says "cannot tell".
+   To settle in the plan: where the buttons and the list of findings go in the window, and which of the two parts comes first.
+4. **Later: step 3, quest files.** One file per quest that the server reads too. It changes the server, so it needs its own approved plan. See "Step 3 in outline" in the design.
+
 ## State
 
-Branch `feature/quest-window`, cut from `feature/tfs-rust-maps` at `5ee696ae`.
+Branch `feature/quest-window`, cut from `feature/tfs-rust-maps` at `5ee696ae`. All of step 1 is done.
 
 | Task | State |
 |---|---|
@@ -119,7 +133,6 @@ Verdict after the fixes: approved.
 
 ## Notes for what comes next
 
-- Step 2 of the design (checks) and step 3 (quest files) need plans of their own.
 - `docs/ui/quest-window.md` says how the window works.
 - `tools/arch/build.sh` output: look at the exit code, not only for the word "error".
 - `tests/support/quest_samples.h` holds a server folder in memory for tests.
