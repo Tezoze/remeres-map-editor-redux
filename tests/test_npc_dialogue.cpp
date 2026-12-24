@@ -261,8 +261,9 @@ TEST_CASE("code_in_a_rule_is_listed", "[npc]") {
 	REQUIRE(set.npcs.size() == 1);
 	const NpcScript& npc = set.npcs[0];
 	REQUIRE(npc.rules.size() == 3);
-	CHECK(npc.rules[1].when[0].left.kind == Expr::Kind::Unknown);
-	CHECK(npc.rules[2].when[0].right.source == "DONE");
+	CHECK(npc.rules[1].when[0].left.kind == Expr::Kind::QuestValue);
+	CHECK(npc.rules[1].when[0].left.first == 8200);
+	CHECK(npc.rules[2].when[0].right.first == 8200);
 	REQUIRE(npc.rules[2].actions.size() == 1);
 	CHECK(npc.rules[2].actions[0].kind == NpcAction::Kind::Unknown);
 	CHECK(npc.rules[2].actions[0].text == "give");
@@ -270,8 +271,8 @@ TEST_CASE("code_in_a_rule_is_listed", "[npc]") {
 	for (const SourceRef& where : npc.unreadable) {
 		lines.push_back(where.place.line);
 	}
-	CHECK(lines == std::vector<uint32_t>{7, 8, 8});
-	CHECK(server.cut(set.files[npc.unreadable[2].file], npc.unreadable[2].place) == "give");
+	CHECK(lines == std::vector<uint32_t>{8});
+	CHECK(server.cut(set.files[npc.unreadable[0].file], npc.unreadable[0].place) == "give");
 }
 
 TEST_CASE("rules_from_a_loop_are_listed", "[npc]") {
@@ -421,4 +422,47 @@ TEST_CASE("huge_numbers_become_those_of_the_server", "[npc]") {
 	// It cuts whole numbers to 32 bits, and takes the nearest one for others.
 	CHECK(rule.when()[0].right.first == 1);
 	CHECK(rule.when()[1].right.first == INT32_MAX);
+}
+
+namespace {
+
+	/// An NPC that asks for the number DONE.
+	NpcScript asksDone(const std::string& before, const std::string& after = "") {
+		Server server;
+		server.npcFile(
+			"kevin.lua",
+			before
+				+ dialogue(
+					"{ when = { { expr = { questValue = DONE }, op = \"=\", rhs = 1 } }, "
+					"actions = { { setQuestValue = { id = DONE, value = 2 } } } }"
+				)
+				+ after
+		);
+		return server.npcs().npcs.at(0);
+	}
+
+} // namespace
+
+TEST_CASE("named_number_is_read", "[npc]") {
+	const NpcScript npc = asksDone("local DONE = 8200\n");
+	CHECK(npc.rules.at(0).when.at(0).left.kind == Expr::Kind::QuestValue);
+	CHECK(npc.rules[0].when[0].left.first == 8200);
+	CHECK(npc.rules[0].actions.at(0).target.first == 8200);
+	CHECK(npc.unreadable.empty());
+	// A field of that name is something else.
+	CHECK(asksDone("local DONE = 8200\nlocal t = {}\nt.DONE = 1\n").unreadable.empty());
+}
+
+TEST_CASE("changed_name_is_not_a_number", "[npc]") {
+	const std::string done = "local DONE = 8200\n";
+	CHECK(asksDone(done, "DONE = 8201\n").unreadable.size() == 2);
+	CHECK(asksDone(done, "npc:onSay(function(a) DONE = 8201 end)\n").unreadable.size() == 2);
+	CHECK(asksDone(done, "local a\na, DONE = 1, 2\n").unreadable.size() == 2);
+	CHECK(asksDone(done, "local a = {}\nDONE, a[1].x = 1, 2\n").unreadable.size() == 2);
+	CHECK(asksDone(done, "local function f(a, DONE) end\n").unreadable.size() == 2);
+	CHECK(asksDone(done, "for _, DONE in ipairs({}) do end\n").unreadable.size() == 2);
+	CHECK(asksDone(done + "local DONE = 8201\n").unreadable.size() == 2);
+	CHECK(asksDone(done, "local a\nlocal DONE = 8201\n").unreadable.size() == 2);
+	CHECK(asksDone("local DONE = 8200 + 1\n").unreadable.size() == 2);
+	CHECK(asksDone("DONE = 8200\n").unreadable.size() == 2);
 }

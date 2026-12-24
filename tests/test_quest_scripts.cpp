@@ -402,10 +402,16 @@ TEST_CASE("scripts_are_accounted_for", "[.][real]") {
 			REQUIRE(tokens);
 			std::vector<SourcePlace> covered;
 			size_t setters = 0;
+			// What a statement with "[1]" and "[2]" sets stands in a table.
+			bool from_table = false;
 			for (const ScriptBranch& branch : set.branches) {
 				if (branch.where.file == file) {
 					covered.push_back(branch.where.place);
-					setters += branch.sets.size();
+					const SourcePlace& place = branch.where.place;
+					const bool entry = !branch.sets.empty() && text[place.begin] == '{'
+						&& !std::string_view(text).substr(place.begin, place.end - place.begin).contains("setStorageValue");
+					from_table |= entry;
+					setters += entry ? 0 : branch.sets.size();
 				}
 			}
 			for (const SourceRef& where : set.unreadable) {
@@ -421,9 +427,11 @@ TEST_CASE("scripts_are_accounted_for", "[.][real]") {
 				}
 				++lines_checked;
 				INFO(set.files[file].relative << ":" << token.place.line);
-				CHECK(std::ranges::any_of(covered, [&](const SourcePlace& place) {
-					return place.begin <= token.place.begin && token.place.end <= place.end;
-				}));
+				const bool by_table = from_table && sets
+					&& Follows(*tokens, i + 5, {"[", "1", "]", ",", (*tokens)[i + 2].text, ".", (*tokens)[i + 4].text, "[", "2", "]", ")"});
+				CHECK((by_table || std::ranges::any_of(covered, [&](const SourcePlace& place) {
+						   return place.begin <= token.place.begin && token.place.end <= place.end;
+					   })));
 				setters -= sets && (*tokens)[i + 2].kind == LuaToken::Kind::Number ? 1 : 0;
 			}
 			INFO(set.files[file].relative);
@@ -574,4 +582,49 @@ TEST_CASE("return_in_a_later_arm_leaves_the_first_arm_open", "[script]") {
 	};
 	CHECK(after("return true").certain);
 	CHECK_FALSE(after("player:say(\"hm\")").certain);
+}
+
+namespace {
+
+	/// A script for teleporters whose rules stand in tables by their place.
+	std::string teleporters(const std::string& tables) {
+		return "local function key(x, y, z)\n return x * 0x100000 + y * 0x10 + z\nend\n" + tables
+			+ "local function teleport(position, player)\n local rule = teleporters[key(position.x, position.y, position.z)]\n"
+			  " if rule.quest and player then\n  player:setStorageValue(rule.quest[1], rule.quest[2])\n end\nend\n"
+			+ onStepIn("aid(3200)", "teleport(item:getPosition(), creature:getPlayer())");
+	}
+
+	const std::string TWO_TELEPORTERS = "local teleporters = {\n [key(32082, 32171, 9)] = {dest = {x = 1, y = 2, z = 9}},\n"
+										" [key(33178, 32664, 15)] = {dest = {x = 1, y = 2, z = 9}, quest = {259, 0}},\n}\n";
+
+} // namespace
+
+TEST_CASE("teleporter_sets_a_number", "[script]") {
+	const ScriptBranch branch = branchOf(teleporters(TWO_TELEPORTERS));
+	CHECK(branch.at == Position(33178, 32664, 15));
+	CHECK(branch.sets == Sets{{259, 0}});
+	CHECK(branch.where.place.line == 6);
+	REQUIRE(branch.triggers.size() == 1);
+	CHECK(branch.triggers[0].kind == Kind::ActionId);
+	CHECK(branch.triggers[0].id == 3200);
+	CHECK(branch.triggers[0].step_on);
+	CHECK(scriptsOf(teleporters(TWO_TELEPORTERS)).unreadable.empty());
+}
+
+TEST_CASE("teleporter_without_a_number", "[script]") {
+	const ScriptSet none = scriptsOf(teleporters("local teleporters = {\n [key(1, 2, 3)] = {dest = 5},\n}\n"));
+	CHECK(none.branches.empty());
+	CHECK(none.unreadable.size() == 1);
+	// An entry nobody can read is not lost.
+	const ScriptSet computed = scriptsOf(
+		teleporters("local teleporters = {\n [key(1, 2, 3)] = {quest = {259, x}},\n [key(4, 5, 6)] = {quest = {259, 1}},\n}\n")
+	);
+	CHECK(computed.branches.size() == 1);
+	CHECK(lines(computed.unreadable) == std::vector<uint32_t>{5});
+}
+
+TEST_CASE("field_in_two_tables_is_unreadable", "[script]") {
+	const ScriptSet set = scriptsOf(teleporters(TWO_TELEPORTERS + "local others = {\n [key(1, 2, 3)] = {quest = {260, 1}},\n}\n"));
+	CHECK(set.branches.empty());
+	CHECK(set.unreadable.size() == 1);
 }

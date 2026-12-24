@@ -289,6 +289,15 @@ TEST_CASE("riddler_talks_on", "[.][real]") {
 	}
 }
 
+TEST_CASE("teleporter_belongs_to_its_quest", "[.][real]") {
+	const QuestBook& book = realServer().book(772);
+	const Quest* quest = QuestOf(book, 259);
+	REQUIRE(quest);
+	CHECK(std::ranges::any_of(quest->steps, [&](uint32_t step) {
+		return std::ranges::contains(book.steps[step].places, Position(33178, 32664, 15));
+	}));
+}
+
 TEST_CASE("writes_the_quest_report", "[.][real]") {
 	const RealServer& server = realServer();
 	for (const uint32_t version : {772U, 860U}) {

@@ -79,12 +79,6 @@ namespace rme::quest {
 			return value ? std::get_if<std::string>(&value->data) : nullptr;
 		}
 
-		/// The server cuts a whole number to 32 bits.
-		std::optional<int64_t> numberOf(const LuaValue* value) {
-			const auto* number = value ? std::get_if<int64_t>(&value->data) : nullptr;
-			return number ? std::optional<int64_t>(static_cast<int32_t>(*number)) : std::nullopt;
-		}
-
 		bool isTrue(const LuaValue* value) {
 			const auto* flag = value ? std::get_if<bool>(&value->data) : nullptr;
 			return flag && *flag;
@@ -115,10 +109,121 @@ namespace rme::quest {
 			std::vector<SourceRef> unreadable;
 		};
 
+		/// Finds every name a file gives a value to. Fields such as "a.NAME" do not count.
+		class BoundNames {
+		public:
+			explicit BoundNames(std::span<const LuaToken> tokens) : tokens_(tokens) {
+				for (size_t i = 0; i < tokens.size(); ++i) {
+					if (IsCode(tokens[i], "function")) {
+						addFunction(i + 1);
+					} else if (IsCode(tokens[i], "for")) {
+						addList(i + 1);
+					} else if (IsCode(tokens[i], "local") && !IsCode(tokens[i + 1], "function")) {
+						// The "=" behind them is no second time.
+						const size_t behind = addList(i + 1);
+						i = IsCode(tokens[behind], "=") ? behind : behind - 1;
+					} else if (IsCode(tokens[i], "=")) {
+						addTargets(i);
+					}
+				}
+			}
+
+			/// The key of a table counts too, and an entry right before one: it is hard to tell them from an assignment.
+			[[nodiscard]] size_t times(std::string_view name) const {
+				const auto known = times_.find(name);
+				return known == times_.end() ? 0 : known->second;
+			}
+
+		private:
+			std::span<const LuaToken> tokens_;
+			std::map<std::string, size_t, std::less<>> times_;
+
+			[[nodiscard]] bool isName(size_t at) const {
+				return at < tokens_.size() && tokens_[at].kind == LuaToken::Kind::Name;
+			}
+
+			/// `a, b <const>, c` at `at`. Returns the place behind it.
+			size_t addList(size_t at) {
+				while (isName(at)) {
+					++times_[tokens_[at++].text];
+					if (IsCode(tokens_[at], "<")) {
+						at += 3;
+					}
+					if (at >= tokens_.size() || !IsCode(tokens_[at], ",")) {
+						break;
+					}
+					++at;
+				}
+				return at;
+			}
+
+			/// `NAME.field(a, b)` at `at`, or no name.
+			void addFunction(size_t at) {
+				if (isName(at) && IsCode(tokens_[at + 1], "(")) {
+					++times_[tokens_[at].text];
+				}
+				while (at < tokens_.size() && !IsCode(tokens_[at], "(")) {
+					++at;
+				}
+				addList(at + 1);
+			}
+
+			/// `a, b[1].c` before the "=" at `at`.
+			void addTargets(size_t at) {
+				while (at > 0) {
+					size_t begin = at - 1;
+					while (begin > 0) {
+						if (IsCode(tokens_[begin], "]")) {
+							while (begin > 0 && !IsCode(tokens_[begin], "[")) {
+								--begin;
+							}
+							begin -= begin > 0 ? 1 : 0;
+						} else if (begin > 1 && (IsCode(tokens_[begin - 1], ".") || IsCode(tokens_[begin - 1], ":"))) {
+							begin -= 2;
+						} else {
+							break;
+						}
+					}
+					// Behind another "=" it is a value.
+					if (!isName(begin) || (begin > 0 && IsCode(tokens_[begin - 1], "="))) {
+						return;
+					}
+					if (begin + 1 == at) {
+						++times_[tokens_[begin].text];
+					}
+					if (begin == 0 || !IsCode(tokens_[begin - 1], ",")) {
+						return;
+					}
+					at = begin - 1;
+				}
+			}
+		};
+
+		/// The names that stand for one plain number in the whole file: `local NAME = 8200` at the top, and nothing changes it.
+		using NamedNumbers = std::map<std::string, int64_t, std::less<>>;
+
+		NamedNumbers namedNumbers(const LuaFile& lua) {
+			const BoundNames bound(lua.tokens);
+			NamedNumbers numbers;
+			for (const LuaStatement& statement : lua.statements) {
+				if (statement.kind != LuaStatement::Kind::Local || statement.names.size() != 1 || statement.values.size() != 1) {
+					continue;
+				}
+				const std::string& name = lua.tokens[statement.names.front().begin].text;
+				const TokenRange& value = statement.values.front();
+				const auto number = value.end - value.begin == 1 ? IntegerOf(lua.tokens[value.begin]) : std::nullopt;
+				if (number && bound.times(name) == 1) {
+					numbers.emplace(name, *number);
+				}
+			}
+			return numbers;
+		}
+
 		/// Turns tables of one file into rules, and notes what it cannot read.
 		class RuleReader {
 		public:
-			RuleReader(uint32_t file, std::string_view source, RuleList& to) : file_(file), source_(source), to_(to) {}
+			RuleReader(uint32_t file, std::string_view source, const NamedNumbers& names, RuleList& to) :
+				file_(file), source_(source), names_(names), to_(to) {}
 
 			/// A table of rules, or code instead of one.
 			void readList(const LuaValue& list) {
@@ -139,7 +244,18 @@ namespace rme::quest {
 		private:
 			uint32_t file_;
 			std::string_view source_;
+			const NamedNumbers& names_;
 			RuleList& to_;
+
+			/// Written as a number or as the name of one. The server cuts it to 32 bits.
+			[[nodiscard]] std::optional<int64_t> numberOf(const LuaValue* value) const {
+				if (const auto* number = value ? std::get_if<int64_t>(&value->data) : nullptr) {
+					return static_cast<int32_t>(*number);
+				}
+				const auto* code = value ? std::get_if<LuaCode>(&value->data) : nullptr;
+				const auto known = code ? names_.find(code->source) : names_.end();
+				return known == names_.end() ? std::nullopt : std::optional<int64_t>(static_cast<int32_t>(known->second));
+			}
 
 			void note(const LuaValue& value) {
 				to_.unreadable.push_back({.file = file_, .place = value.place});
@@ -523,6 +639,11 @@ namespace rme::quest {
 		private:
 			struct Source : LuaFile {
 				uint32_t file = 0;
+				NamedNumbers names;
+
+				[[nodiscard]] RuleReader into(RuleList& list) const {
+					return RuleReader(file, text, names, list);
+				}
 			};
 
 			/// Follows the statements of one NPC file.
@@ -583,7 +704,7 @@ namespace rme::quest {
 					}
 					RuleList list;
 					if (const auto value = valueAt(begin)) {
-						RuleReader(source_.file, source_.text, list).readList(*value);
+						source_.into(list).readList(*value);
 					}
 					lists_.insert_or_assign(source_.tokens[name.begin].text, std::move(list));
 					return true;
@@ -618,7 +739,7 @@ namespace rme::quest {
 					const size_t begin = cursor.at();
 					if (!cursor.skip({"NpcCatalogs", "["})) {
 						if (const auto value = valueAt(begin)) {
-							RuleReader(source_.file, source_.text, list).readList(*value);
+							source_.into(list).readList(*value);
 						}
 						return;
 					}
@@ -641,7 +762,7 @@ namespace rme::quest {
 					if (known != lists_.end()) {
 						list = known->second;
 					} else {
-						RuleReader(source_.file, source_.text, list).readList(rules ? *rules : dialogue);
+						source_.into(list).readList(rules ? *rules : dialogue);
 					}
 					NpcScript& npc = reader_.set_.npcs.back();
 					npc.rules = std::move(list.rules);
@@ -687,7 +808,8 @@ namespace rme::quest {
 				if (!lua) {
 					return fail(lua.error());
 				}
-				return Source{std::move(*lua), file};
+				NamedNumbers names = namedNumbers(*lua);
+				return Source{std::move(*lua), file, std::move(names)};
 			}
 
 			/// The shared answers of that name, or nullptr when there are none.
@@ -717,7 +839,7 @@ namespace rme::quest {
 				RuleList list;
 				size_t at = source->statements.back().values.front().begin;
 				// The value of a statement has been read once before, so there is no mistake in it.
-				RuleReader(index, source->text, list).readList(ReadLuaValue(source->tokens, at, source->text).value());
+				source->into(list).readList(ReadLuaValue(source->tokens, at, source->text).value());
 				for (NpcRule& rule : list.rules) {
 					rule.catalog = name;
 				}

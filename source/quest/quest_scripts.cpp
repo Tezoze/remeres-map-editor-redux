@@ -188,6 +188,8 @@ namespace rme::quest {
 			std::vector<Handler> handlers_;
 			/// The handler of each function, and whether it runs when someone steps on a tile.
 			std::map<const LuaStatement*, std::pair<size_t, bool>> functions_;
+			/// Tables with an entry for each place, by the name of their variable.
+			std::map<std::string, std::vector<LuaField>, std::less<>> places_;
 			/// Triggers of the function that is being read.
 			std::vector<ScriptTrigger> triggers_;
 
@@ -229,10 +231,100 @@ namespace rme::quest {
 					handlers_.emplace_back();
 				} else if (IsCode(tokens_[at], "{")) {
 					// The value of a statement has been read once before, so there is no mistake in it.
-					chests_.read({.key = name, .value = ReadLuaValue(tokens_, at, lua_.text).value()});
+					const LuaField table{.key = name, .value = ReadLuaValue(tokens_, at, lua_.text).value()};
+					chests_.read(table);
+					if (statement.kind == LuaStatement::Kind::Local) {
+						addPlaces(name, std::get<std::vector<LuaField>>(table.value.data));
+					}
 				} else {
 					latest.erase(name);
 				}
+			}
+
+			/// Remembers a table with keys such as `[key(33178, 32664, 15)]`.
+			void addPlaces(const std::string& name, std::vector<LuaField> fields) {
+				std::erase_if(fields, [](const LuaField& field) { return !placeOf(field.key); });
+				if (!fields.empty()) {
+					places_.insert_or_assign(name, std::move(fields));
+				}
+			}
+
+			static std::optional<Position> placeOf(const std::variant<int64_t, std::string, LuaCode>& key) {
+				const auto* code = std::get_if<LuaCode>(&key);
+				const auto tokens = code ? ReadLuaTokens(code->source) : std::vector<LuaToken>();
+				// The name, the brackets, three numbers with two commas, and the end.
+				if (!tokens || tokens->size() != 9 || tokens->front().kind != LuaToken::Kind::Name || !IsCode((*tokens)[1], "(")
+					|| !IsCode((*tokens)[3], ",") || !IsCode((*tokens)[5], ",") || !IsCode((*tokens)[7], ")")) {
+					return std::nullopt;
+				}
+				const auto x = IntegerOf((*tokens)[2]);
+				const auto y = IntegerOf((*tokens)[4]);
+				const auto z = IntegerOf((*tokens)[6]);
+				return x && y && z ? std::optional(Position(static_cast<int>(*x), static_cast<int>(*y), static_cast<int>(*z)))
+								   : std::nullopt;
+			}
+
+			/// `V.FIELD[1], V.FIELD[2])` at `at`: what is set stands in a table of places. One branch for each entry with the field.
+			bool readFromPlaces(size_t at, const Arm& arm) {
+				if (tokens_[at].kind != LuaToken::Kind::Name || at + 2 >= tokens_.size()) {
+					return false;
+				}
+				const std::string& rule = tokens_[at].text;
+				const std::string& field = tokens_[at + 2].text;
+				if (!Follows(tokens_, at + 1, {".", field, "[", "1", "]", ",", rule, ".", field, "[", "2", "]", ")"})) {
+					return false;
+				}
+				std::vector<ScriptBranch> branches;
+				std::vector<SourceRef> unread;
+				size_t tables = 0;
+				for (const auto& [name, entries] : places_) {
+					tables += std::ranges::any_of(entries, [&](const LuaField& entry) { return entry.value.find(field); }) ? 1 : 0;
+					for (const LuaField& entry : entries) {
+						const LuaValue* set = entry.value.find(field);
+						if (!set) {
+							continue;
+						}
+						if (const auto numbers = twoNumbers(*set)) {
+							branches.push_back(branchAt(entry, *numbers, arm));
+						} else {
+							unread.push_back({.file = file_, .place = set->place});
+						}
+					}
+				}
+				if (tables != 1 || branches.empty()) {
+					return false;
+				}
+				set_.branches.append_range(std::move(branches));
+				set_.unreadable.append_range(std::move(unread));
+				return true;
+			}
+
+			static std::optional<std::pair<int64_t, int64_t>> twoNumbers(const LuaValue& list) {
+				const auto* fields = std::get_if<std::vector<LuaField>>(&list.data);
+				const LuaValue* first = list.find(1);
+				const LuaValue* second = list.find(2);
+				const auto* number = first ? std::get_if<int64_t>(&first->data) : nullptr;
+				const auto* value = second ? std::get_if<int64_t>(&second->data) : nullptr;
+				return fields && fields->size() == 2 && number && value ? std::optional(std::pair(*number, *value)) : std::nullopt;
+			}
+
+			[[nodiscard]] ScriptBranch branchAt(const LuaField& entry, const std::pair<int64_t, int64_t>& set, const Arm& arm) const {
+				ScriptBranch branch;
+				branch.where = {.file = file_, .place = entry.value.place};
+				branch.at = placeOf(entry.key);
+				branch.needs = arm.condition.needs;
+				branch.sets.emplace_back(static_cast<uint32_t>(set.first), set.second);
+				branch.certain = arm.condition.certain;
+				// The function that sets the number may be a helper, so it can be any of the registered ones.
+				for (const LuaStatement& statement : lua_.statements) {
+					if (const auto function = functions_.find(&statement); function != functions_.end()) {
+						for (ScriptTrigger trigger : handlers_[function->second.first].triggers) {
+							trigger.step_on = function->second.second;
+							branch.triggers.push_back(trigger);
+						}
+					}
+				}
+				return branch;
 			}
 
 			/// `NAME:id(1, 2)` at `at`. In a loop the numbers are not known.
@@ -392,7 +484,7 @@ namespace rme::quest {
 					const auto first = IntegerOf(tokens_[i + 2]);
 					if (method && (name == "setStorageValue" || name == "getStorageValue")) {
 						if (!first) {
-							computed = true;
+							computed |= name != "setStorageValue" || !readFromPlaces(i + 2, arm);
 							continue;
 						}
 						if (name == "getStorageValue") {
