@@ -14,7 +14,7 @@ It comes in four steps:
 
 1. **See** (editor only). The list, the flow, the details of a step, jump to the map.
 2. **Play and check** (editor only). Walk through a quest step by step as a pretend player. The editor names steps nobody can reach.
-3. **Quest files** (server and editor, own plan). The server learns to read one file per quest. The window creates and edits these files. The first one is a new quest of yours.
+3. **Quest files** (server and editor, own plan). The server learns to read one file per quest. The window creates and edits these files. The first ones are those of The Shattered Isles.
 4. **Move old quests** (one at a time, only when it pays off). Postman is a good first one. Until then an old quest stays as it is and is shown read-only.
 
 Steps 1 and 2 change no game file. The NPC editor and the monster editor follow with their own plans and reuse the file reader of step 1.
@@ -142,6 +142,7 @@ Steps 1 and 2 decide the details, and the owner approves that plan before the se
 - **Numbers.** New quests use 50000 to 59999, which the server keeps for the owner. The tests `edited_scripts.rs` and `quest_chests.rs` refuse them in shipped data and maps today and must accept those that a quest file names.
   The server protects quest chests from being carried away only for action ids 1000 to 2000; the new ones need the same.
 - **Moved quests** keep their numbers, so saved characters stay valid. The generators of the NPC files must not bring moved answers back.
+- **Quest log.** A quest file also feeds the quest log of 8.0 and 8.60: the name of the quest, its missions, and a text for each stage. `data/XML/quests.xml` holds only an example today.
 - **Undo.** The window needs its own undo for quest files. A chest or door set on the map uses the undo of the map.
 
 ## 3. Tests
@@ -164,7 +165,6 @@ Steps 1 and 2 decide the details, and the owner approves that plan before the se
 ## 5. Left out on purpose
 
 - Editing the old quests where they stand today. The window opens the file instead. Normal NPC talk belongs to the NPC editor; its plan must also make the three generators and the drift test leave edited files alone.
-- The quest log of 8.0 and 8.60 (`data/XML/quests.xml`, which holds only an example today). Names and steps would fit well there, but it changes what players see. The plan of step 3 decides whether a quest file also feeds it.
 - Showing the state of real characters from the database.
 - Chests that belong to no quest: one list "Single chests", without a flow.
 
@@ -172,5 +172,7 @@ Steps 1 and 2 decide the details, and the owner approves that plan before the se
 
 1. **B as the goal, steps 1 and 2 first** (owner, 24 December 2026).
 2. Design of steps 1 and 2 approved (owner, 24 December 2026).
+3. **Quest files fill the quest log of 8.0 and 8.60** (owner, 24 December 2026). It was left out before.
+4. **The first quest files are those of The Shattered Isles, for 8.0 and 8.60** (owner, 24 December 2026). See [what comes next](../plans/2026-12-24-quest-next-handover.md).
 
 My choice, tell me if you want it different: names of quests and rows are kept in `data/editor/quests.json`. When a quest moves to a quest file, its name moves with it.

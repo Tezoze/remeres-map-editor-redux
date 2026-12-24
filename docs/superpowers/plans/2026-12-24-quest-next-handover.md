@@ -1,6 +1,6 @@
 # Quests: what comes next
 
-Written on 24 December 2026, after steps 1 and 2. For whoever starts the next piece of work.
+Written on 24 December 2026, after steps 1 and 2. The next goal is The Shattered Isles for 8.0 and 8.60, with a quest log. For whoever starts the next piece of work.
 How the finished parts were built, and every ruling, is in [the handover of steps 1 and 2](2026-12-24-quest-window-handover.md).
 
 ## Where things stand
@@ -16,60 +16,109 @@ How the finished parts were built, and every ruling, is in [the handover of step
 2. [The design](../specs/2026-12-24-quest-flow-design.md), above all "Step 3 in outline" and "Left out on purpose".
 3. [Quest window](../../ui/quest-window.md) and [reading server files](../../editor/reading-server-files.md): how the code works.
 
+## What the user decided
+
+24 December 2026:
+
+1. **The quest log of 8.0 and 8.60 is needed.** Quest files must fill it, so it is part of their design from the start.
+2. **Next comes The Shattered Isles, for 8.0 and 8.60.** It takes the place of "a small new quest" as the first use of quest files.
+
+## The Shattered Isles: what is there and what is missing
+
+Looked up in `/home/jessec/TFS-RUST` at `bb7895b0`. The Isles came with 7.8, so both versions have them.
+
+| Part | 8.60 | 8.0 |
+|---|---|---|
+| NPCs | there: Eleonore, Raymond Striker, Charlotta, Chondur, Marina, Ocelus, Hjaern, Jack Fate on Goroma and others, in `versions/860/npc/scripts/` | missing; 8.0 reads `versions/800/`, then `data/`, never `versions/860/` |
+| Monsters, such as pirates and quara | there, in `versions/860/monster/` | missing, there is no `versions/800/monster/` |
+| Map: Vandura with Liberty Bay, Meriana, Goroma and the other islands | **missing**: no such town, and no spawn there in either map | the same |
+| Levers, chests, tiles and other steps outside the talks | missing: no script uses these quest numbers | the same |
+| Quest log | the server can send it; `data/XML/quests.xml` holds only an example | the same |
+
+What 8.60 has can move down to `versions/800/`, because 8.60 reads that folder too. Only what 8.60 changed stays in `versions/860/`.
+The 8.60 NPCs are generated and hold things younger than 8.0, such as tasks for killing monsters. They cannot be copied as they are.
+
+The NPCs already use these quest numbers, named in comments as `TheShatteredIsles.*`. Keep them, saved characters may have them:
+
+| Number | Name | Number | Name |
+|---|---|---|---|
+| 12175 | Questline | 12181 | AccessToMeriana |
+| 12176 | Shipwrecked | 12182 | TheCounterspell |
+| 12177 | APoemForTheMermaid | 12184 | TheGovernorDaughter |
+| 12178 | AccessToGoroma | 12185 | TheErrand |
+| 12179 | ADjinnInLove | 12186 | WoodPiecesGiven |
+| 12180 | AccessToLagunaIsland | 12187 | DragahsSpellbook |
+
+86117 is DefaultStart. The findings of the quest window already show a gap: Eleonore asks for 12184 = 2, but nothing sets it. That step happens outside the talks and does not exist yet.
+Use the window in 8.60 as the list of work: what it calls "never true", "nothing sets it" or "no way found" in the quests of 12175, 12177 and 12182 is what is missing.
+
 ## What to do, in this order
 
-### 1. The user tries the window
+Each part needs a design and a plan approved by the user before any code. Parts 3 to 5 change the server.
 
-Nobody has used it on a normal desktop yet, only on Xvfb. What they say comes before anything new. To look at:
+### 1. The user tries the quest window
+
+Nobody has used it on a normal desktop yet, only on Xvfb. A quick look before building on it:
 
 - Playing a quest they know well: does it match the game?
-- The mistakes in "N findings...": which are real, which are on purpose, which are wrong claims? A wrong claim is a bug of the editor.
-- Scaling above 100 %, "Open file" with a real program, a window manager.
-- The newer NPCs of 8.60: their quests still have numbers instead of names.
+- Which findings are real, which are on purpose, which are wrong claims? A wrong claim is a bug of the editor.
+- Scaling above 100 %, "Open file" with a real program.
 
-### 2. Windows
+### 2. The editor opens TFS-RUST maps with 8.0 and 8.60 items
 
-`source/quest/` and `source/ui/quests/` were never compiled with MSVC. The code uses C++23 ranges a lot, so this is the likeliest place for a surprise.
-Build it with `cmd /c build_ninja.bat` and run the tests. The CI builds Windows only for `master` and for pull requests, so pushing this branch checked nothing.
-The last CI build of `master` (23 December 2026, before this work was merged anywhere) failed; look at why before blaming the quest code.
+Without this nobody can draw the Isles. `data/clients.toml` has TFS-RUST clients for 7.72 and 7.55 only. Its 8.00 and 8.60 entries are for other servers.
+Needed: an entry for each, with rules versions 800 and 860, the picture files of these clients, and brush folders in client ids, made by `tools/tfs_rust/generate_brush_data.py` and `generate_creatures.py`. The first knows only the 7.72 and 7.55 clients today. The second already reads the folders of 8.0 and 8.60 when the client entry has that rules version.
+Mind the numbers: map and scripts use 7.72 / 8.0 ids, and `versions/860/item_changes.ron` gives the 8.60 picture through `disguise` (`docs/860/ITEM_IDS_860.md` in the server).
+See [items.ron mode](../../editor/items-ron-mode.md) and [client id brush data](../../editor/client-id-brush-data.md).
 
-### 3. Real mistakes in the server files
+### 3. The map of the Isles
 
-The findings that the user calls real are repaired in the server repository, not here. Kevin's 232 = 6 is in the original 7.72 file too, so it may be left as it is.
-Most NPC files are generated ("Do not edit by hand"): an edit is lost when the generator runs again.
+The largest piece. The 7.72 map must stay without the Isles, so 8.0 and 8.60 need a map of their own or another way to add the area; `mapName` in `config.lua` picks the map.
+It needs the town with its temple, houses, spawns, NPC places and the boats there and back.
 
-### 4. Step 3: quest files
+### 4. Quest files with the quest log (step 3 of the design)
 
-One file per quest that the server and the editor both read. **It changes the server, so it needs its own design and plan, approved by the user.** Nothing of it is started.
+One file per quest that the server and the editor both read. Design it on one mission of the Isles, best "The Governor's Daughter": it has talks and one step outside them, the missing 12184 = 2.
 
-Suggested cut, each part useful by itself:
+1. *Server:* load and check quest files, then merge their answers into those of the NPC. Normal talk must not change. This is the hardest part and its tests come first.
+2. *Quest log:* a quest file names the quest, its missions and the text for each value. The server has the log itself: `crates/tfs-rust-content/src/quests.rs` reads the XML, `crates/tfs-rust-core/src/quest_log.rs` answers the client. Quest files feed the same `QuestCatalog`. 7.72 has no quest log and must not change.
+3. *Editor, reading:* the window shows a quest file like any other quest, with its log texts. `quest_graph` does not ask where a step comes from, so flow, checks and playing should work with little change. New check: a value without a text in the log.
+4. *Editor, writing:* creating and editing, with an undo of its own. Chests and doors on the map use the undo of the map.
 
-1. *Design.* The format and the answers to the questions below. The kinds of steps it needs are counted at the end of `build-arch/quest-report/772.txt` and `860.txt` (see "How to run it").
-2. *Server.* Load and check quest files, then merge their answers into those of the NPC. The merge is the hardest part: normal talk must not change. Its tests come first.
-3. *Editor, reading.* The window shows a quest file like any other quest. `quest_graph` does not ask where a step comes from, so flow, checks and playing should work with little change.
-4. *Editor, writing.* Creating and editing, with an undo of its own. Chests and doors on the map use the undo of the map.
-5. *A first new quest of the user*, small, from start to end.
+The kinds of steps are counted at the end of `build-arch/quest-report/860.txt` (see "How to run it").
 
-Step 4 of the design, moving old quests, comes after that and only where it pays off.
+### 5. The quests of the Isles
 
-Where to look in the server (`/home/jessec/TFS-RUST`):
+Mission by mission, for 8.0 first where it is the same in both. Each one is done when the quest window plays it to its end without a gap in both versions, the quest log shows every stage, and `--check-data` is clean.
+
+### Beside it
+
+- **Windows.** `source/quest/` and `source/ui/quests/` were never compiled with MSVC, and the code uses C++23 ranges a lot. Build with `cmd /c build_ninja.bat` and run the tests. The CI builds Windows only for `master` and for pull requests.
+  Its last build of `master` (23 December 2026, before this work was merged there) failed; look at why before blaming the quest code.
+- **Real mistakes in the server files** that the findings show are repaired in the server repository. Most NPC files are generated: an edit is lost when the generator runs again, unless the first line is deleted.
+  Kevin's 232 = 6 is in the original 7.72 file too.
+- **Names** for the quests of the newer 8.60 NPCs. They still show numbers.
+- Moving old quests into quest files (step 4 of the design) comes later, and only where it pays off.
+
+### Where to look in the server
 
 | What | Where |
 |---|---|
+| Which folder counts for which version | `crates/tfs-rust-common/src/data_paths.rs`, `docs/860/DATA_OVERLAYS.md` |
+| How the 8.60 NPCs were made, and which quests stop partway | `docs/860/NPCS_860.md`, `tools/npcs-860/` |
 | Which answer an NPC picks | `crates/tfs-rust-core/src/npc/match_rule.rs` |
-| Numbers kept for the owner, 50000 to 59999 | `OWN_IDS` in `crates/tfs-rust-common/src/data_paths.rs` |
-| Tests that refuse those numbers in shipped data today | `edited_scripts.rs` and `quest_chests.rs` in `crates/*/tests/` |
-| Test that fails on an edited generated NPC | `npc_import_drift.rs` in `crates/*/tests/` |
-| Checking all files without a start | `tfs-rust --check-data`, `crates/tfs-rust-core/src/check_data.rs` |
-| Reloading NPCs | `crates/tfs-rust-core/src/npc/reload.rs` |
+| Numbers kept for the owner, 50000 to 59999 | `OWN_IDS` in `data_paths.rs`. The Isles do not need them |
+| Tests that watch quest numbers and generated NPCs | `edited_scripts.rs`, `quest_chests.rs`, `npc_import_drift.rs` in `crates/*/tests/` |
+| Checking all files without a start | `tfs-rust --check-data` |
 
-## Questions for the user before step 3
+## Questions for the user
 
-1. Which quest is the first new one? A real example keeps the format small.
-2. For which versions does a quest file count: all, or can it name them, like the folders in `data/versions/`?
-3. Lua table, or another format? Lua fits the other data files and the editor can already read plain tables. Recommended, as long as it holds plain values only.
-4. Does a quest file also fill the quest log of 8.0 and 8.60? It changes what players see.
-5. Which branch of the server is the work based on?
+1. **Does "create The Shattered Isles" mean the whole of it**, map area, NPCs, monsters and quests? This document assumes yes.
+2. **Where does the map come from:** drawn anew, or taken from a map they have? This decides the size of part 3.
+3. One map for 8.0 and 8.60 together, beside the 7.72 one? Recommended, because both have the Isles.
+4. How true to the original: which missions and which rewards, and which source counts when sources differ? The server's rule for 8.60 is TibiaWiki as of 8.60 first.
+5. Is a plain Lua table fine as the format of quest files? Recommended: the editor can already read those.
+6. Which branch of the server is the work based on? It is on `private/860` now.
 
 ## Known small faults
 
