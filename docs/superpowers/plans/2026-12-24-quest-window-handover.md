@@ -19,12 +19,12 @@ For whoever continues this work. Updated in the commit of every task.
 
 ## Next step
 
-Step 1 of the design, the quest window, is finished: ten tasks, reviewed, approved, committed locally, nothing pushed.
+Step 1 of the design, the quest window, is finished: ten tasks, reviewed and approved.
 
 1. **The user tries the window** (Map > Quests...) on the real map and says what to change. The 34 quests of 7.72 have names in `data/editor/quests.json` of the server folder since 24 December 2026, and four of them were put together from parts, which leaves 25. The 8.60 ones from newer NPCs still have numbers.
    Still open: Windows, a normal desktop, scaling above 100 %, "Open file" with a real program.
-2. **The user decides about the branch**: keep it, merge it into `feature/tfs-rust-maps`, or push it and open a pull request. Not answered yet. Do none of these unasked.
-3. **Step 2, playing and checks, is finished**: [the plan](2026-12-24-quest-window-step-2.md) with eight tasks, reviewed, committed locally, nothing pushed. See "State of step 2". The user tries it next, as in point 1. The design is approved: rules 4 to 6 in [the design](../specs/2026-12-24-quest-flow-design.md). Its parts:
+2. **The branch**: the user had it merged into `feature/tfs-rust-maps` and pushed, both steps together. There is no pull request; do not open one unasked.
+3. **Step 2, playing and checks, is finished**: [the plan](2026-12-24-quest-window-step-2.md) with eight tasks, reviewed. See "State of step 2". The user tries it next, as in point 1. The design is approved: rules 4 to 6 in [the design](../specs/2026-12-24-quest-flow-design.md). Its parts:
    - *Playing:* the user walks through a quest in the window, picks the branch and the result of a chance, and sees what is possible next. Nothing is written. `MoveFinder` (`quest_moves.h`) gives the possible moves for a state.
    - *Checks:* a condition no value can meet (Kevin asks for 232 = 6, which never gets above 1), a number read but never set, a chest or door on the map without an entry and the other way round, and, as a hint only, a needed item nobody gives.
      Where a script cannot be read, or `QuestWalks::complete` is false, a check says "cannot tell".
@@ -192,7 +192,7 @@ Verdict after the fixes: approved.
 
 ## The review of step 2
 
-A fresh reviewer read `c97bb8f6..ce28f326` and found no crash and no lifetime or thread bug. Corrected afterwards, each with a test that failed before:
+A fresh reviewer read `4ebb00fe..3613856d` and found no crash and no lifetime or thread bug. Corrected afterwards, each with a test that failed before:
 - `setStorageValue(100 + i, 1)` was read as number 100. It is a calculated number now, and listed (`number_that_is_added_to_is_computed`).
 - Answers that get lost, because a shared file does not return them or because `npc:dialogue(d)` takes them from a variable, led to "nothing sets it". It is "cannot tell" now, and the variable is listed (`lost_answers_mean_cannot_tell`, `dialogue_from_a_variable_is_listed`).
 - The list of findings stayed open when another map tab hid the quest window. Tried by hand, before and after.
