@@ -10,6 +10,15 @@ How the finished parts were built, and every ruling, is in [the handover of step
 - The editor writes one file in the server folder, `data/editor/quests.json`: names and corrections. Playing and checking write nothing.
 - All tests pass on Linux, with and without the real server files.
 
+## Update, later on 24 December 2026
+
+This section wins where the text below says something else.
+
+- **The design of quest files is written:** [quest files](../specs/2026-12-24-quest-files-design.md). The owner approved it. It replaces part 4 below. The [plan of its part 1](2026-12-24-quest-files-part-1.md) is approved too, and starts when the Isles thread has committed its work. A plain Lua table is decided.
+- **The map exists.** `/home/jessec/ausera-map-860/ausera.otbm` is converted to the ids of 8.60 and has Liberty Bay, the islands and all eight NPCs. Nobody has seen it in the game yet. 3289 of its 8440 item types are unknown to 8.0, so 8.0 needs a map of its own.
+- **Another thread builds the Isles as ordinary scripts for 8.60** ("Handover next steps", in the server folder). Leave those files alone until it is finished. Its result is what the quest file is compared with.
+- **The step 12184 = 2** is a rake (item 3452) used on a thread tree (item 6094). Models are `rake.lua` in `/mnt/storage2/AuseraServer-1.4`, also in its `canary-main`.
+
 ## Read first
 
 1. [AGENTS.md](../../../AGENTS.md): hard rules. No code before the user has approved a plan.
@@ -31,7 +40,7 @@ Looked up in `/home/jessec/TFS-RUST` at `bb7895b0`. The Isles came with 7.8, so 
 |---|---|---|
 | NPCs | there: Eleonore, Raymond Striker, Charlotta, Chondur, Marina, Ocelus, Hjaern, Jack Fate on Goroma and others, in `versions/860/npc/scripts/` | missing; 8.0 reads `versions/800/`, then `data/`, never `versions/860/` |
 | Monsters, such as pirates and quara | there, in `versions/860/monster/` | missing, there is no `versions/800/monster/` |
-| Map: Vandura with Liberty Bay, Meriana, Goroma and the other islands | **missing**: no such town, and no spawn there in either map | the same |
+| Map: Vandura with Liberty Bay, Meriana, Goroma and the other islands | converted, but not yet in the server folder or seen in the game | missing |
 | Levers, chests, tiles and other steps outside the talks | missing: no script uses these quest numbers | the same |
 | Quest log | the server can send it; `data/XML/quests.xml` holds only an example | the same |
 

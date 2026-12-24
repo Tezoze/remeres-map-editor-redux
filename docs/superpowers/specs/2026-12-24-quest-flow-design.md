@@ -133,7 +133,7 @@ The files are read, not run: the window has to say in which file and line a step
 
 ### Step 3 in outline
 
-Steps 1 and 2 decide the details, and the owner approves that plan before the server changes. What is known now:
+Steps 1 and 2 decide the details, and the owner approves that plan before the server changes. It is written now: [quest files](2026-12-24-quest-files-design.md), approved. It wins over this outline:
 
 - **Format.** One file per quest: name, steps in order, what each step needs, gives, takes and changes. Its kinds of steps come from the list that step 1 produces. At least: an NPC answer, a quest chest, a quest door, "use this item here", "step on this tile".
 - **Dialogue.** The server picks the fitting answer with the most conditions, and the first one when several have the same number. An answer marked `select` wins at once, whatever follows; `repeatPrevious` repeats the answer just before it; and topic numbers belong to one NPC and can clash.
