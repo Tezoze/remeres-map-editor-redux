@@ -69,6 +69,15 @@ namespace rme::quest::samples {
 		);
 	}
 
+	/// The second step needs a talk that is over by then. The third needs a value nobody sets, and the last one the third.
+	inline Sample sentAwayTooEarly() {
+		return kevin(
+			rule(words("a") + asks(232, "=", 0), sets(232, 1) + setsTopic(1) + END)
+			+ rule(words("red") + topic(1) + asks(232, "=", 1), sets(232, 2)) + rule(words("b") + asks(232, ">", 6), sets(232, 4))
+			+ rule(words("c") + asks(232, "=", 4), sets(232, 5))
+		);
+	}
+
 } // namespace rme::quest::samples
 
 #endif // RME_TESTS_SUPPORT_WALKED_H_

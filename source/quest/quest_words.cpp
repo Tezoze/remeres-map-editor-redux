@@ -4,6 +4,8 @@
 
 #include "quest/quest_words.h"
 
+#include "quest/quest_values.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
@@ -299,11 +301,28 @@ namespace rme::quest {
 					add("also possible");
 				}
 				if (std::ranges::contains(walks_.not_reached, index_)) {
-					add(walks_.complete ? "not reached" : "search stopped");
+					const bool out_of_reach = walks_.out_of_reach.contains(index_);
+					add(walks_.complete || out_of_reach ? "not reached" : "search stopped");
+					if (out_of_reach) {
+						addWhyOutOfReach();
+					}
 				}
 				if (step_.places.empty()) {
 					add(belongsOnTheMap() ? "not on this map" : "the script names no place");
 				}
+			}
+
+			void addWhyOutOfReach() {
+				const QuestValues values(book_);
+				for (const Need& need : NeedsOf(book_, step_)) {
+					if (values.canHold(need.test, need.not_set) == Possible::No) {
+						const std::string value = (need.test.compare == Compare::Equal ? "" : std::string(signOf(need.test.compare)) + " ")
+							+ std::to_string(need.test.value);
+						add(std::format("nobody can get here: {} never becomes {}", need.test.number, value));
+						return;
+					}
+				}
+				add("nobody can get here: a step before it is out of reach");
 			}
 
 			[[nodiscard]] bool belongsOnTheMap() const {

@@ -448,3 +448,18 @@ TEST_CASE("wrong_answer_is_also_possible", "[walk]") {
 	CHECK(walked.walks.also_possible.at(walked.step(4)).said == Said{"blue"});
 	CHECK(walked.walks.not_reached.empty());
 }
+
+TEST_CASE("out_of_reach_costs_no_attempts", "[walk]") {
+	std::string rules;
+	for (int i = 0; i < 10; ++i) {
+		rules += rule(words(std::format("step{}$", i)) + asks(40, "=", i), sets(40, i + 1));
+	}
+	for (int i = 0; i < 40; ++i) {
+		rules += rule(words(std::format("late{}$", i)) + asks(40, "=", 100 + i), sets(40, 50));
+	}
+	const Walked walked(kevin(rules), 40);
+	CHECK(walked.steps().size() == 10);
+	CHECK(walked.walks.complete);
+	CHECK(walked.walks.not_reached.size() == 40);
+	CHECK(walked.walks.out_of_reach.size() == 40);
+}

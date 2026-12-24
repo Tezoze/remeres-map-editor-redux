@@ -197,9 +197,17 @@ TEST_CASE("unreached_is_last", "[flow]") {
 	CHECK(box.line.empty());
 	CHECK(box.effect == "sets 232 to 7, gives item 5");
 
+	// It stays so when the search stopped: 232 never gets there.
 	walked.walks.complete = false;
 	flow = flowOf(walked, 232);
-	CHECK(flow[0].lanes[1].label == "search stopped");
+	CHECK(labelsOf(flow[0]) == Lines{"", "not reached"});
+}
+
+TEST_CASE("stopped_search_has_its_own_lane", "[flow]") {
+	Walked walked(sentAwayTooEarly(), 232);
+	CHECK(labelsOf(flowOf(walked, 232).at(0)) == Lines{"", "not reached"});
+	walked.walks.complete = false;
+	CHECK(labelsOf(flowOf(walked, 232).at(0)) == Lines{"", "search stopped", "not reached"});
 }
 
 TEST_CASE("computed_step_is_shown", "[flow]") {

@@ -160,7 +160,8 @@ namespace rme::quest {
 			/// The steps of no walk stand at the end of their rows.
 			void addOthers() {
 				for (uint32_t index = 0; index < quest_.rows.size(); ++index) {
-					FlowLane not_reached{.label = walks_.complete ? "not reached" : "search stopped", .boxes = {}, .ordered = false};
+					FlowLane not_reached{.label = "not reached", .boxes = {}, .ordered = false};
+					FlowLane stopped{.label = "search stopped", .boxes = {}, .ordered = false};
 					FlowLane possible{.label = "also possible", .boxes = {}, .ordered = false};
 					FlowLane computed{.label = "see script", .boxes = {}, .ordered = false};
 					for (const uint32_t step : quest_.rows[index].steps) {
@@ -169,11 +170,14 @@ namespace rme::quest {
 						}
 						if (const auto move = walks_.also_possible.find(step); move != walks_.also_possible.end()) {
 							possible.boxes.push_back(boxOf(move->second));
+						} else if (IsComputed(book_.steps[step])) {
+							computed.boxes.push_back(boxOf(step));
 						} else {
-							(IsComputed(book_.steps[step]) ? computed : not_reached).boxes.push_back(boxOf(step));
+							const bool sure = walks_.complete || walks_.out_of_reach.contains(step);
+							(sure ? not_reached : stopped).boxes.push_back(boxOf(step));
 						}
 					}
-					for (FlowLane* lane : {&computed, &possible, &not_reached}) {
+					for (FlowLane* lane : {&computed, &possible, &stopped, &not_reached}) {
 						if (!lane->boxes.empty()) {
 							rowFor(index).lanes.push_back(std::move(*lane));
 						}

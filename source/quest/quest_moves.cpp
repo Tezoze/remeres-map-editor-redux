@@ -5,6 +5,7 @@
 #include "quest/quest_moves.h"
 
 #include "quest/npc_links.h"
+#include "quest/quest_values.h"
 
 #include <algorithm>
 #include <deque>
@@ -27,9 +28,6 @@ namespace rme::quest {
 		constexpr size_t MOST_ANSWERS = 50'000;
 		constexpr size_t MOST_ANSWERS_OF_A_QUEST = 1'000'000;
 		constexpr size_t MOST_PHRASES = 40;
-		/// A quest value that was never set.
-		constexpr int64_t NOT_SET_FOR_NPCS = 0;
-		constexpr int64_t NOT_SET_FOR_SCRIPTS = -1;
 
 		int64_t valueOf(uint32_t number, const PlayState& state, const Given& given, int64_t not_set) {
 			if (const auto known = state.numbers.find(number); known != state.numbers.end()) {

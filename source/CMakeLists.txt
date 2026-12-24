@@ -171,6 +171,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_names.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_places.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_scripts.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_values.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_walk.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_words.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/script_condition.h
@@ -744,6 +745,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_moves.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_names.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_scripts.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_values.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_walk.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_words.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/script_condition.cpp

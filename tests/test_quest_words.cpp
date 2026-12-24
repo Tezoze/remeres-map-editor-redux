@@ -241,8 +241,16 @@ TEST_CASE("unreached_step_says_so", "[words]") {
 	);
 	CHECK(says(describe(walked, 232, walked.step(2)), "not reached"));
 	CHECK_FALSE(says(describe(walked, 232, walked.step(1)), "not reached"));
+	CHECK(says(describe(walked, 232, walked.step(2)), "nobody can get here: 232 never becomes 6"));
 	walked.walks.complete = false;
-	CHECK(says(describe(walked, 232, walked.step(2)), "search stopped"));
+	CHECK(says(describe(walked, 232, walked.step(2)), "not reached"));
+	CHECK(says(describe(walked, 232, walked.step(2)), "nobody can get here: 232 never becomes 6"));
+
+	Walked sent_away(sentAwayTooEarly(), 232);
+	sent_away.walks.complete = false;
+	CHECK(says(describe(sent_away, 232, sent_away.step(2)), "search stopped"));
+	CHECK(says(describe(sent_away, 232, sent_away.step(3)), "nobody can get here: 232 never becomes > 6"));
+	CHECK(says(describe(sent_away, 232, sent_away.step(4)), "nobody can get here: a step before it is out of reach"));
 }
 
 TEST_CASE("file_of_a_version_is_named_in_full", "[words]") {

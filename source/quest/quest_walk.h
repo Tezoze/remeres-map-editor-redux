@@ -47,6 +47,8 @@ namespace rme::quest {
 		std::map<uint32_t, Move> also_possible;
 		/// Steps nobody gets to. Steps with a computed value are not among them.
 		std::vector<uint32_t> not_reached;
+		/// Those of `not_reached` that no search could reach, because a number never gets the value they need.
+		std::set<uint32_t> out_of_reach;
 		/// False: the search stopped early, so a step may be reachable all the same.
 		bool complete = true;
 	};

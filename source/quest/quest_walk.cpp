@@ -4,6 +4,8 @@
 
 #include "quest/quest_walk.h"
 
+#include "quest/quest_values.h"
+
 #include <algorithm>
 #include <iterator>
 #include <map>
@@ -34,13 +36,13 @@ namespace rme::quest {
 		class WalkSearch {
 		public:
 			WalkSearch(const QuestBook& book, const Quest& quest, std::stop_token stop) :
-				quest_(quest), stop_(std::move(stop)), finder_(book, quest, stop_) {}
+				quest_(quest), stop_(std::move(stop)), finder_(book, quest, stop_), out_of_reach_(StepsOutOfReach(book, quest)) {}
 
 			QuestWalks search() {
 				if (auto first = attempt({}, {})) {
 					keep(std::move(*first));
 				}
-				for (const uint32_t step : neverOfferedFirst()) {
+				for (const uint32_t step : stepsToTry()) {
 					if (isMissing(step) && !giveFirst(step)) {
 						goAnotherWay(step);
 					}
@@ -48,7 +50,7 @@ namespace rme::quest {
 				// A walk that was found late may lead to a step that was given up before.
 				for (size_t known = 0; known != known_.size() && complete_;) {
 					known = known_.size();
-					for (const uint32_t step : neverOfferedFirst()) {
+					for (const uint32_t step : stepsToTry()) {
 						if (isMissing(step)) {
 							goAnotherWay(step);
 						}
@@ -74,6 +76,8 @@ namespace rme::quest {
 			const Quest& quest_;
 			std::stop_token stop_;
 			MoveFinder finder_;
+			/// Looking for a way to these would only use up the attempts.
+			std::set<uint32_t> out_of_reach_;
 			std::vector<Kept> kept_;
 			std::set<Content> known_;
 			/// By any kept walk, also one that was dropped later.
@@ -91,9 +95,10 @@ namespace rme::quest {
 				return finder_.canBeWalked(step) && !isKnown(step);
 			}
 
-			/// A step that is only possible aside from the walks needs an attempt less than one nobody gets to.
-			[[nodiscard]] std::vector<uint32_t> neverOfferedFirst() const {
+			/// Those that were never offered come first: they need an attempt more than one that is possible aside from the walks.
+			[[nodiscard]] std::vector<uint32_t> stepsToTry() const {
 				std::vector<uint32_t> steps = quest_.steps;
+				std::erase_if(steps, [&](uint32_t step) { return out_of_reach_.contains(step); });
 				std::ranges::stable_partition(steps, [&](uint32_t step) { return !offered_.contains(step); });
 				return steps;
 			}
@@ -231,6 +236,11 @@ namespace rme::quest {
 				std::ranges::copy_if(quest_.steps, std::back_inserter(result.not_reached), [&](uint32_t step) {
 					return isMissing(step) && !result.also_possible.contains(step);
 				});
+				for (const uint32_t step : result.not_reached) {
+					if (out_of_reach_.contains(step)) {
+						result.out_of_reach.insert(step);
+					}
+				}
 				result.complete = complete_ && finder_.isComplete();
 				for (Kept& one : kept_) {
 					if (!result.walks.empty()) {
