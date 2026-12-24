@@ -157,6 +157,8 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/io/spawn_home_xml.h
     ${CMAKE_CURRENT_LIST_DIR}/io/tfs_rust_data.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/lua_reader.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/lua_statements.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/npc_dialogue.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/server_files.h
     ${CMAKE_CURRENT_LIST_DIR}/io/xml_file_loader.h
     ${CMAKE_CURRENT_LIST_DIR}/io/otbm/item_serialization_otbm.h
@@ -712,6 +714,8 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/io/spawn_home_xml.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/tfs_rust_data.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/lua_reader.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/lua_statements.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/npc_dialogue.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/server_files.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/xml_file_loader.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/otbm/item_serialization_otbm.cpp

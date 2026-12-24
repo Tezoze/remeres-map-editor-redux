@@ -1,0 +1,405 @@
+#include "quest/npc_dialogue.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace fs = std::filesystem;
+using namespace rme::quest;
+
+namespace {
+
+	/// A server folder that exists only in memory.
+	class Server {
+	public:
+		void npc(const std::string& name, std::string text) {
+			files_.npcs.push_back({.path = name, .relative = "npc/scripts/" + name, .layer = 0});
+			texts_[name] = std::move(text);
+		}
+		void catalog(const std::string& key, std::string text) {
+			files_.catalogs[key] = {.path = key, .relative = "npc/catalogs/" + key + ".lua", .layer = 0};
+			texts_[key] = std::move(text);
+		}
+		[[nodiscard]] NpcSet read() const {
+			return ReadNpcs(
+				files_,
+				[this](const fs::path& path) {
+					const auto found = texts_.find(path.string());
+					return found == texts_.end() ? std::nullopt : std::optional(found->second);
+				},
+				{}
+			);
+		}
+		[[nodiscard]] std::string cut(const NpcSet& set, const SourceRef& where) const {
+			const std::string& text = texts_.at(set.files.at(where.file).path.string());
+			return text.substr(where.place.begin, where.place.end - where.place.begin);
+		}
+
+	private:
+		ServerFiles files_;
+		std::map<std::string, std::string> texts_;
+	};
+
+	std::string dialogue(const std::string& rules) {
+		return "local npc = NpcType(\"Kevin\")\nnpc:health(100)\nnpc:dialogue(NpcDialogue({ policy = \"per_player\", rules = {\n" + rules
+			+ "\n} }))\nnpc:register()\n";
+	}
+
+	/// One NPC with one rule.
+	struct OneRule {
+		NpcSet set;
+		explicit OneRule(const std::string& when, const std::string& actions) {
+			Server server;
+			server.npc("kevin.lua", dialogue("{ line = 5, when = { " + when + " }, actions = { " + actions + " } },"));
+			set = server.read();
+			REQUIRE(set.problems.empty());
+			REQUIRE(set.npcs.size() == 1);
+			REQUIRE(set.npcs[0].rules.size() == 1);
+		}
+		[[nodiscard]] const std::vector<Condition>& when() const {
+			return set.npcs[0].rules[0].when;
+		}
+		[[nodiscard]] const std::vector<NpcAction>& actions() const {
+			return set.npcs[0].rules[0].actions;
+		}
+		[[nodiscard]] size_t unreadable() const {
+			return set.npcs[0].unreadable.size();
+		}
+	};
+
+	Expr exprOf(const std::string& source) {
+		const OneRule rule("{ expr = " + source + ", op = \"=\", rhs = 1 }", "");
+		REQUIRE(rule.when().size() == 1);
+		CHECK(rule.when()[0].kind == Condition::Kind::Test);
+		CHECK(rule.when()[0].right.first == 1);
+		return rule.when()[0].left;
+	}
+
+	std::string readFile(const fs::path& path) {
+		std::ifstream in(path, std::ios::binary);
+		return std::string(std::istreambuf_iterator<char>(in), {});
+	}
+
+} // namespace
+
+TEST_CASE("reads_a_whole_dialogue", "[npc]") {
+	Server server;
+	server.npc(
+		"kevin.lua",
+		dialogue(
+			"{ when = { { situation = \"address\" }, { words = { \"hi$\" } }, { select = true } },\n"
+			"  actions = { { say = \"Hello.\" } } },\n"
+			"{ when = { { words = { \"mission\", \"yes\" } }, { capture = 1 }, { property = \"premium\" }, { custom = \"Rich\" },\n"
+			"    { expr = { questValue = 227 }, op = \">=\", rhs = 4 } },\n"
+			"  actions = { { set = { var = \"topic\", value = 2 } }, { create = { item = 3217, count = 5 } }, { delete = { item = 3220 } "
+			"},\n"
+			"    { createMoney = 10 }, { deleteMoney = true }, { setQuestValue = { id = 227, value = 5 } }, { repeatPrevious = true },\n"
+			"    { teleport = { x = 1, y = 2, z = 3 } }, { effectMe = 13 }, { idle = true }, { nop = true } } },"
+		)
+	);
+	const NpcSet set = server.read();
+	REQUIRE(set.problems.empty());
+	REQUIRE(set.npcs.size() == 1);
+	const NpcScript& npc = set.npcs[0];
+	CHECK(npc.name == "Kevin");
+	CHECK(npc.unreadable.empty());
+	REQUIRE(npc.rules.size() == 2);
+	CHECK(npc.rules[0].where.place.line == 4);
+	CHECK(npc.rules[1].where.place.line == 6);
+
+	const auto& first = npc.rules[0];
+	REQUIRE(first.when.size() == 3);
+	CHECK(first.when[0].kind == Condition::Kind::Situation);
+	CHECK(first.when[0].texts == std::vector<std::string>{"address"});
+	CHECK(first.when[1].kind == Condition::Kind::Words);
+	CHECK(first.when[1].texts == std::vector<std::string>{"hi$"});
+	CHECK(first.when[2].kind == Condition::Kind::Select);
+	CHECK(first.actions[0].kind == NpcAction::Kind::Say);
+	CHECK(first.actions[0].text == "Hello.");
+
+	const auto& when = npc.rules[1].when;
+	REQUIRE(when.size() == 5);
+	CHECK(when[0].texts.size() == 2);
+	CHECK(when[1].kind == Condition::Kind::Capture);
+	CHECK(when[1].slot == 1);
+	CHECK(when[2].kind == Condition::Kind::Property);
+	CHECK(when[2].texts[0] == "premium");
+	CHECK(when[3].kind == Condition::Kind::Custom);
+	CHECK(when[3].texts[0] == "rich");
+	CHECK(when[4].kind == Condition::Kind::Test);
+	CHECK(when[4].left.kind == Expr::Kind::QuestValue);
+	CHECK(when[4].left.first == 227);
+	CHECK(when[4].compare == Compare::GreaterEqual);
+	CHECK(when[4].right.first == 4);
+
+	using Kind = NpcAction::Kind;
+	const auto& actions = npc.rules[1].actions;
+	std::vector<Kind> kinds;
+	for (const NpcAction& action : actions) {
+		kinds.push_back(action.kind);
+	}
+	CHECK(
+		kinds
+		== std::vector{
+			Kind::Set,
+			Kind::Create,
+			Kind::Delete,
+			Kind::CreateMoney,
+			Kind::DeleteMoney,
+			Kind::SetQuestValue,
+			Kind::RepeatPrevious,
+			Kind::Teleport,
+			Kind::Other,
+			Kind::Idle,
+			Kind::Other
+		}
+	);
+	CHECK(actions[0].var == SessionVar::Topic);
+	CHECK(actions[0].value.first == 2);
+	CHECK(actions[1].target.first == 3217);
+	CHECK(actions[1].value.first == 5);
+	CHECK(actions[2].target.first == 3220);
+	CHECK(actions[2].value.kind == Expr::Kind::Session);
+	CHECK(actions[2].value.var == SessionVar::Amount);
+	CHECK(actions[3].value.first == 10);
+	CHECK(actions[4].value.kind == Expr::Kind::Session);
+	CHECK(actions[4].value.var == SessionVar::Price);
+	CHECK(actions[5].target.first == 227);
+	CHECK(actions[5].value.first == 5);
+	CHECK(actions[8].name == "effectMe");
+}
+
+TEST_CASE("reads_every_expression", "[npc]") {
+	using Kind = Expr::Kind;
+	CHECK(exprOf("7").first == 7);
+	CHECK(exprOf("{ lit = 7 }").first == 7);
+	CHECK(exprOf("{ session = \"type\" }").var == SessionVar::Type);
+	CHECK(exprOf("\"data\"").var == SessionVar::Data);
+	CHECK(exprOf("{ sessionString = true }").kind == Kind::SessionText);
+	CHECK(exprOf("{ capture = 2 }").first == 2);
+	CHECK(exprOf("{ level = true }").kind == Kind::Level);
+	CHECK(exprOf("{ magicLevel = true }").kind == Kind::MagicLevel);
+	CHECK(exprOf("{ hp = true }").kind == Kind::Hp);
+	CHECK(exprOf("{ burning = true }").kind == Kind::Burning);
+	CHECK(exprOf("{ poison = true }").kind == Kind::Poison);
+	CHECK(exprOf("{ spellKnown = 5 }").kind == Kind::SpellKnown);
+	CHECK(exprOf("{ spellLevel = 5 }").kind == Kind::SpellLevel);
+	CHECK(exprOf("{ discounted = { price = 100, discounts = {} } }").first == 100);
+	const Expr count = exprOf("{ count = { session = \"type\" } }");
+	CHECK(count.kind == Kind::Count);
+	REQUIRE(count.parts.size() == 1);
+	CHECK(count.parts[0].kind == Kind::Session);
+	const Expr random = exprOf("{ random = { 1, 6 } }");
+	CHECK(random.kind == Kind::Random);
+	CHECK(random.first == 1);
+	CHECK(random.second == 6);
+	const Expr sum = exprOf("{ binary = { op = \"*\", lhs = \"level\", rhs = 2 } }");
+	CHECK(sum.kind == Kind::Binary);
+	CHECK(sum.op == Operator::Times);
+	REQUIRE(sum.parts.size() == 2);
+	CHECK(sum.parts[1].first == 2);
+	const Expr test = exprOf("{ binary = { op = \"<=\", lhs = \"level\", rhs = 30 } }");
+	CHECK(test.op == Operator::Compare);
+	CHECK(test.compare == Compare::LessEqual);
+}
+
+TEST_CASE("puts_shared_answers_in_place", "[npc]") {
+	Server server;
+	const auto rule = [](const std::string& word) { return "{ when = { { words = { \"" + word + "\" } } }, actions = {} },\n"; };
+	server.catalog("gen-bank", "return {\n" + rule("balance") + rule("deposit") + "}\n");
+	server.npc(
+		"suzy.lua",
+		"local npc = NpcType(\"Suzy\")\nlocal rules = {}\nNpcAppendRules(rules, {\n" + rule("name")
+			+ "})\nNpcAppendRules(rules, NpcCatalogs[\"gen-bank\"])\nNpcAppendRules(rules, {\n" + rule("bye")
+			+ "})\nnpc:dialogue(NpcDialogue({ policy = \"per_player\", rules = rules }))\n"
+	);
+	const NpcSet set = server.read();
+	REQUIRE(set.problems.empty());
+	REQUIRE(set.npcs.size() == 1);
+	const NpcScript& suzy = set.npcs[0];
+	CHECK(suzy.unreadable.empty());
+	CHECK(suzy.catalogs == std::vector<std::string>{"gen-bank"});
+	std::vector<std::string> words;
+	for (const NpcRule& one : suzy.rules) {
+		words.push_back(one.when[0].texts[0]);
+	}
+	CHECK(words == std::vector<std::string>{"name", "balance", "deposit", "bye"});
+	CHECK(suzy.rules[0].catalog.empty());
+	CHECK(suzy.rules[2].catalog == "gen-bank");
+	CHECK(suzy.rules[2].where.place.line == 3);
+	CHECK(set.files[suzy.rules[2].where.file].relative == "npc/catalogs/gen-bank.lua");
+	CHECK(suzy.rules[3].where.file == suzy.file);
+}
+
+TEST_CASE("unknown_condition_is_kept", "[npc]") {
+	const OneRule rule("{ moonPhase = 2 }", "{ dance = true }, { say = \"a\", idle = true }");
+	REQUIRE(rule.when().size() == 1);
+	CHECK(rule.when()[0].kind == Condition::Kind::Unknown);
+	REQUIRE(rule.actions().size() == 2);
+	CHECK(rule.actions()[0].kind == NpcAction::Kind::Unknown);
+	CHECK(rule.actions()[1].kind == NpcAction::Kind::Unknown);
+	CHECK(rule.unreadable() == 3);
+
+	// Names the server does not have.
+	const OneRule names(
+		"{ property = \"tall\" }, { situation = \"asleep\" }, { expr = \"mana\", op = \"=\", rhs = 1 }, { expr = 1, op = \"?\", rhs = 1 }",
+		""
+	);
+	CHECK(names.when()[0].kind == Condition::Kind::Unknown);
+	CHECK(names.when()[1].kind == Condition::Kind::Unknown);
+	CHECK(names.when()[2].left.kind == Expr::Kind::Unknown);
+	CHECK(names.when()[3].kind == Condition::Kind::Unknown);
+	CHECK(names.unreadable() == 4);
+}
+
+TEST_CASE("function_in_a_value", "[npc]") {
+	const OneRule rule("{ expr = { level = true }, op = \"<\", rhs = price(3) }", "{ set = { var = \"price\", value = price(4) } }");
+	CHECK(rule.when()[0].kind == Condition::Kind::Test);
+	CHECK(rule.when()[0].right.kind == Expr::Kind::Unknown);
+	CHECK(rule.when()[0].right.source == "price(3)");
+	CHECK(rule.actions()[0].kind == NpcAction::Kind::Set);
+	CHECK(rule.actions()[0].value.source == "price(4)");
+	CHECK(rule.unreadable() == 2);
+}
+
+TEST_CASE("code_in_a_rule_is_listed", "[npc]") {
+	Server server;
+	server.npc(
+		"henricus.lua",
+		"local DONE = 8200\nlocal npc = NpcType(\"Henricus\")\nlocal give = { { say = \"x\" } }\n"
+		"for _, id in ipairs({ 101 }) do give[#give + 1] = { setQuestValue = { id = id, value = 1 } } end\n"
+		"npc:dialogue(NpcDialogue({ rules = {\n"
+		"{ when = { { words = { \"name\" } } }, actions = { { say = \"Henricus\" } } },\n"
+		"{ when = { { expr = { questValue = DONE }, op = \">\", rhs = 0 } }, actions = { { say = \"y\" } } },\n"
+		"{ when = { { expr = { questValue = 5 }, op = \">\", rhs = DONE } }, actions = give },\n"
+		"} }))\n"
+	);
+	const NpcSet set = server.read();
+	REQUIRE(set.npcs.size() == 1);
+	const NpcScript& npc = set.npcs[0];
+	REQUIRE(npc.rules.size() == 3);
+	CHECK(npc.rules[1].when[0].left.kind == Expr::Kind::Unknown);
+	CHECK(npc.rules[2].when[0].right.source == "DONE");
+	REQUIRE(npc.rules[2].actions.size() == 1);
+	CHECK(npc.rules[2].actions[0].kind == NpcAction::Kind::Unknown);
+	CHECK(npc.rules[2].actions[0].text == "give");
+	std::vector<uint32_t> lines;
+	for (const SourceRef& where : npc.unreadable) {
+		lines.push_back(where.place.line);
+	}
+	CHECK(lines == std::vector<uint32_t>{7, 8, 8});
+	CHECK(server.cut(set, npc.unreadable[2]) == "give");
+}
+
+TEST_CASE("rules_from_a_loop_are_listed", "[npc]") {
+	Server server;
+	server.npc(
+		"eremo.lua",
+		"local npc = NpcType(\"Eremo\")\nlocal rules = { { when = {}, actions = {} } }\n"
+		"for i = 1, 2 do\n\tNpcAppendRules(rules, { { when = {}, actions = {} } })\nend\n"
+		"addMore(rules)\nrules[#rules + 1] = extra\n"
+		"NpcAppendRules(rules, { { when = {}, actions = {} }, extra })\nNpcAppendRules(rules, makeRules())\n"
+		"npc:dialogue(NpcDialogue({ rules = rules }))\n"
+	);
+	const NpcSet set = server.read();
+	REQUIRE(set.npcs.size() == 1);
+	CHECK(set.npcs[0].rules.size() == 2);
+	std::vector<uint32_t> lines;
+	for (const SourceRef& where : set.npcs[0].unreadable) {
+		lines.push_back(where.place.line);
+	}
+	CHECK(lines == std::vector<uint32_t>{3, 6, 7, 8, 9});
+}
+
+TEST_CASE("missing_catalog_is_listed", "[npc]") {
+	Server server;
+	server.npc(
+		"suzy.lua",
+		"local npc = NpcType(\"Suzy\")\nlocal rules = {}\nNpcAppendRules(rules, NpcCatalogs[\"nowhere\"])\n"
+		"npc:dialogue(NpcDialogue({ rules = rules }))\n"
+	);
+	server.npc("tom.lua", "local npc = NpcType(\"Tom\")\nnpc:dialogue(NpcDialogue({ rules = makeRules() }))\n");
+	const NpcSet set = server.read();
+	REQUIRE(set.npcs.size() == 2);
+	REQUIRE(set.npcs[0].unreadable.size() == 1);
+	CHECK(set.npcs[0].unreadable[0].place.line == 3);
+	REQUIRE(set.npcs[1].unreadable.size() == 1);
+	CHECK(set.npcs[1].unreadable[0].place.line == 2);
+}
+
+TEST_CASE("broken_file_is_named_and_others_stay", "[npc]") {
+	Server server;
+	server.npc("a.lua", dialogue(""));
+	server.npc("b.lua", "local npc = NpcType(\"Broken\")\nnpc:dialogue(NpcDialogue({\n\trules = {\n\t\t{ when = {");
+	server.npc("c.lua", dialogue(""));
+	server.npc("d.lua", "local x = 1\n");
+	const NpcSet set = server.read();
+	CHECK(set.npcs.size() == 2);
+	REQUIRE(set.problems.size() == 2);
+	CHECK(set.files[set.problems[0].file].relative == "npc/scripts/b.lua");
+	CHECK(set.problems[0].error.line == 4);
+	CHECK(set.files[set.problems[1].file].relative == "npc/scripts/d.lua");
+}
+
+TEST_CASE("spelling", "[npc]") {
+	const OneRule rule(
+		"{ situation = \"ADDRESS\" }, { property = \"PvpEnforced\" }, { expr = \"countmoney\", op = \"<>\", rhs = \"PRICE\" }",
+		"{ [\"repeat\"] = true }, { set = { var = \"Topic\", value = 1 } }"
+	);
+	CHECK(rule.when()[0].texts[0] == "address");
+	CHECK(rule.when()[1].texts[0] == "pvpenforced");
+	CHECK(rule.when()[2].left.kind == Expr::Kind::CountMoney);
+	CHECK(rule.when()[2].compare == Compare::NotEqual);
+	CHECK(rule.when()[2].right.var == SessionVar::Price);
+	CHECK(rule.actions()[0].kind == NpcAction::Kind::RepeatPrevious);
+	CHECK(rule.actions()[1].var == SessionVar::Topic);
+	CHECK(rule.unreadable() == 0);
+}
+
+TEST_CASE("reading_stops_on_request", "[npc]") {
+	ServerFiles files;
+	files.npcs.push_back({.path = "a.lua", .relative = "npc/scripts/a.lua", .layer = 0});
+	std::stop_source stop;
+	stop.request_stop();
+	CHECK(ReadNpcs(files, [](const fs::path&) { return std::optional(dialogue("")); }, stop.get_token()).npcs.empty());
+}
+
+TEST_CASE("every_npc_file_is_read", "[real]") {
+	const char* data = std::getenv("RME_TFS_DATA");
+	if (!data) {
+		SKIP("RME_TFS_DATA is not set");
+	}
+	for (const uint32_t version : {772U, 860U}) {
+		const auto begin = std::chrono::steady_clock::now();
+		const NpcSet set = ReadNpcs(ListServerFiles(data, version), [](const fs::path& path) { return std::optional(readFile(path)); }, {});
+		const auto time = std::chrono::steady_clock::now() - begin;
+		std::cout
+			<< std::format("{}: {} NPCs in {}\n", version, set.npcs.size(), std::chrono::duration_cast<std::chrono::milliseconds>(time));
+		CHECK_FALSE(set.npcs.empty());
+		for (const FileProblem& problem : set.problems) {
+			FAIL_CHECK(std::format("{}:{}: {}", set.files[problem.file].relative, problem.error.line, problem.error.message));
+		}
+		std::set<std::string> unreadable;
+		for (const NpcScript& npc : set.npcs) {
+			if (!npc.unreadable.empty()) {
+				unreadable.insert(npc.name);
+			}
+		}
+		const std::set<std::string> expected
+			= version == 772 ? std::set<std::string>{} : std::set<std::string>{"Edala", "Eremo", "Henricus", "Humphrey", "Norf", "Pydar"};
+		CHECK(unreadable == expected);
+	}
+}

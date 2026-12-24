@@ -22,8 +22,8 @@ Branch `feature/quest-window`, cut from `feature/tfs-rust-maps` at `5ee696ae`.
 |---|---|
 | 1 Read Lua as text | done: `test_lua_reader` |
 | 2 The files the server reads | done: `test_server_files` |
-| 3 What NPCs say | next |
-| 4 Which answer an NPC picks | open |
+| 3 What NPCs say | done: `test_lua_statements`, `test_npc_dialogue`, real files read without a problem (0.2 s) |
+| 4 Which answer an NPC picks | next |
 | 5 Chests, scripts and places | open |
 | 6 Steps, quests and rows | open |
 | 7 The pretend player, and the first look | open |
@@ -44,7 +44,11 @@ The Python prototype of the plan's rules, made by the plan reviewer, is in `.sup
 ## Rulings: where the code differs from the plan, and why
 
 - Task 1: `LuaField::key` can also be `LuaCode`, for `[SOME_NAME] = …`. Without it such a field would be dropped or taken for a name. Cost if wrong: none, nobody has to look at it.
+- Task 3: new file `source/quest/lua_statements` (statements of a Lua file as a tree). NPC files need the order of their statements and scripts (Task 5) need the arms of `if`, so both use one parser. Cost if wrong: one more file.
+- Task 3: `Expr::op` is an enum `Operator` with `Compare`, not a `char`, because the server also allows `<=` and others inside `binary`.
+- Task 3: a file without `NpcType("name")` is a problem, so it does not vanish silently.
 
 ## Notes for the next task
 
-None yet.
+- `SourceRef::place.line` is the line in the Lua file. The field `line = 114` inside a rule is the line of the old `.npc` file; the plan names Kevin's bones (114, 116, 119, 122) by that field.
+- The reader never throws on broken files; `SourcePlace` counts bytes from the start of the file.

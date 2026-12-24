@@ -381,6 +381,7 @@ rme_add_catch2_test(test_tfs_rust_data tests/test_tfs_rust_data.cpp source/io/tf
 
 # --- Unit tests for reading the Lua files of a TFS-RUST server as text ---
 rme_add_catch2_test(test_lua_reader tests/test_lua_reader.cpp source/quest/lua_reader.cpp)
+rme_add_catch2_test(test_lua_statements tests/test_lua_statements.cpp source/quest/lua_statements.cpp source/quest/lua_reader.cpp)
 
 # --- Unit tests for the list of files a TFS-RUST server reads ---
 rme_add_catch2_test(
@@ -390,6 +391,21 @@ rme_add_catch2_test(
 	source/quest/lua_reader.cpp
 	source/io/tfs_rust_data.cpp
 )
+
+# --- Unit tests for the parts of the quest window; "[real]" needs a server folder in RME_TFS_DATA (docs/editor/reading-server-files.md) ---
+set(RME_QUEST_FILE_SOURCES
+	source/quest/lua_reader.cpp
+	source/quest/lua_statements.cpp
+	source/quest/server_files.cpp
+	source/io/tfs_rust_data.cpp
+)
+add_executable(test_npc_dialogue tests/test_npc_dialogue.cpp source/quest/npc_dialogue.cpp ${RME_QUEST_FILE_SOURCES})
+target_link_libraries(test_npc_dialogue PRIVATE Catch2::Catch2WithMain)
+target_include_directories(test_npc_dialogue PRIVATE source)
+set_target_properties(test_npc_dialogue PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
+add_test(NAME test_npc_dialogue COMMAND test_npc_dialogue "~[real]")
+add_test(NAME test_npc_dialogue_real COMMAND test_npc_dialogue "[real]")
+set_tests_properties(test_npc_dialogue_real PROPERTIES SKIP_RETURN_CODE 4)
 
 # --- Unit tests for the size of a house in the file of a TFS-RUST map ---
 rme_add_catch2_test(test_house_size tests/test_house_size.cpp)
