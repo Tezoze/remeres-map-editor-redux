@@ -1,0 +1,35 @@
+# Reading the Files of a TFS-RUST Server
+
+## 1. Pattern & Key Files
+All in `source/quest/`, without wxWidgets. Nothing runs Lua: files are read as text, and every result knows its file and line.
+- `server_files.h`: `ListServerFiles` gives the files the server reads for a version, with files of a version folder in place of the common ones. `StartVersion` reads only two version numbers from `config.lua`.
+- `lua_reader.h`, `lua_statements.h`: text to tokens, tables of plain values, and statements as a tree.
+- `npc_dialogue.h`, `npc_answer.h`: the rules of each NPC, and which answer it picks in a given state. Both follow `npc_dialogue.rs` and `npc/` of the server.
+- `quest_scripts.h`, `script_condition.h`: quest chests, and every arm of a script that reads or sets a quest value.
+- `quest_places.h`, `map_quest_places.h`: NPCs, items with an action id and quest doors of the open map.
+
+## 2. When to Use It
+Do:
+- Give every reader the file list and a `ReadFile` function. Tests hold a whole server in memory with `tests/support/quest_samples.h`.
+- Show `problems`, `unreadable` and `certain == false` to the user. A gap that nobody sees is worse than a gap.
+- Pass a `std::stop_token` when reading in the background. `FindQuestPlaces` needs the map and belongs to the main thread.
+Don't:
+- Don't write to the server folder from here.
+- Don't show or log the content of `config.lua`; it holds the database password.
+- Don't include `map_quest_places.h` where `quest_places.h` is enough: it needs the whole editor.
+
+## 3. Minimal Usage
+```cpp
+using namespace rme::quest;
+const ServerFiles files = ListServerFiles(data_folder, 772);
+const NpcSet npcs = ReadNpcs(files, read_file, stop);
+const ScriptSet scripts = ReadScripts(files, read_file, stop);
+const QuestPlaces places = FindQuestPlaces(editor.map);
+```
+
+## 4. Invariants & Pitfalls
+- A quest value that was never set is 0 for NPCs and doors, but -1 for scripts.
+- A script branch has the conditions of every arm around it, and the opposite of an early `return` before it.
+- An answer from a shared file such as `guards-thais` belongs to every NPC that uses that file.
+- The readers follow the server. When its rules change, change them here too, and run the tests on the real files, which are skipped otherwise:
+  `RME_TFS_DATA=<server>/data ctest --test-dir build-arch -R _real --output-on-failure`

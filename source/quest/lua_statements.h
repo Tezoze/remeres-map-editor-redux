@@ -21,6 +21,8 @@ namespace rme::quest {
 	struct LuaStatement;
 
 	struct LuaArm {
+		/// From "if", "elseif" or "else" to the next of them. For a function or loop: all of it.
+		TokenRange range;
 		/// Empty for "else", and for everything but "if".
 		std::optional<TokenRange> condition;
 		std::vector<LuaStatement> body;
@@ -44,6 +46,13 @@ namespace rme::quest {
 
 	[[nodiscard]] std::expected<std::vector<LuaStatement>, ReadError>
 	ReadLuaStatements(std::span<const LuaToken> tokens, std::string_view source);
+
+	struct LuaFile {
+		std::string text;
+		std::vector<LuaToken> tokens;
+		std::vector<LuaStatement> statements;
+	};
+	[[nodiscard]] std::expected<LuaFile, ReadError> ReadLuaFile(std::string text);
 
 } // namespace rme::quest
 

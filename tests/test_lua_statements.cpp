@@ -86,6 +86,8 @@ TEST_CASE("reads_the_arms_of_an_if", "[lua]") {
 	CHECK(branch.arms[1].body.empty());
 	CHECK_FALSE(branch.arms[2].condition);
 	CHECK(branch.arms[2].body.size() == 2);
+	CHECK(file.cut(branch.arms[1].range) == "elseif b then");
+	CHECK(file.cut(branch.arms[2].range) == "else y() z()");
 }
 
 TEST_CASE("reads_functions_and_loops", "[lua]") {
@@ -102,6 +104,7 @@ TEST_CASE("reads_functions_and_loops", "[lua]") {
 	CHECK(file.statements[0].kind == Kind::Function);
 	CHECK(file.cut(file.statements[0].names[0]) == "action.onUse");
 	CHECK(file.statements[0].arms[0].body.size() == 2);
+	CHECK(file.cut(file.statements[0].arms[0].range) == file.cut(file.statements[0].range));
 	CHECK(file.statements[1].kind == Kind::Function);
 	CHECK(file.cut(file.statements[1].names[0]) == "g");
 	for (size_t i = 2; i < 7; ++i) {

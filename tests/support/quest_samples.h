@@ -2,6 +2,7 @@
 #define RME_TESTS_QUEST_SAMPLES_H_
 
 #include "quest/npc_dialogue.h"
+#include "quest/quest_scripts.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -35,6 +36,12 @@ namespace rme::quest::samples {
 			return *this;
 		}
 
+		Server& script(const std::string& name, std::string text) {
+			files_.scripts.push_back({.path = name, .relative = "scripts/" + name, .layer = 0});
+			texts_[name] = std::move(text);
+			return *this;
+		}
+
 		[[nodiscard]] const ServerFiles& files() const {
 			return files_;
 		}
@@ -51,6 +58,13 @@ namespace rme::quest::samples {
 			}
 			return set;
 		}
+		[[nodiscard]] ScriptSet scripts() const {
+			ScriptSet set = ReadScripts(files_, reader(), {});
+			for (const FileProblem& problem : set.problems) {
+				FAIL(std::format("{}:{}: {}", set.files[problem.file].relative, problem.error.line, problem.error.message));
+			}
+			return set;
+		}
 		[[nodiscard]] std::string cut(const ServerFile& file, const SourcePlace& place) const {
 			return texts_.at(file.path.string()).substr(place.begin, place.end - place.begin);
 		}
@@ -59,6 +73,26 @@ namespace rme::quest::samples {
 		ServerFiles files_;
 		std::map<std::string, std::string> texts_;
 	};
+
+	/// A script that runs `body` when the item is used.
+	inline std::string onUse(const std::string& trigger, const std::string& body) {
+		return std::format(
+			"local action = Action()\nfunction action.onUse(player, item, fromPosition, target, "
+			"toPosition)\n{}\nend\naction:{}\naction:register()\n",
+			body,
+			trigger
+		);
+	}
+
+	/// A script that runs `body` when someone steps on the tile.
+	inline std::string onStepIn(const std::string& trigger, const std::string& body) {
+		return std::format(
+			"local moveevent = MoveEvent()\nfunction moveevent.onStepIn(creature, item, position, "
+			"fromPosition)\n{}\nend\nmoveevent:{}\nmoveevent:register()\n",
+			body,
+			trigger
+		);
+	}
 
 	/// One entry of a list of rules.
 	inline std::string rule(const std::string& when, const std::string& actions) {

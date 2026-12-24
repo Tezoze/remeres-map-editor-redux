@@ -393,27 +393,27 @@ rme_add_catch2_test(
 )
 
 # --- Unit tests for the parts of the quest window; "[real]" needs a server folder in RME_TFS_DATA (docs/editor/reading-server-files.md) ---
-set(RME_QUEST_FILE_SOURCES
+set(RME_QUEST_SOURCES
 	source/quest/lua_reader.cpp
 	source/quest/lua_statements.cpp
+	source/quest/npc_answer.cpp
+	source/quest/npc_dialogue.cpp
+	source/quest/quest_scripts.cpp
+	source/quest/script_condition.cpp
 	source/quest/server_files.cpp
 	source/io/tfs_rust_data.cpp
 )
-add_executable(test_npc_dialogue tests/test_npc_dialogue.cpp source/quest/npc_dialogue.cpp ${RME_QUEST_FILE_SOURCES})
-target_link_libraries(test_npc_dialogue PRIVATE Catch2::Catch2WithMain)
-target_include_directories(test_npc_dialogue PRIVATE source tests)
-set_target_properties(test_npc_dialogue PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
-add_test(NAME test_npc_dialogue COMMAND test_npc_dialogue "~[real]")
-add_test(NAME test_npc_dialogue_real COMMAND test_npc_dialogue "[real]")
-set_tests_properties(test_npc_dialogue_real PROPERTIES SKIP_RETURN_CODE 4)
-rme_add_catch2_test(
-	test_npc_answer
-	tests/test_npc_answer.cpp
-	source/quest/npc_answer.cpp
-	source/quest/npc_dialogue.cpp
-	${RME_QUEST_FILE_SOURCES}
-)
-target_include_directories(test_npc_answer PRIVATE tests)
+function(rme_add_quest_test target)
+	rme_add_catch2_test(${target} tests/${target}.cpp ${RME_QUEST_SOURCES})
+	target_include_directories(${target} PRIVATE tests)
+endfunction()
+rme_add_quest_test(test_npc_answer)
+rme_add_quest_test(test_npc_dialogue)
+rme_add_quest_test(test_quest_scripts)
+foreach(target test_npc_dialogue test_quest_scripts)
+	add_test(NAME ${target}_real COMMAND ${target} "[real]")
+	set_tests_properties(${target}_real PROPERTIES SKIP_RETURN_CODE 4)
+endforeach()
 
 # --- Unit tests for the size of a house in the file of a TFS-RUST map ---
 rme_add_catch2_test(test_house_size tests/test_house_size.cpp)
@@ -522,6 +522,11 @@ add_test(NAME test_dat_ron_catalog COMMAND test_dat_ron_catalog)
 rme_add_full_editor_test(test_map_changed tests/test_map_changed.cpp)
 target_link_libraries(test_map_changed PRIVATE Catch2::Catch2WithMain)
 add_test(NAME test_map_changed COMMAND test_map_changed)
+
+# --- Full-editor tests for the NPCs, chests and doors on a map that belong to quests ---
+rme_add_full_editor_test(test_map_quest_places tests/test_map_quest_places.cpp)
+target_link_libraries(test_map_quest_places PRIVATE Catch2::Catch2WithMain)
+add_test(NAME test_map_quest_places COMMAND test_map_quest_places)
 
 # --- Unit tests for system-wide standard font decision logic ---
 rme_add_catch2_test(test_theme_font tests/test_theme_font.cpp)

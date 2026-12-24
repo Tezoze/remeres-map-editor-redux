@@ -8,6 +8,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <initializer_list>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -39,6 +41,13 @@ namespace rme::quest {
 
 	/// Ends with one token of kind End.
 	[[nodiscard]] std::expected<std::vector<LuaToken>, ReadError> ReadLuaTokens(std::string_view source);
+
+	/// A name or symbol with that text, not a quoted text.
+	[[nodiscard]] bool IsCode(const LuaToken& token, std::string_view text);
+	/// Whether the tokens from `at` are these names, numbers and symbols.
+	[[nodiscard]] bool Follows(std::span<const LuaToken> tokens, size_t at, std::initializer_list<std::string_view> texts);
+	/// The value of a whole number.
+	[[nodiscard]] std::optional<int64_t> IntegerOf(const LuaToken& token);
 
 	/// Anything that is not a plain value, as written.
 	struct LuaCode {

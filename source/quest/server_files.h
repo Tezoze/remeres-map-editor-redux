@@ -5,10 +5,13 @@
 #ifndef RME_QUEST_SERVER_FILES_H_
 #define RME_QUEST_SERVER_FILES_H_
 
+#include "quest/lua_reader.h"
+
 #include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -32,6 +35,21 @@ namespace rme::quest {
 		/// By the name rules use: "guards-thais" for guards_thais.lua.
 		std::map<std::string, ServerFile, std::less<>> catalogs;
 	};
+
+	/// A place in one of the files of a list.
+	struct SourceRef {
+		/// Index into the list of files that comes with it.
+		uint32_t file = 0;
+		SourcePlace place;
+	};
+
+	struct FileProblem {
+		uint32_t file = 0;
+		ReadError error;
+	};
+
+	/// The content of a file, or nothing when it cannot be read.
+	using ReadFile = std::function<std::optional<std::string>(const std::filesystem::path&)>;
 
 	[[nodiscard]] ServerFiles ListServerFiles(const std::filesystem::path& root, uint32_t version);
 

@@ -111,6 +111,9 @@ namespace rme::quest {
 						return false;
 					}
 					statement.range.end = at_;
+					if (statement.kind == Kind::Function || statement.kind == Kind::Loop) {
+						statement.arms.front().range = statement.range;
+					}
 					body.push_back(std::move(statement));
 				}
 				return true;
@@ -159,22 +162,25 @@ namespace rme::quest {
 				statement.kind = Kind::If;
 				const size_t opener = at_;
 				do {
-					++at_;
+					LuaArm& arm = statement.arms.emplace_back();
+					arm.range.begin = at_++;
 					std::vector<TokenRange> condition;
 					if (!readExpression(condition)) {
 						return false;
 					}
-					LuaArm& arm = statement.arms.emplace_back();
 					arm.condition = condition.front();
 					if (!skipCloser("then", opener) || !readBody(arm.body, depth + 1)) {
 						return false;
 					}
+					arm.range.end = at_;
 				} while (isWord("elseif"));
 				if (isWord("else")) {
-					++at_;
-					if (!readBody(statement.arms.emplace_back().body, depth + 1)) {
+					LuaArm& arm = statement.arms.emplace_back();
+					arm.range.begin = at_++;
+					if (!readBody(arm.body, depth + 1)) {
 						return false;
 					}
+					arm.range.end = at_;
 				}
 				return skipCloser("end", opener);
 			}
@@ -294,6 +300,18 @@ namespace rme::quest {
 
 	std::expected<std::vector<LuaStatement>, ReadError> ReadLuaStatements(std::span<const LuaToken> tokens, std::string_view source) {
 		return StatementParser(tokens, source).read();
+	}
+
+	std::expected<LuaFile, ReadError> ReadLuaFile(std::string text) {
+		auto tokens = ReadLuaTokens(text);
+		if (!tokens) {
+			return std::unexpected(tokens.error());
+		}
+		auto statements = ReadLuaStatements(*tokens, text);
+		if (!statements) {
+			return std::unexpected(statements.error());
+		}
+		return LuaFile{.text = std::move(text), .tokens = std::move(*tokens), .statements = std::move(*statements)};
 	}
 
 } // namespace rme::quest

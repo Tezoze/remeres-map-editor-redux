@@ -24,8 +24,8 @@ Branch `feature/quest-window`, cut from `feature/tfs-rust-maps` at `5ee696ae`.
 | 2 The files the server reads | done: `test_server_files` |
 | 3 What NPCs say | done: `test_lua_statements`, `test_npc_dialogue`, real files read without a problem (0.2 s) |
 | 4 Which answer an NPC picks | done: `test_npc_answer` |
-| 5 Chests, scripts and places | next |
-| 6 Steps, quests and rows | open |
+| 5 Chests, scripts and places | done: `test_quest_scripts`, `test_map_quest_places`; every quest value in the real scripts is accounted for |
+| 6 Steps, quests and rows | next |
 | 7 The pretend player, and the first look | open |
 | 8 Names and corrections | open |
 | 9 Boxes, words and places | open |
@@ -37,7 +37,7 @@ Branch `feature/quest-window`, cut from `feature/tfs-rust-maps` at `5ee696ae`.
 tools/arch/build.sh test_lua_reader && ctest --test-dir build-arch -R '^test_lua_reader$' --output-on-failure
 ```
 
-Tests on the real files need `RME_TFS_DATA=/home/jessec/TFS-RUST/data`. That folder is only ever read.
+Tests on the real files need `RME_TFS_DATA=/home/jessec/TFS-RUST/data` and run with `ctest --test-dir build-arch -R _real`. Without it they are skipped. That folder is only ever read.
 The Python prototype of the plan's rules, made by the plan reviewer, is in `.superpowers/sdd/2026-12-24-quest-window-step-1/prototype/`
 (not in git; `q.py` walks, `s2.py` reads scripts). It is a comparison, not a model for the code.
 
@@ -50,6 +50,12 @@ The Python prototype of the plan's rules, made by the plan reviewer, is in `.sup
 - Task 4: `EffectiveActions` is public. Grouping (Task 6) needs the actions of a rule with the repeated ones, exactly as the walker runs them.
 - Task 4: a `custom` condition counts as unreadable and a `custom` action makes the answer uncertain, because both run Lua code.
 - Task 4: the server takes nothing when a player has fewer items than `delete` asks for; so does `RunAnswer`. `items` lists every item, `state` only counts quest items.
+- Task 5: `compare.h` holds the comparisons NPCs and scripts share; `SourceRef`, `FileProblem` and `ReadFile` moved to `server_files.h`. New file `script_condition` reads the condition of an `if`.
+- Task 5: `ScriptTrigger` has no kind `Tile`, because no script registers a position.
+- Task 5: `math.max(X, 0) ~= 0` is read as `X > 0` and `== 0` as `X <= 0`, because "not set" is -1 in a script.
+- Task 5: a quest value read outside a condition makes its branch uncertain. An `else` turns round every arm before it when each is one test, and an early `return` behind one readable test counts as the opposite test for what follows. Cost if wrong: a branch shown with a condition too many.
+- Task 5: `FindQuestPlaces` takes `Map&`, because a map cannot be walked through as const. It changes nothing.
+- Task 5: tests on real files are tagged `[.][real]`, so they do not run by default, and are registered as `<test>_real`.
 
 ## Notes for the next task
 

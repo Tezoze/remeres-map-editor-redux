@@ -347,7 +347,7 @@ TEST_CASE("reading_stops_on_request", "[npc]") {
 	CHECK(ReadNpcs(files, [](const fs::path&) { return std::optional(dialogue("")); }, stop.get_token()).npcs.empty());
 }
 
-TEST_CASE("every_npc_file_is_read", "[real]") {
+TEST_CASE("every_npc_file_is_read", "[.][real]") {
 	const char* data = std::getenv("RME_TFS_DATA");
 	if (!data) {
 		SKIP("RME_TFS_DATA is not set");

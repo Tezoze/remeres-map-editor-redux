@@ -52,24 +52,6 @@ namespace rme::quest {
 			return std::min(number, LARGEST_SPOKEN_NUMBER);
 		}
 
-		bool compares(int64_t left, Compare compare, int64_t right) {
-			switch (compare) {
-				case Compare::Equal:
-					return left == right;
-				case Compare::NotEqual:
-					return left != right;
-				case Compare::Less:
-					return left < right;
-				case Compare::LessEqual:
-					return left <= right;
-				case Compare::Greater:
-					return left > right;
-				case Compare::GreaterEqual:
-					return left >= right;
-			}
-			return false;
-		}
-
 		int64_t& sessionValue(Session& session, SessionVar var) {
 			switch (var) {
 				case SessionVar::Price:
@@ -142,7 +124,7 @@ namespace rme::quest {
 				if (condition.compare == Compare::Equal && (isPlenty(condition.left) || isPlenty(condition.right))) {
 					return true;
 				}
-				return compares(*left, condition.compare, *right);
+				return Holds(*left, condition.compare, *right);
 			}
 
 			[[nodiscard]] int64_t number(uint32_t number) const {
@@ -186,7 +168,7 @@ namespace rme::quest {
 					case Operator::Times:
 						return *left * *right;
 					case Operator::Compare:
-						return compares(*left, expr.compare, *right) ? 1 : 0;
+						return Holds(*left, expr.compare, *right) ? 1 : 0;
 				}
 				return std::nullopt;
 			}

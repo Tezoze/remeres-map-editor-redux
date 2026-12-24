@@ -156,10 +156,15 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/io/server_house_xml.h
     ${CMAKE_CURRENT_LIST_DIR}/io/spawn_home_xml.h
     ${CMAKE_CURRENT_LIST_DIR}/io/tfs_rust_data.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/compare.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/lua_reader.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/lua_statements.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/map_quest_places.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_answer.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_dialogue.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_places.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_scripts.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/script_condition.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/server_files.h
     ${CMAKE_CURRENT_LIST_DIR}/io/xml_file_loader.h
     ${CMAKE_CURRENT_LIST_DIR}/io/otbm/item_serialization_otbm.h
@@ -716,8 +721,11 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/io/tfs_rust_data.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/lua_reader.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/lua_statements.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/map_quest_places.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_answer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_dialogue.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_scripts.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/script_condition.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/server_files.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/xml_file_loader.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/otbm/item_serialization_otbm.cpp

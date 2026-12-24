@@ -5,13 +5,10 @@
 #ifndef RME_QUEST_NPC_DIALOGUE_H_
 #define RME_QUEST_NPC_DIALOGUE_H_
 
-#include "quest/lua_reader.h"
+#include "quest/compare.h"
 #include "quest/server_files.h"
 
 #include <cstdint>
-#include <filesystem>
-#include <functional>
-#include <optional>
 #include <stop_token>
 #include <string>
 #include <vector>
@@ -19,18 +16,6 @@
 // What the NPCs of a TFS-RUST server say, as the rules in their files. The names are those of its npc_dialogue.rs.
 namespace rme::quest {
 
-	struct SourceRef {
-		/// Index into the list of files that comes with it.
-		uint32_t file = 0;
-		SourcePlace place;
-	};
-
-	struct FileProblem {
-		uint32_t file = 0;
-		ReadError error;
-	};
-
-	enum class Compare : uint8_t { Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual };
 	enum class Operator : uint8_t { Plus, Minus, Times, Compare };
 	enum class SessionVar : uint8_t { Topic, Price, Amount, Type, Data };
 
@@ -132,9 +117,6 @@ namespace rme::quest {
 		std::vector<NpcScript> npcs;
 		std::vector<FileProblem> problems;
 	};
-
-	/// The content of a file, or nothing when it cannot be read.
-	using ReadFile = std::function<std::optional<std::string>(const std::filesystem::path&)>;
 
 	[[nodiscard]] NpcSet ReadNpcs(const ServerFiles& files, const ReadFile& read, std::stop_token stop);
 

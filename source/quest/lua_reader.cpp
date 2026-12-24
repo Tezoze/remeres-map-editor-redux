@@ -8,7 +8,6 @@
 #include <charconv>
 #include <format>
 #include <iterator>
-#include <optional>
 #include <ranges>
 #include <utility>
 
@@ -381,6 +380,27 @@ namespace rme::quest {
 			);
 		}
 
+		using LuaNumber = std::variant<std::monostate, int64_t, double>;
+
+		/// monostate for something like "12abc".
+		LuaNumber numberOf(std::string_view text) {
+			const bool hex = text.starts_with("0x") || text.starts_with("0X");
+			if (hex) {
+				text.remove_prefix(2);
+			}
+			const char* const end = text.data() + text.size();
+			int64_t whole = 0;
+			if (const auto read = std::from_chars(text.data(), end, whole, hex ? 16 : 10); read.ec == std::errc() && read.ptr == end) {
+				return whole;
+			}
+			double broken = 0;
+			const auto format = hex ? std::chars_format::hex : std::chars_format::general;
+			if (const auto read = std::from_chars(text.data(), end, broken, format); read.ec == std::errc() && read.ptr == end) {
+				return broken;
+			}
+			return {};
+		}
+
 		class Parser {
 		public:
 			Parser(std::span<const LuaToken> tokens, size_t at, std::string_view source) : tokens_(tokens), source_(source), at_(at) {}
@@ -418,8 +438,13 @@ namespace rme::quest {
 				const size_t begin = at_;
 				LuaValue value;
 				if (const bool negative = isSymbol(token(), "-"); negative || token().kind == LuaToken::Kind::Number) {
-					const LuaToken& number = token(negative ? 1 : 0);
-					if (number.kind != LuaToken::Kind::Number || !readNumber(number.text, negative, value)) {
+					const LuaToken& digits = token(negative ? 1 : 0);
+					const LuaNumber number = digits.kind == LuaToken::Kind::Number ? numberOf(digits.text) : LuaNumber();
+					if (const auto* whole = std::get_if<int64_t>(&number)) {
+						value.data = negative ? -*whole : *whole;
+					} else if (const auto* broken = std::get_if<double>(&number)) {
+						value.data = negative ? -*broken : *broken;
+					} else {
 						return std::nullopt;
 					}
 					at_ += negative ? 2 : 1;
@@ -436,26 +461,6 @@ namespace rme::quest {
 				}
 				value.place = placeSince(begin);
 				return value;
-			}
-
-			static bool readNumber(std::string_view text, bool negative, LuaValue& value) {
-				const bool hex = text.starts_with("0x") || text.starts_with("0X");
-				if (hex) {
-					text.remove_prefix(2);
-				}
-				const char* const end = text.data() + text.size();
-				int64_t whole = 0;
-				if (const auto read = std::from_chars(text.data(), end, whole, hex ? 16 : 10); read.ec == std::errc() && read.ptr == end) {
-					value.data = negative ? -whole : whole;
-					return true;
-				}
-				double broken = 0;
-				const auto format = hex ? std::chars_format::hex : std::chars_format::general;
-				if (const auto read = std::from_chars(text.data(), end, broken, format); read.ec == std::errc() && read.ptr == end) {
-					value.data = negative ? -broken : broken;
-					return true;
-				}
-				return false;
 			}
 
 			std::expected<LuaValue, ReadError> readCode() {
@@ -490,7 +495,7 @@ namespace rme::quest {
 						return error;
 					}
 				} else if (token().kind == LuaToken::Kind::Number) {
-					if (LuaValue ignored; !readNumber(token().text, false, ignored)) {
+					if (std::holds_alternative<std::monostate>(numberOf(token().text))) {
 						return notExpected(token()).error();
 					}
 					++at_;
@@ -632,6 +637,21 @@ namespace rme::quest {
 
 	std::expected<std::vector<LuaToken>, ReadError> ReadLuaTokens(std::string_view source) {
 		return Lexer(source).read();
+	}
+
+	bool IsCode(const LuaToken& token, std::string_view text) {
+		return token.kind != LuaToken::Kind::Text && token.text == text;
+	}
+
+	bool Follows(std::span<const LuaToken> tokens, size_t at, std::initializer_list<std::string_view> texts) {
+		return at <= tokens.size() && tokens.size() - at >= texts.size()
+			&& std::ranges::equal(tokens.subspan(at, texts.size()), texts, IsCode);
+	}
+
+	std::optional<int64_t> IntegerOf(const LuaToken& token) {
+		const LuaNumber number = token.kind == LuaToken::Kind::Number ? numberOf(token.text) : LuaNumber();
+		const auto* whole = std::get_if<int64_t>(&number);
+		return whole ? std::optional(*whole) : std::nullopt;
 	}
 
 	const LuaValue* LuaValue::find(std::string_view key) const {

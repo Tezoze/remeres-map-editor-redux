@@ -473,14 +473,9 @@ namespace rme::quest {
 
 			/// Skips these names and symbols if they come next.
 			bool skip(std::initializer_list<std::string_view> texts) {
-				for (size_t i = 0; const std::string_view text : texts) {
-					const LuaToken& token = tokens_[std::min(at_ + i++, tokens_.size() - 1)];
-					if (token.kind == LuaToken::Kind::Text || token.text != text) {
-						return false;
-					}
-				}
-				at_ += texts.size();
-				return true;
+				const bool found = Follows(tokens_, at_, texts);
+				at_ += found ? texts.size() : 0;
+				return found;
 			}
 
 			const std::string* take(LuaToken::Kind kind) {
@@ -518,11 +513,8 @@ namespace rme::quest {
 			}
 
 		private:
-			struct Source {
+			struct Source : LuaFile {
 				uint32_t file = 0;
-				std::string text;
-				std::vector<LuaToken> tokens;
-				std::vector<LuaStatement> statements;
 			};
 
 			/// Follows the statements of one NPC file.
@@ -665,18 +657,11 @@ namespace rme::quest {
 				if (!text) {
 					return fail({.message = "the file cannot be read", .line = 1});
 				}
-				Source source{.file = file, .text = std::move(*text), .tokens = {}, .statements = {}};
-				auto tokens = ReadLuaTokens(source.text);
-				if (!tokens) {
-					return fail(tokens.error());
+				auto lua = ReadLuaFile(std::move(*text));
+				if (!lua) {
+					return fail(lua.error());
 				}
-				source.tokens = std::move(*tokens);
-				auto statements = ReadLuaStatements(source.tokens, source.text);
-				if (!statements) {
-					return fail(statements.error());
-				}
-				source.statements = std::move(*statements);
-				return source;
+				return Source{std::move(*lua), file};
 			}
 
 			/// The shared answers of that name, or nullptr when there are none.

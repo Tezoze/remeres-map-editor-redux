@@ -5,13 +5,11 @@
 #include "quest/server_files.h"
 
 #include "io/tfs_rust_data.h"
-#include "quest/lua_reader.h"
 
 #include <algorithm>
 #include <charconv>
 #include <fstream>
 #include <iterator>
-#include <optional>
 #include <ranges>
 #include <system_error>
 #include <utility>
