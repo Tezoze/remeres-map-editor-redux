@@ -6,6 +6,7 @@ All in `source/quest/`, without wxWidgets. Nothing runs Lua: files are read as t
 - `lua_reader.h`, `lua_statements.h`: text to tokens, tables of plain values, and statements as a tree.
 - `npc_dialogue.h`, `npc_answer.h`: the rules of each NPC, and which answer it picks in a given state. Both follow `npc_dialogue.rs` and `npc/` of the server.
 - `quest_scripts.h`, `script_condition.h`: quest chests, and every arm of a script that reads or sets a quest value.
+- `quest_words.h`, `quest_flow.h`: every text about quests and steps, and the boxes with their places. The window and the text report share them.
 - `quest_places.h`, `map_quest_places.h`: NPCs, items with an action id and quest doors of the open map.
 
 ## 2. When to Use It

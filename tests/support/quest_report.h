@@ -2,15 +2,15 @@
 #define RME_TESTS_SUPPORT_QUEST_REPORT_H_
 
 #include "quest/npc_answer.h"
+#include "quest/quest_flow.h"
 #include "quest/quest_walk.h"
+#include "quest/quest_words.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <format>
-#include <functional>
 #include <map>
-#include <optional>
-#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -20,30 +20,24 @@
 // Quests as text, to look at them before there is a window.
 namespace rme::quest::samples {
 
-	using ItemName = std::function<std::string(uint32_t item)>;
-
 	class QuestReporter {
 	public:
 		QuestReporter(const QuestBook& book, ItemName item_name) : book_(book), item_name_(std::move(item_name)) {}
 
 		/// One quest with every walk through it.
 		[[nodiscard]] std::string quest(const Quest& quest, const QuestWalks& walks) const {
-			std::string text = std::format(
-				"\n{0}\nQuest with number {1}\n{0}\nNumbers: {2}\nSteps: {3}\n\nRows\n",
-				std::string(100, '='),
-				quest.numbers.front(),
-				join(quest.numbers),
-				quest.steps.size()
-			);
+			std::string text
+				= std::format("\n{0}\n{1}\n{0}\nSteps: {2}\n\nRows\n", std::string(100, '='), QuestTitle(quest), quest.steps.size());
 			for (const QuestRow& row : quest.rows) {
-				text += std::format("  {:>5}  {} steps: {}\n", join(row.numbers), row.steps.size(), namesOf(row));
+				text += std::format("  {:>5}  {} steps: {}\n", RowTitle(row), row.steps.size(), namesOf(row));
 			}
+			text += flow(quest, walks);
 			for (size_t i = 0; i < walks.walks.size(); ++i) {
 				text += walk(quest, walks.walks[i], i, walks.walks.size());
 			}
 			text += walks.complete ? "\nSteps no walk reaches\n" : "\nSteps not reached before the search stopped\n";
 			for (const uint32_t step : walks.not_reached) {
-				text += std::format("  {}  needs {}  {}\n", title(step), needsOf(book_.steps[step]), place(step));
+				text += std::format("  {}  {}  {}\n", title(step), detailsOf(quest, walks, step), place(step));
 			}
 			text += walks.not_reached.empty() ? "  none\n" : "";
 			text += "\nSteps that cannot be read in full (see script)\n";
@@ -78,61 +72,13 @@ namespace rme::quest::samples {
 		const QuestBook& book_;
 		ItemName item_name_;
 
-		static std::string join(std::span<const uint32_t> numbers) {
-			std::string text;
-			for (size_t i = 0; i < numbers.size(); ++i) {
-				size_t end = i;
-				while (end + 1 < numbers.size() && numbers[end + 1] == numbers[end] + 1) {
-					++end;
-				}
-				text += text.empty() ? "" : ", ";
-				text += end > i + 1 ? std::format("{} to {}", numbers[i], numbers[end]) : std::format("{}", numbers[i]);
-				i = end > i + 1 ? end : i;
-			}
-			return text;
-		}
-
-		[[nodiscard]] SourceRef sourceOf(uint32_t index) const {
-			const Step& step = book_.steps[index];
-			if (const auto* answer = std::get_if<AnswerRef>(&step.from)) {
-				return book_.npcs.npcs[answer->at.front().first].rules[answer->at.front().second].where;
-			}
-			const auto* branch = std::get_if<BranchRef>(&step.from);
-			return branch ? book_.scripts.branches[branch->branch].where : book_.scripts.chests[std::get<ChestRef>(step.from).chest].where;
-		}
-
 		[[nodiscard]] std::string place(uint32_t index) const {
-			const SourceRef where = sourceOf(index);
-			const bool npc = std::holds_alternative<AnswerRef>(book_.steps[index].from);
-			return std::format("{}:{}", (npc ? book_.npcs.files : book_.scripts.files)[where.file].relative, where.place.line);
+			const StepSource source = SourceOf(book_, index);
+			return std::format("{}:{}", source.name, source.line);
 		}
 
 		[[nodiscard]] std::string title(uint32_t index) const {
-			const Step& step = book_.steps[index];
-			if (!step.who.empty()) {
-				std::string names;
-				for (const std::string& name : step.who) {
-					names += (names.empty() ? "" : " or ") + name;
-				}
-				return names;
-			}
-			if (std::holds_alternative<ChestRef>(step.from)) {
-				return "Chest";
-			}
-			const ScriptBranch& branch = book_.scripts.branches[std::get<BranchRef>(step.from).branch];
-			std::string text = "Script";
-			if (!branch.triggers.empty()) {
-				const ScriptTrigger& trigger = branch.triggers.front();
-				if (trigger.kind == ScriptTrigger::Kind::ItemId) {
-					text = (trigger.step_on ? "Step on " : "Use ") + item_name_(trigger.id);
-				} else {
-					text = trigger.step_on ? "Step on a tile" : "Use something";
-				}
-			}
-			for (size_t i = 0; i < branch.targets.size(); ++i) {
-				text += (i == 0 ? " on " : " or ") + item_name_(branch.targets[i]);
-			}
-			return text;
+			return StepTitle(book_, index, item_name_);
 		}
 
 		[[nodiscard]] std::string namesOf(const QuestRow& row) const {
@@ -151,128 +97,73 @@ namespace rme::quest::samples {
 			return text;
 		}
 
-		[[nodiscard]] static std::string_view sign(Compare compare) {
-			switch (compare) {
-				case Compare::Equal:
-					return "=";
-				case Compare::NotEqual:
-					return "is not";
-				case Compare::Less:
-					return "<";
-				case Compare::LessEqual:
-					return "<=";
-				case Compare::Greater:
-					return ">";
-				case Compare::GreaterEqual:
-					return ">=";
-			}
-			return "";
-		}
-
-		[[nodiscard]] std::string needsOf(const Step& step) const {
+		[[nodiscard]] std::string detailsOf(const Quest& quest, const QuestWalks& walks, uint32_t step) const {
 			std::string text;
-			for (const std::vector<NumberTest>* tests : {&step.needs, &step.needs_before}) {
-				for (const NumberTest& test : *tests) {
-					text += std::format("{}{} {} {}", text.empty() ? "" : ", ", test.number, sign(test.compare), test.value);
-				}
-			}
-			for (const ChestItem& item : step.needs_items) {
-				text += std::format("{}{} x{}", text.empty() ? "" : ", ", item_name_(item.item), item.count);
-			}
-			for (const uint32_t item : step.lacks_items) {
-				text += std::format("{}only without {}", text.empty() ? "" : ", ", item_name_(item));
-			}
-			if (step.door) {
-				const QuestPlaces::Door& door = book_.places.doors[*step.door];
-				text += std::format("{}the door {} = {}", text.empty() ? "" : ", ", door.number, door.value);
-			}
-			return text.empty() ? "nothing" : text;
-		}
-
-		[[nodiscard]] std::string effectOf(const Move& move, const PlayState& before) const {
-			std::string text;
-			std::map<uint32_t, int64_t> changed;
-			for (const NumberChange& change : move.numbers) {
-				changed.try_emplace(change.number, change.before);
-			}
-			for (const auto& [number, old] : changed) {
-				const auto known = before.numbers.find(number);
-				text += std::format(
-					"{}{}: {} -> {}",
-					text.empty() ? "" : ", ",
-					number,
-					known == before.numbers.end() ? old : known->second,
-					move.after.numbers.at(number)
-				);
-			}
-			for (const ItemChange& change : move.items) {
-				text += std::format("{}{} {}", text.empty() ? "" : ", ", change.count > 0 ? "gives" : "takes", item_name_(change.item));
-				text += change.count > 1 || change.count < -1 ? std::format(" x{}", change.count > 0 ? change.count : -change.count) : "";
+			for (const std::string& line : DescribeStep(book_, quest, walks, step, item_name_).lines) {
+				text += (text.empty() ? "" : "; ") + line;
 			}
 			return text;
 		}
 
 		[[nodiscard]] std::string walk(const Quest& quest, const Walk& walk, size_t index, size_t count) const {
-			std::string text = std::format("\nWalk {} of {}, {} moves", index + 1, count, walk.moves.size());
-			std::string first;
-			for (const auto& [number, value] : walk.given.numbers) {
-				std::string from;
-				for (const uint32_t step : value == 0 ? std::vector<uint32_t>() : StepsThatSet(book_, number, value)) {
-					const std::string one = title(step);
-					if (!from.contains(one)) {
-						from += (from.empty() ? ", from " : " or ") + one;
-					}
-				}
-				first += std::format("{}{} = {}{}", first.empty() ? "" : "; ", number, value, from);
-			}
-			const PlayerFacts& facts = walk.given.facts;
-			static constexpr std::string_view VOCATIONS[] = {"no vocation", "knight", "paladin", "sorcerer", "druid"};
-			if (facts != PlayerFacts()) {
-				first += std::format(
-					"{}{}{}{}",
-					first.empty() ? "" : ", ",
-					VOCATIONS[static_cast<size_t>(facts.vocation)],
-					facts.male ? "" : ", female",
-					facts.promoted ? "" : ", not promoted"
-				);
-			}
-			text += first.empty() ? "\n" : std::format(", needs first: {}\n", first);
+			const std::string given = GivenText(book_, walk.given, item_name_);
+			std::string text
+				= std::format("\nWalk {} of {}, {} moves{}{}\n", index + 1, count, walk.moves.size(), given.empty() ? "" : ", ", given);
 			if (index > 0 && walk.same_as_first > 0) {
 				text += std::format("  (the first {} moves are those of walk 1)\n", walk.same_as_first);
 			}
 			for (size_t i = index > 0 ? walk.same_as_first : 0; i < walk.moves.size();) {
-				size_t end = i + 1;
-				while (end < walk.moves.size() && walk.moves[end].step == walk.moves[i].step) {
-					++end;
+				const WalkedMove& move = walk.moves[i];
+				std::vector<const WalkedMove*> same;
+				for (size_t next = i; next < walk.moves.size() && walk.moves[next].step == move.step; ++next) {
+					same.push_back(&walk.moves[next]);
 				}
-				Move move = walk.moves[i];
-				move.after = walk.moves[end - 1].after;
-				std::string say;
-				for (const std::string& said : move.said) {
-					say += (say.empty() ? "say: " : ", ") + said;
-				}
+				const std::string said = SaidText(move);
 				text += std::format(
 					"{:>5}. [{}] {}{}{}\n         {}{}{}\n",
 					i + 1,
 					rowOf(quest, move.step),
 					title(move.step),
-					end > i + 1 ? std::format(" x{}", end - i) : "",
-					say.empty() ? "" : "  " + say,
-					effectOf(move, i == 0 ? PlayState() : walk.moves[i - 1].after),
+					same.size() > 1 ? std::format(" x{}", same.size()) : "",
+					said.empty() ? "" : "  " + said,
+					EffectText(same, item_name_),
 					move.certain ? "  " : "  (see script)  ",
 					place(move.step)
 				);
-				i = end;
+				i += same.size();
+			}
+			return text;
+		}
+
+		/// The boxes of the window as text.
+		[[nodiscard]] std::string flow(const Quest& quest, const QuestWalks& walks) const {
+			std::string text = "\nFlow\n";
+			for (const FlowRow& row : BuildFlow(book_, quest, walks, item_name_)) {
+				text += "  " + row.name + "\n";
+				for (const FlowLane& lane : row.lanes) {
+					text += lane.label.empty() ? "" : "    (" + lane.label + ")\n";
+					for (const FlowBox& box : lane.boxes) {
+						text += std::format(
+							"    {} [{}{}{}] {} | {}\n",
+							box.beside         ? "+"
+								: lane.ordered ? ">"
+											   : " ",
+							box.title,
+							box.times > 1 ? std::format(" x{}", box.times) : "",
+							box.certain ? "" : ", see script",
+							box.line,
+							box.effect
+						);
+					}
+				}
 			}
 			return text;
 		}
 
 		static std::string rowOf(const Quest& quest, uint32_t step) {
 			for (const QuestRow& row : quest.rows) {
-				for (const uint32_t one : row.steps) {
-					if (one == step) {
-						return join(row.numbers);
-					}
+				if (std::ranges::contains(row.steps, step)) {
+					return RowTitle(row);
 				}
 			}
 			return "";

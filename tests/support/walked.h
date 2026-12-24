@@ -1,0 +1,66 @@
+#ifndef RME_TESTS_SUPPORT_WALKED_H_
+#define RME_TESTS_SUPPORT_WALKED_H_
+
+#include "quest/quest_walk.h"
+#include "support/quest_samples.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <variant>
+#include <vector>
+
+// Small quests with the walks through them.
+namespace rme::quest::samples {
+
+	inline const std::string HELLO = rule("{ situation = \"address\" }," + words("hi$"), "{ say = \"Hello.\" }");
+	/// The NPC turns away.
+	inline const std::string END = "{ idle = true },";
+
+	/// A quest and the walks through it. The quest is the one with this number.
+	struct Walked {
+		QuestBook book;
+		QuestWalks walks;
+
+		Walked(const Sample& sample, uint32_t number) : book(sample.book()) {
+			REQUIRE(QuestOf(book, number));
+			walks = WalkQuest(book, quest(number), {});
+		}
+
+		[[nodiscard]] const Quest& quest(uint32_t number) const {
+			return *QuestOf(book, number);
+		}
+		[[nodiscard]] uint32_t step(uint32_t rule, const std::string& npc = "Kevin") const {
+			const auto index = stepOf(book, npc, rule);
+			REQUIRE(index);
+			return *index;
+		}
+		[[nodiscard]] std::vector<uint32_t> steps(size_t walk = 0) const {
+			std::vector<uint32_t> all;
+			for (const WalkedMove& move : walks.walks.at(walk).moves) {
+				all.push_back(move.step);
+			}
+			return all;
+		}
+		[[nodiscard]] uint32_t firstChest() const {
+			for (uint32_t i = 0; i < book.steps.size(); ++i) {
+				if (std::holds_alternative<ChestRef>(book.steps[i].from)) {
+					return i;
+				}
+			}
+			FAIL("no chest");
+			return 0;
+		}
+	};
+
+	inline Sample kevin(const std::string& rules) {
+		Sample sample;
+		sample.server.npc("Kevin", HELLO + rules);
+		return sample;
+	}
+
+} // namespace rme::quest::samples
+
+#endif // RME_TESTS_SUPPORT_WALKED_H_

@@ -1,0 +1,89 @@
+//////////////////////////////////////////////////////////////////////
+// This file is part of Remere's Map Editor
+//////////////////////////////////////////////////////////////////////
+
+#ifndef RME_QUEST_QUEST_FLOW_H_
+#define RME_QUEST_QUEST_FLOW_H_
+
+#include "quest/quest_words.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <string>
+#include <vector>
+
+// The boxes that show a quest, and where they stand in a window.
+namespace rme::quest {
+
+	struct FlowBox {
+		uint32_t step = 0;
+		/// How often a player does it before the next box of the row.
+		uint32_t times = 1;
+		std::string title;
+		/// What to say.
+		std::string line;
+		std::string effect;
+		/// It was already possible before the box to its left.
+		bool beside = false;
+		/// False: no walk reaches it, or the search stopped before.
+		bool reached = true;
+		/// False: a part of it can only be seen in the script.
+		bool certain = true;
+	};
+
+	struct FlowLane {
+		/// Empty, "or", "needs first: ...", "not reached", "search stopped" or "see script".
+		std::string label;
+		std::vector<FlowBox> boxes;
+		/// False: nobody knows in which order its steps come.
+		bool ordered = true;
+	};
+
+	struct FlowRow {
+		/// Index into Quest::rows.
+		uint32_t row = 0;
+		std::string name;
+		std::vector<FlowLane> lanes;
+	};
+
+	/// Rows in the order in which a player gets to them. A walk gets a lane only for what the walks before it did not show.
+	[[nodiscard]] std::vector<FlowRow>
+	BuildFlow(const QuestBook& book, const Quest& quest, const QuestWalks& walks, const ItemName& item_name);
+
+	struct FlowSizes {
+		float box_width = 0;
+		float box_height = 0;
+		float gap = 0;
+		float row_gap = 0;
+		float title_height = 0;
+		float label_height = 0;
+		float margin = 0;
+	};
+
+	struct FlowArea {
+		size_t row = 0;
+		size_t lane = 0;
+		size_t box = 0;
+		float x = 0;
+		float y = 0;
+		float width = 0;
+		float height = 0;
+	};
+
+	struct FlowPicture {
+		/// In the order of rows, lanes and boxes.
+		std::vector<FlowArea> boxes;
+		/// Where the title of each row begins. The label of a lane stands right above its first box.
+		std::vector<float> row_tops;
+		float height = 0;
+	};
+
+	/// Lanes that are too long for the width go on in the next line.
+	[[nodiscard]] FlowPicture LayOutFlow(std::span<const FlowRow> rows, float width, const FlowSizes& sizes);
+	/// The box at this point, or nullptr.
+	[[nodiscard]] const FlowArea* BoxAt(const FlowPicture& picture, float x, float y);
+
+} // namespace rme::quest
+
+#endif // RME_QUEST_QUEST_FLOW_H_

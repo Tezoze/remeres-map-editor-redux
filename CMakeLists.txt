@@ -399,10 +399,12 @@ set(RME_QUEST_SOURCES
 	source/quest/npc_answer.cpp
 	source/quest/npc_dialogue.cpp
 	source/quest/npc_links.cpp
+	source/quest/quest_flow.cpp
 	source/quest/quest_graph.cpp
 	source/quest/quest_moves.cpp
 	source/quest/quest_scripts.cpp
 	source/quest/quest_walk.cpp
+	source/quest/quest_words.cpp
 	source/quest/script_condition.cpp
 	source/quest/server_files.cpp
 	source/io/tfs_rust_data.cpp
@@ -413,12 +415,14 @@ function(rme_add_quest_test target)
 endfunction()
 rme_add_quest_test(test_npc_answer)
 rme_add_quest_test(test_npc_dialogue)
+rme_add_quest_test(test_quest_flow)
 rme_add_quest_test(test_quest_graph)
 rme_add_quest_test(test_quest_names)
 target_sources(test_quest_names PRIVATE source/quest/quest_names.cpp source/editor/persistence/save_guard.cpp)
 target_link_libraries(test_quest_names PRIVATE nlohmann_json::nlohmann_json)
 rme_add_quest_test(test_quest_scripts)
 rme_add_quest_test(test_quest_walk)
+rme_add_quest_test(test_quest_words)
 foreach(target test_npc_dialogue test_quest_scripts)
 	add_test(NAME ${target}_real COMMAND ${target} "[real]")
 	set_tests_properties(${target}_real PROPERTIES SKIP_RETURN_CODE 4)

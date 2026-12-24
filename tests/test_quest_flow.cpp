@@ -1,0 +1,263 @@
+#include "quest/quest_flow.h"
+#include "support/walked.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <cstdint>
+#include <format>
+#include <string>
+#include <vector>
+
+using namespace rme::quest;
+using namespace rme::quest::samples;
+
+namespace {
+
+	const std::string ARROW = "\xE2\x86\x92";
+
+	std::vector<FlowRow> flowOf(const Walked& walked, uint32_t number) {
+		return BuildFlow(walked.book, walked.quest(number), walked.walks, [](uint32_t item) { return std::format("item {}", item); });
+	}
+
+	std::vector<std::string> linesOf(const FlowLane& lane) {
+		std::vector<std::string> lines;
+		for (const FlowBox& box : lane.boxes) {
+			lines.push_back(box.line);
+		}
+		return lines;
+	}
+
+	std::vector<std::string> labelsOf(const FlowRow& row) {
+		std::vector<std::string> labels;
+		for (const FlowLane& lane : row.lanes) {
+			labels.push_back(lane.label);
+		}
+		return labels;
+	}
+
+	/// One row for each list, one lane for each number of boxes in it.
+	std::vector<FlowRow> rowsOf(const std::vector<std::vector<size_t>>& rows) {
+		std::vector<FlowRow> flow;
+		for (const std::vector<size_t>& lanes : rows) {
+			FlowRow& row = flow.emplace_back();
+			for (const size_t boxes : lanes) {
+				row.lanes.push_back({.label = row.lanes.empty() ? "" : "or", .boxes = std::vector<FlowBox>(boxes)});
+			}
+		}
+		return flow;
+	}
+
+	constexpr FlowSizes SIZES{
+		.box_width = 100,
+		.box_height = 40,
+		.gap = 10,
+		.row_gap = 30,
+		.title_height = 20,
+		.label_height = 15,
+		.margin = 0,
+	};
+
+	using Lines = std::vector<std::string>;
+
+} // namespace
+
+TEST_CASE("boxes_stand_in_the_order_of_the_walk", "[flow]") {
+	const Walked walked(
+		kevin(rule(words("b") + asks(40, "=", 1), sets(40, 2)) + rule(words("a") + asks(40, "=", 0), sets(40, 1) + gives("5"))),
+		40
+	);
+	const std::vector<FlowRow> flow = flowOf(walked, 40);
+	REQUIRE(flow.size() == 1);
+	CHECK(flow[0].name == "Number 40");
+	REQUIRE(flow[0].lanes.size() == 1);
+	const FlowLane& lane = flow[0].lanes[0];
+	CHECK(lane.label.empty());
+	CHECK(lane.ordered);
+	CHECK(linesOf(lane) == Lines{"say: hi, a", "say: hi, b"});
+	CHECK(lane.boxes[0].step == walked.step(2));
+	CHECK(lane.boxes[0].title == "Kevin");
+	CHECK(lane.boxes[1].effect == std::format("40: 1 {} 2", ARROW));
+}
+
+TEST_CASE("repeats_become_one_box", "[flow]") {
+	const Walked walked(
+		kevin(rule(
+			words("bones") + asks(234, "<", 20),
+			"{ setQuestValue = { id = 234, value = { binary = { op = \"+\", lhs = { questValue = 234 }, rhs = 1 } } } }"
+		)),
+		234
+	);
+	const std::vector<FlowRow> flow = flowOf(walked, 234);
+	REQUIRE(flow.at(0).lanes.at(0).boxes.size() == 1);
+	CHECK(flow[0].lanes[0].boxes[0].times == 20);
+	CHECK(flow[0].lanes[0].boxes[0].effect == std::format("234: 0 {} 20", ARROW));
+}
+
+TEST_CASE("rows_stand_in_the_order_of_their_first_move", "[flow]") {
+	Sample sample = kevin(
+		rule(words("a") + asks(50, "=", 0), sets(50, 1)) + rule(words("b") + asks(50, "=", 1) + asks(40, "=", 0), sets(40, 1))
+		+ rule(words("c") + asks(40, "=", 1) + asks(50, "=", 9), sets(30, 1))
+	);
+	const Walked walked(sample, 40);
+	const std::vector<FlowRow> flow = flowOf(walked, 40);
+	REQUIRE(flow.size() == 3);
+	CHECK(flow[0].name == "Number 50");
+	CHECK(flow[1].name == "Number 40");
+	// Nobody gets there.
+	CHECK(flow[2].name == "Number 30");
+	CHECK(walked.quest(40).rows[flow[0].row].numbers.front() == 50);
+}
+
+TEST_CASE("branch_gets_its_own_lane", "[flow]") {
+	const Walked walked(
+		kevin(
+			rule(words("start") + asks(9, "=", 0), sets(9, 1)) + rule(words("yes") + asks(9, "=", 1), sets(9, 2))
+			+ rule(words("no") + asks(9, "=", 1), sets(9, 3)) + rule(words("good") + asks(9, "=", 2), sets(9, 4))
+			+ rule(words("bad") + asks(9, "=", 3), sets(9, 5))
+		),
+		9
+	);
+	const std::vector<FlowRow> flow = flowOf(walked, 9);
+	REQUIRE(flow.at(0).lanes.size() == 2);
+	CHECK(labelsOf(flow[0]) == Lines{"", "or"});
+	CHECK(linesOf(flow[0].lanes[0]) == Lines{"say: hi, start", "say: hi, yes", "say: hi, good"});
+	// What both have in common is shown once.
+	CHECK(linesOf(flow[0].lanes[1]) == Lines{"say: hi, no", "say: hi, bad"});
+}
+
+TEST_CASE("other_result_of_a_chance_is_shown", "[flow]") {
+	const Walked walked(
+		kevin(
+			rule(words("smell") + asks(41, "=", 0), "{ setQuestValue = { id = 41, value = { random = { 1, 2 } } } }")
+			+ rule(words("one") + asks(41, "=", 1), sets(41, 9)) + rule(words("two") + asks(41, "=", 2), sets(41, 9))
+		),
+		41
+	);
+	const std::vector<FlowRow> flow = flowOf(walked, 41);
+	REQUIRE(flow.at(0).lanes.size() == 2);
+	CHECK(flow[0].lanes[0].boxes.at(0).effect == std::format("41: 0 {} 1", ARROW));
+	CHECK(flow[0].lanes[1].boxes.at(0).effect == std::format("41: 0 {} 2", ARROW));
+}
+
+TEST_CASE("needs_first_is_named", "[flow]") {
+	Sample sample;
+	const auto greets = [](int value) { return rule(GREETING + words("hi$") + asks(278, "=", value), ""); };
+	sample.server.npc(
+		"Kevin",
+		greets(2) + greets(3) + rule(words("a") + asks(278, "=", 2), sets(40, 1)) + rule(words("a") + asks(278, "=", 3), sets(40, 2))
+	);
+	sample.server.npc("Umar", HELLO + rule(words("pass"), sets(278, 2)));
+	sample.corrections.apart = {{40}, {278}};
+	const Walked walked(sample, 40);
+	const std::vector<FlowRow> flow = flowOf(walked, 40);
+	CHECK(labelsOf(flow.at(0)) == Lines{"needs first: 278 = 2, from Umar", "needs first: 278 = 3"});
+}
+
+TEST_CASE("branch_with_the_same_needs_says_or", "[flow]") {
+	const std::string opened = asks(327, "=", 1);
+	Sample sample = kevin(
+		rule(words("yes") + opened + asks(9, "=", 0), sets(9, 2)) + rule(words("no") + opened + asks(9, "=", 0), sets(9, 3))
+		+ rule(words("good") + asks(9, "=", 2), sets(9, 4)) + rule(words("bad") + asks(9, "=", 3), sets(9, 5))
+	);
+	const std::vector<FlowRow> flow = flowOf(Walked(sample, 9), 9);
+	CHECK(labelsOf(flow.at(0)) == Lines{"needs first: 327 = 1", "or"});
+}
+
+TEST_CASE("possible_at_once_stands_beside", "[flow]") {
+	Walked walked(
+		kevin(
+			rule(words("a") + asks(41, "=", 0), sets(41, 1) + sets(40, 1)) + rule(words("b") + asks(42, "=", 0), sets(42, 1) + sets(40, 1))
+			+ rule(words("c") + asks(41, "=", 1) + asks(42, "=", 1), sets(40, 5))
+		),
+		40
+	);
+	walked.book.quests.front().rows = {{.numbers = {40, 41, 42}, .steps = walked.quest(40).steps, .name = "All"}};
+	const std::vector<FlowRow> flow = flowOf(walked, 40);
+	REQUIRE(flow.size() == 1);
+	const std::vector<FlowBox>& boxes = flow[0].lanes.at(0).boxes;
+	REQUIRE(boxes.size() == 3);
+	CHECK_FALSE(boxes[0].beside);
+	CHECK(boxes[1].beside);
+	CHECK_FALSE(boxes[2].beside);
+}
+
+TEST_CASE("unreached_is_last", "[flow]") {
+	Walked walked(
+		kevin(rule(words("uniform") + asks(232, "=", 6), sets(232, 7) + gives("5")) + rule(words("a") + asks(232, "=", 0), sets(232, 1))),
+		232
+	);
+	std::vector<FlowRow> flow = flowOf(walked, 232);
+	REQUIRE(flow.at(0).lanes.size() == 2);
+	CHECK(labelsOf(flow[0]) == Lines{"", "not reached"});
+	CHECK(flow[0].lanes[0].boxes.at(0).reached);
+	CHECK_FALSE(flow[0].lanes[1].ordered);
+	const FlowBox& box = flow[0].lanes[1].boxes.at(0);
+	CHECK_FALSE(box.reached);
+	CHECK(box.step == walked.step(1));
+	CHECK(box.line.empty());
+	CHECK(box.effect == "sets 232 to 7, gives item 5");
+
+	walked.walks.complete = false;
+	flow = flowOf(walked, 232);
+	CHECK(flow[0].lanes[1].label == "search stopped");
+}
+
+TEST_CASE("computed_step_is_shown", "[flow]") {
+	Sample sample = kevin(rule(words("a") + asks(40, "=", 0), sets(40, 1)));
+	sample.server.script("tune.lua", onUse("id(9)", "player:setStorageValue(40, x and 1 or 0)"));
+	const std::vector<FlowRow> flow = flowOf(Walked(sample, 40), 40);
+	CHECK(labelsOf(flow.at(0)) == Lines{"", "see script"});
+	const FlowBox& box = flow[0].lanes[1].boxes.at(0);
+	CHECK_FALSE(box.certain);
+	CHECK(box.reached);
+}
+
+TEST_CASE("rows_wrap", "[flow]") {
+	const FlowPicture wide = LayOutFlow(rowsOf({{5}}), 1000, SIZES);
+	const FlowPicture narrow = LayOutFlow(rowsOf({{5}}), 350, SIZES);
+	REQUIRE(narrow.boxes.size() == 5);
+	// Three, then two.
+	CHECK(narrow.boxes[2].y == narrow.boxes[0].y);
+	CHECK(narrow.boxes[2].x == 220);
+	CHECK(narrow.boxes[3].x == narrow.boxes[0].x);
+	CHECK(narrow.boxes[3].y == narrow.boxes[0].y + 50);
+	CHECK(narrow.height == wide.height + 50);
+	// Exactly wide enough.
+	CHECK(LayOutFlow(rowsOf({{5}}), 540, SIZES).height == wide.height);
+	CHECK(LayOutFlow(rowsOf({{5}}), 539, SIZES).height == wide.height + 50);
+}
+
+TEST_CASE("one_box_wider_than_the_window", "[flow]") {
+	for (const float width : {60.0F, 0.0F, -5.0F}) {
+		const FlowPicture picture = LayOutFlow(rowsOf({{3}}), width, SIZES);
+		REQUIRE(picture.boxes.size() == 3);
+		CHECK(picture.boxes[1].x == picture.boxes[0].x);
+		CHECK(picture.boxes[2].y > picture.boxes[1].y);
+	}
+}
+
+TEST_CASE("labels_and_rows_have_room", "[flow]") {
+	FlowSizes sizes = SIZES;
+	sizes.margin = 8;
+	const FlowPicture picture = LayOutFlow(rowsOf({{1, 1}, {1}}), 500, sizes);
+	CHECK(picture.row_tops == std::vector<float>{8, 163});
+	CHECK(picture.boxes[0].x == 8);
+	CHECK(picture.boxes[0].y == 28);
+	// The gap, then the label "or".
+	CHECK(picture.boxes[1].y == 28 + 40 + 10 + 15);
+	CHECK(picture.boxes[2].row == 1);
+	CHECK(picture.boxes[2].y == 183);
+	CHECK(picture.height == 183 + 40 + 8);
+	CHECK(LayOutFlow({}, 500, sizes).height == 16);
+}
+
+TEST_CASE("finds_the_box_under_the_pointer", "[flow]") {
+	const FlowPicture picture = LayOutFlow(rowsOf({{2}, {1, 1}}), 500, SIZES);
+	const FlowArea& last = picture.boxes.back();
+	REQUIRE(BoxAt(picture, last.x + 1, last.y + 1) == &last);
+	CHECK(last.row == 1);
+	CHECK(last.lane == 1);
+	CHECK(BoxAt(picture, picture.boxes[0].x + 100, picture.boxes[0].y) == nullptr);
+	CHECK(BoxAt(picture, picture.boxes[1].x, picture.boxes[1].y) == &picture.boxes[1]);
+	CHECK(BoxAt(picture, 50, 5) == nullptr);
+}

@@ -31,8 +31,8 @@ Branch `feature/quest-window`, cut from `feature/tfs-rust-maps` at `5ee696ae`.
 | 6 Steps, quests and rows | done: `test_quest_graph` |
 | 7 The pretend player, and the first look | done: `test_quest_walk`, `test_quest_real`. The user's answers are built in |
 | 8 Names and corrections | done: `test_quest_names` |
-| 9 Boxes, words and places | next |
-| 10 The window | open |
+| 9 Boxes, words and places | done: `test_quest_words`, `test_quest_flow`; the report shows the boxes of the real quests under "Flow" |
+| 10 The window | next |
 
 ## How to run it
 
@@ -85,10 +85,18 @@ The Python prototype of the plan's rules, made by the plan reviewer, is in `.sup
 - Task 8: rejoining a part that was taken out keeps both wishes when only one side was taken out by hand. The result is right, and dropping "apart" could bring along numbers that were never joined. Cost if wrong: one list too many in the file.
 - Task 8: a field of the wrong kind is an error that names the field (`quests[1].number`), like a damaged file. A file without `version` is refused too.
 - Task 8: when the data folder is gone, saving fails. Only the folder `editor` is made.
+- Task 9: new file `quest_words` for every text (titles, effects, details), beside `quest_flow` for boxes and layout. The text report uses both, so it shows what the window will show.
+- Task 9: `FlowLane::ordered` is false for steps of no walk. They get lanes of their own at the end of the row, "see script", "not reached" or "search stopped", because an arrow to them would claim an order nobody knows.
+- Task 9: a later walk shows a step again only when chance led it to another value, the same rule by which the search for walks counts something as new.
+- Task 9: a step shared by more than two NPCs is titled "Angus or 2 others"; `StepText::shared_with` lists every NPC that uses the file.
+- Task 9: a script that names no place says "the script names no place", not "not on this map": the item can be used anywhere.
+- Task 9: `StepText` holds a `StepSource` with the full path for opening the file, and the name with its version folder for showing it.
 
 ## Notes for the next task
 
-- "Needs first" gets its "from ..." out of `StepsThatSet` (`quest_graph.h`). The text report shows it; Task 9 has to show it in the lane label and in the details.
+- Draw an arrow between boxes only when the lane is `ordered` and the right box is not `beside`; "+" when it is. The label of a lane goes right above its first box, `label_height` tall.
+- `RowTitle` is already in `FlowRow::name`. For a single chest call `DescribeStep` with an empty `Quest` and empty `QuestWalks`.
+- All texts are UTF-8 with an arrow and a multiplication sign: use `wxString::FromUTF8`, and look whether the NanoVG font has both.
 - For Task 10: pass `Quest::numbers` and `QuestRow::numbers` to `QuestNames`. After `Failed` or `ChangedByOthers` the wish is still in the object but not in the file. "Read again" means `Load` once more.
 - `tools/arch/build.sh` output: look at the exit code, not only for the word "error".
 

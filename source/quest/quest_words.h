@@ -1,0 +1,61 @@
+//////////////////////////////////////////////////////////////////////
+// This file is part of Remere's Map Editor
+//////////////////////////////////////////////////////////////////////
+
+#ifndef RME_QUEST_QUEST_WORDS_H_
+#define RME_QUEST_QUEST_WORDS_H_
+
+#include "quest/quest_walk.h"
+
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <span>
+#include <string>
+#include <vector>
+
+// Says in words what quests and their steps are. All texts are UTF-8.
+namespace rme::quest {
+
+	using ItemName = std::function<std::string(uint32_t item)>;
+
+	/// The name the user gave, else "Number 47" or "Numbers 227 to 251".
+	[[nodiscard]] std::string QuestTitle(const Quest& quest);
+	[[nodiscard]] std::string RowTitle(const QuestRow& row);
+
+	/// "Kevin", "Chest", "Use crowbar on mailbox" or "Step on a tile".
+	[[nodiscard]] std::string StepTitle(const QuestBook& book, uint32_t step, const ItemName& item_name);
+	/// "say: hi, mission, yes", or empty.
+	[[nodiscard]] std::string SaidText(const Move& move);
+	/// What moves of one step change together, such as "234: 0 → 20, gives present".
+	[[nodiscard]] std::string EffectText(std::span<const WalkedMove* const> moves, const ItemName& item_name);
+	/// What the step does by itself, such as "sets 227 to 5" and "gives present".
+	[[nodiscard]] std::vector<std::string> StepEffects(const QuestBook& book, uint32_t step, const ItemName& item_name);
+	/// "needs first: 278 = 2, from Umar", or empty when nothing is given.
+	[[nodiscard]] std::string GivenText(const QuestBook& book, const Given& given, const ItemName& item_name);
+
+	/// A script sets a number to a value it computes, so no walk can include the step.
+	[[nodiscard]] bool IsComputed(const Step& step);
+
+	struct StepSource {
+		std::filesystem::path path;
+		/// As in the data folder, such as "versions/860/npc/scripts/kroox.lua".
+		std::string name;
+		uint32_t line = 0;
+	};
+	[[nodiscard]] StepSource SourceOf(const QuestBook& book, uint32_t step);
+
+	struct StepText {
+		std::string title;
+		std::vector<std::string> lines;
+		StepSource source;
+		/// Every NPC that uses the file, when several do.
+		std::vector<std::string> shared_with;
+	};
+	/// `quest` and `walks` are empty for a single chest.
+	[[nodiscard]] StepText
+	DescribeStep(const QuestBook& book, const Quest& quest, const QuestWalks& walks, uint32_t step, const ItemName& item_name);
+
+} // namespace rme::quest
+
+#endif // RME_QUEST_QUEST_WORDS_H_
