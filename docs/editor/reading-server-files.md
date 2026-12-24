@@ -14,7 +14,7 @@ Do:
 - Show `problems`, `unreadable` and `certain == false` to the user. A gap that nobody sees is worse than a gap.
 - Pass a `std::stop_token` when reading in the background. `FindQuestPlaces` needs the map and belongs to the main thread.
 Don't:
-- Don't write to the server folder from here.
+- Don't write to the server folder from here. Only `QuestNames` (`quest_names.h`) does, and only `<data>/editor/quests.json`.
 - Don't show or log the content of `config.lua`; it holds the database password.
 - Don't include `map_quest_places.h` where `quest_places.h` is enough: it needs the whole editor.
 

@@ -30,8 +30,8 @@ Branch `feature/quest-window`, cut from `feature/tfs-rust-maps` at `5ee696ae`.
 | 5 Chests, scripts and places | done: `test_quest_scripts`, `test_map_quest_places`; every quest value in the real scripts is accounted for |
 | 6 Steps, quests and rows | done: `test_quest_graph` |
 | 7 The pretend player, and the first look | done: `test_quest_walk`, `test_quest_real`. The user's answers are built in |
-| 8 Names and corrections | next |
-| 9 Boxes, words and places | open |
+| 8 Names and corrections | done: `test_quest_names` |
+| 9 Boxes, words and places | next |
 | 10 The window | open |
 
 ## How to run it
@@ -79,10 +79,17 @@ The Python prototype of the plan's rules, made by the plan reviewer, is in `.sup
 - After the user's answers: a number that NPCs ask for **in their greeting** joins the quest these NPCs work for. Only when it is no quest with other numbers, something sets it, and all NPCs that greet by it and change something work for one quest. That brings 218, 278 and 285 to the Djinns without naming any number in the code. It also brings 222 (Markwin calls his guards) to Postman, which is the same thing as 218. Cost if wrong: one "take apart" by hand (Task 8).
 - After the user's answers: a rule that only repeats the answer before it, to other words and under the same conditions ("hi" for "hello"), is one step with it (`IsOtherWording`). Otherwise every such pair gave a walk of its own.
 - After the user's answers: an answer that only changes numbers no other step has to do with (`leavesOnlyAMark`) is made when nothing else is left. Otherwise Postman began with Markwin, only because 222 is the lowest number.
+- Task 8: `nameQuest` and `hideQuest` take all numbers of the quest, not one. Joined quests can have several entries, and only the one that counts may be changed; otherwise a new name would have no effect or a hidden quest would come back. Cost if wrong: none for the file.
+- Task 8: `takeApart` takes the numbers of the quest as well. Without them the rest of a joined quest would fall apart when the number that joined it is taken out.
+- Task 8: `linkDoor` is keyed by the chest: one door per chest, several chests per door, "No door" without a door. That is what the menu of Task 10 asks for.
+- Task 8: rejoining a part that was taken out keeps both wishes when only one side was taken out by hand. The result is right, and dropping "apart" could bring along numbers that were never joined. Cost if wrong: one list too many in the file.
+- Task 8: a field of the wrong kind is an error that names the field (`quests[1].number`), like a damaged file. A file without `version` is refused too.
+- Task 8: when the data folder is gone, saving fails. Only the folder `editor` is made.
 
 ## Notes for the next task
 
 - "Needs first" gets its "from ..." out of `StepsThatSet` (`quest_graph.h`). The text report shows it; Task 9 has to show it in the lane label and in the details.
+- For Task 10: pass `Quest::numbers` and `QuestRow::numbers` to `QuestNames`. After `Failed` or `ChangedByOthers` the wish is still in the object but not in the file. "Read again" means `Load` once more.
 - `tools/arch/build.sh` output: look at the exit code, not only for the word "error".
 
 - `tests/support/quest_samples.h` holds a server folder in memory for tests.
