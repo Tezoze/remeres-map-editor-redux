@@ -27,7 +27,7 @@ Part 1, reading, checks, talks and reload, is finished: commit `26f9c9fb` on `fe
 |---|---|---|---|
 | 1 | Reading, checks, talks, `/reload quests`, `--check-data` | server | done, not yet tried in the game |
 | 2 | Quest log for 8.0 and 8.60 | server | done, `30ec0fd4`, not yet tried in the game |
-| 3 | Use, chest, door, walk | server | **next**, needs a plan |
+| 3 | Use, chest, door, walk | server | done after [its plan](2026-12-24-quest-files-part-3.md), `95f25802`, not yet tried in the game |
 | 4 | "The Governor's Daughter", the errand and "peg leg", for 8.60 | server | needs 2 and 3 |
 | 5 | The window shows, checks and plays quest files | editor | |
 | 6 | The window writes them, with undo | editor | |
@@ -49,13 +49,20 @@ Part 1, reading, checks, talks and reload, is finished: commit `26f9c9fb` on `fe
 Checked: 3421 server tests, clippy, fmt; `--check-data` finds nothing for 7.72, 8.0 and 8.60; a fresh reviewer approved it. Not checked: a real client. The limits of 49, 37 and 199 characters come from the 8.60 client and are assumed for 8.0.
 With `data/quests/own/key.lua` in the folder, the test `shipped_quest_files_are_right` fails, because 7.72 has no Eleonore. Move the file away for a test run.
 
-**Before part 3:**
+**Part 3, places** is commit `95f25802` in the same worktree, on top of `30ec0fd4`, not pushed. The code is in `core/src/quest_steps/` (which step, room and weight, doing it), `core/src/quest_place_checks.rs` (places against the map) and `content/src/quest_files/{places,shut}.rs`. `GameWorld::install_quest_files` sets the table of places.
+Checked: 3467 server tests, clippy, fmt; `--check-data` finds nothing for 7.72, 8.0 and 8.60. A fresh reviewer found one real gap (a mistake such as forgotten braces opened the doors of the file) and some small ones; they are repaired, each with a test where one was possible. Not checked: a real client.
+Decided while building:
 
-1. The owner tries parts 1 and 2 together. `data/quests/own/key.lua` in the worktree is the example of the guide, left out of the commit on purpose. It works on 8.60 only, where Eleonore is. The worktree has no `config.lua`; it needs one with a test database.
-2. When the Isles thread has committed, bring `feature/quest-files` up to date with it. At the latest before part 4.
-3. Write the plan of part 3 and have it approved. Read "How places work" in the design first.
+- A tile whose step cannot run (no room, too heavy) sends the player back to where they came from.
+- Rings that change when worn go into the bag first, as elsewhere in the server.
+- Whatever the mistake in a file is, every door and chest that can be read in it stays shut.
 
-**For part 3:** `use`, `chest`, `door` and `walk` still say "not supported yet" (`LATER` in `quest_files/parse.rs`). `GameWorld::install_quest_files` in `core/src/quest_files.rs` is the one place that sets quests and log, at the start and after a reload; the table of places belongs there too.
+Known and left: a teleporter that leads straight onto a barrier can leave a player standing on it. The guide says so.
+
+**Before part 4:**
+
+1. The owner tries parts 1 to 3 together. `data/quests/own/key.lua` in the worktree is the example of the guide, left out of the commit on purpose. It works on 8.60 only, where Eleonore is. The worktree has no `config.lua`; it needs one with a test database.
+2. When the Isles thread has committed, bring `feature/quest-files` up to date with it.
 
 The page for people who write quests is `docs/QUEST_FILES.md` in the server. `.gitignore` there hides new files in `docs/` unless they are named in it.
 
