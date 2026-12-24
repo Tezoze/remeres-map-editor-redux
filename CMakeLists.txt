@@ -379,6 +379,9 @@ target_compile_definitions(test_saved_clients_store PRIVATE RME_SOURCE_DIR="${CM
 # --- Unit tests for finding the TFS-RUST server folder of a map and its item changes ---
 rme_add_catch2_test(test_tfs_rust_data tests/test_tfs_rust_data.cpp source/io/tfs_rust_data.cpp)
 
+# --- Unit tests for reading the Lua files of a TFS-RUST server as text ---
+rme_add_catch2_test(test_lua_reader tests/test_lua_reader.cpp source/quest/lua_reader.cpp)
+
 # --- Unit tests for the size of a house in the file of a TFS-RUST map ---
 rme_add_catch2_test(test_house_size tests/test_house_size.cpp)
 
