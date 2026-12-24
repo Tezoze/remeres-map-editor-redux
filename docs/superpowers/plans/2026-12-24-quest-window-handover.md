@@ -65,6 +65,7 @@ Branch `feature/quest-window`, cut from `feature/tfs-rust-maps` at `5ee696ae`. A
 | 4 Which values a number can have | done: `test_quest_values`, `test_quest_walk`, `test_quest_flow`, `test_quest_words`; the reports are the same as before |
 | 5 The checks | done: `test_quest_checks`, `finds_the_known_mistakes`; both reports have a chapter "Findings" |
 | 6 The list of findings | done: `test_quest_checks`, `test_quest_loader`; tried by hand, see below |
+| 7 The game | done: `test_quest_play`, `test_quest_flow`, `every_walk_can_be_played`, `postman_can_be_played` |
 
 ## How to run it
 
@@ -150,6 +151,9 @@ The Python prototype of the plan's rules, made by the plan reviewer, is in `.sup
 - Task 6: `GroupFindings` does not take the book, because it needs nothing from it. A `FindingGroup` has a kind, so that the window knows which one holds the hints.
 - Task 6: a line begins with what stands at its place, such as "Door: 252 is asked for, but nothing sets it". A hint has one line for the whole quest, not one for each place.
 - Task 6: below the list stands the whole text of the selected line, because a list of items can be longer than the window is wide.
+- Task 7: `Missing` says itself what each number is now. A value can come from the player, from what is given first or from nowhere, and only the game knows which. `MissingText` therefore needs neither the state nor the book.
+- Task 7: a script asks for a number that nothing has set: "now not set" instead of -1.
+- Task 7: `Missing::items` also names the item that is used on something, such as a key.
 
 ## What was tried by hand (step 7)
 

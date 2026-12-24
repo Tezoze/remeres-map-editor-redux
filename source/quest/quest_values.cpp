@@ -91,7 +91,7 @@ namespace rme::quest {
 		std::vector<Need> needs;
 		for (const std::vector<NumberTest>* tests : {&step.needs, &step.needs_before}) {
 			for (const NumberTest& test : *tests) {
-				needs.push_back({.test = test, .not_set = not_set});
+				needs.push_back({.test = test, .not_set = not_set, .door = std::nullopt});
 			}
 		}
 		if (step.door) {
@@ -99,6 +99,7 @@ namespace rme::quest {
 			needs.push_back({
 				.test = {.number = door.number, .compare = Compare::Equal, .value = door.value},
 				.not_set = NOT_SET_FOR_NPCS,
+				.door = step.door,
 			});
 		}
 		return needs;

@@ -217,6 +217,21 @@ namespace rme::quest {
 		return FlowBuilder(book, quest, walks, item_name).build();
 	}
 
+	void MarkFlow(std::span<FlowRow> rows, const QuestPlay& play) {
+		std::set<uint32_t> possible;
+		for (const Move& move : play.possible()) {
+			possible.insert(move.step);
+		}
+		for (FlowRow& row : rows) {
+			for (FlowLane& lane : row.lanes) {
+				for (FlowBox& box : lane.boxes) {
+					box.done = play.timesDone(box.step);
+					box.mark = possible.contains(box.step) ? PlayMark::Possible : box.done > 0 ? PlayMark::Done : PlayMark::Waiting;
+				}
+			}
+		}
+	}
+
 	std::vector<FlowRow> SingleChests(const QuestBook& book, const ItemName& item_name) {
 		if (book.single_chests.empty()) {
 			return {};

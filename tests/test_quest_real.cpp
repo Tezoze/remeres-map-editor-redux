@@ -5,6 +5,7 @@
 #include "map/map.h"
 #include "quest/map_quest_places.h"
 #include "quest/quest_checks.h"
+#include "quest/quest_play.h"
 #include "quest/quest_walk.h"
 #include "quest/server_files.h"
 #include "support/quest_report.h"
@@ -323,6 +324,42 @@ TEST_CASE("finds_the_known_mistakes", "[.][real]") {
 	}
 	CHECK_FALSE(std::ranges::contains(findings, Finding::Kind::ChestWithoutEntry, &Finding::kind));
 	CHECK_FALSE(std::ranges::contains(findings, Finding::Kind::EntryWithoutChest, &Finding::kind));
+}
+
+TEST_CASE("every_walk_can_be_played", "[.][real]") {
+	const uint32_t version = GENERATE(772U, 860U);
+	const QuestBook& book = realServer().book(version);
+	INFO(version);
+	for (const Quest& quest : book.quests) {
+		const QuestWalks walks = WalkQuest(book, quest, {});
+		for (const Walk& walk : walks.walks) {
+			QuestPlay play(book, quest, walk.given);
+			for (size_t i = 0; i < walk.moves.size(); ++i) {
+				const WalkedMove& wanted = walk.moves[i];
+				const auto move = std::ranges::find_if(play.possible(), [&](const Move& one) {
+					return one.step == wanted.step && one.chances == wanted.chances && one.after == wanted.after;
+				});
+				INFO("quest of " << quest.numbers.front() << ", move " << i + 1);
+				REQUIRE(move != play.possible().end());
+				play.make(static_cast<size_t>(move - play.possible().begin()));
+			}
+		}
+	}
+}
+
+TEST_CASE("postman_can_be_played", "[.][real]") {
+	const QuestBook& book = realServer().book(772);
+	const Quest& postman = *QuestOf(book, 227);
+	const QuestWalks walks = WalkQuest(book, postman, {});
+	REQUIRE(walks.walks.at(0).given == Given());
+	QuestPlay play(book, postman, {});
+	for (const WalkedMove& wanted : walks.walks[0].moves) {
+		const auto move
+			= std::ranges::find_if(play.possible(), [&](const Move& one) { return one.step == wanted.step && one.after == wanted.after; });
+		REQUIRE(move != play.possible().end());
+		play.make(static_cast<size_t>(move - play.possible().begin()));
+	}
+	CHECK(play.state().numbers.at(250) == 5);
 }
 
 TEST_CASE("writes_the_quest_report", "[.][real]") {

@@ -340,3 +340,35 @@ TEST_CASE("also_possible_has_its_own_lane", "[flow]") {
 	CHECK(lane.boxes[0].line == "go on: blue");
 	CHECK(lane.boxes[0].effect == std::format("212: 2 {} 1", ARROW));
 }
+
+TEST_CASE("boxes_are_marked", "[flow]") {
+	const Walked walked(riddler(), 212);
+	std::vector<FlowRow> flow = flowOf(walked, 212);
+	// The same step stands in a second lane, too.
+	flow[0].lanes.push_back(flow[0].lanes[0]);
+	CHECK(flow[0].lanes[0].boxes[0].mark == PlayMark::None);
+	QuestPlay play(walked.book, walked.quest(212), {});
+	play.make(0);
+	play.make(0);
+	play.make(1);
+	MarkFlow(flow, play);
+	const auto marks = [&](uint32_t step) {
+		std::vector<std::pair<PlayMark, uint32_t>> found;
+		for (const FlowLane& lane : flow[0].lanes) {
+			for (const FlowBox& box : lane.boxes) {
+				if (box.step == step) {
+					found.emplace_back(box.mark, box.done);
+				}
+			}
+		}
+		return found;
+	};
+	using Marks = std::vector<std::pair<PlayMark, uint32_t>>;
+	CHECK(marks(walked.step(1)) == Marks(2, {PlayMark::Done, 1}));
+	CHECK(marks(walked.step(2)) == Marks(2, {PlayMark::Possible, 1}));
+	CHECK(marks(walked.step(3)) == Marks(2, {PlayMark::Waiting, 0}));
+	play.make(0);
+	play.make(0);
+	MarkFlow(flow, play);
+	CHECK(marks(walked.step(2)) == Marks(2, {PlayMark::Done, 2}));
+}

@@ -29,6 +29,9 @@ namespace rme::quest {
 		auto operator<=>(const Given&) const = default;
 	};
 
+	/// `not_set` when neither the player nor what is given has a value.
+	[[nodiscard]] int64_t ValueOf(uint32_t number, const PlayState& state, const Given& given, int64_t not_set);
+
 	/// A conversation the NPC has not ended. Only the MoveFinder that made it knows the speaker.
 	struct OpenTalk {
 		size_t speaker = 0;

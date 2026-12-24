@@ -405,6 +405,7 @@ set(RME_QUEST_SOURCES
 	source/quest/quest_graph.cpp
 	source/quest/quest_loader.cpp
 	source/quest/quest_moves.cpp
+	source/quest/quest_play.cpp
 	source/quest/quest_scripts.cpp
 	source/quest/quest_values.cpp
 	source/quest/quest_walk.cpp
@@ -426,6 +427,7 @@ rme_add_quest_test(test_quest_loader)
 rme_add_quest_test(test_quest_names)
 target_sources(test_quest_names PRIVATE source/quest/quest_names.cpp source/editor/persistence/save_guard.cpp)
 target_link_libraries(test_quest_names PRIVATE nlohmann_json::nlohmann_json)
+rme_add_quest_test(test_quest_play)
 rme_add_quest_test(test_quest_scripts)
 rme_add_quest_test(test_quest_values)
 rme_add_quest_test(test_quest_walk)

@@ -430,6 +430,48 @@ namespace rme::quest {
 		return std::format("{} {} {}", test.number, signOf(test.compare), test.value);
 	}
 
+	std::string MissingText(const Missing& missing, const ItemName& item_name) {
+		if (missing.empty()) {
+			return "not possible now: it depends on the talk, on the player, or is already done";
+		}
+		std::vector<std::string> parts;
+		const auto add = [&](std::string_view before, const Missing::Number& number) {
+			const std::string now = number.now == NOT_SET_FOR_SCRIPTS ? "not set" : std::to_string(number.now);
+			parts.push_back(std::format("{}{}, now {}", before, TestText(number.test), now));
+		};
+		for (const Missing::Number& number : missing.numbers) {
+			add("needs ", number);
+		}
+		if (missing.door) {
+			add("the door in front of it is closed: ", *missing.door);
+		}
+		for (const ChestItem& item : missing.items) {
+			parts.push_back("needs " + counted(item.item, item.count, item_name));
+		}
+		for (const uint32_t item : missing.too_many) {
+			parts.push_back("only without " + item_name(item));
+		}
+		if (missing.script) {
+			parts.emplace_back("a part of it cannot be read, see script");
+		}
+		return join(parts, "; ");
+	}
+
+	std::vector<std::string> StateLines(const PlayState& state, const Given& given, const ItemName& item_name) {
+		std::map<uint32_t, int64_t> numbers = state.numbers;
+		// What is given stays until something changes it.
+		numbers.insert(given.numbers.begin(), given.numbers.end());
+		std::vector<std::string> lines;
+		for (const auto& [number, value] : numbers) {
+			lines.push_back(std::format("{} = {}", number, value));
+		}
+		for (const auto& [item, count] : state.items) {
+			lines.push_back("has " + counted(item, count, item_name));
+		}
+		lines.append_range(factsText(given.facts));
+		return lines;
+	}
+
 	bool IsComputed(const Step& step) {
 		return std::holds_alternative<BranchRef>(step.from)
 			&& std::ranges::any_of(step.sets, [](const NumberAssignment& set) { return !set.second; });

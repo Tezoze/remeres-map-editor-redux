@@ -18,6 +18,14 @@
 
 namespace rme::quest {
 
+	int64_t ValueOf(uint32_t number, const PlayState& state, const Given& given, int64_t not_set) {
+		if (const auto known = state.numbers.find(number); known != state.numbers.end()) {
+			return known->second;
+		}
+		const auto first = given.numbers.find(number);
+		return first != given.numbers.end() ? first->second : not_set;
+	}
+
 	namespace {
 
 		/// With more results than this, a chance tries only those that can matter.
@@ -28,14 +36,6 @@ namespace rme::quest {
 		constexpr size_t MOST_ANSWERS = 50'000;
 		constexpr size_t MOST_ANSWERS_OF_A_QUEST = 1'000'000;
 		constexpr size_t MOST_PHRASES = 40;
-
-		int64_t valueOf(uint32_t number, const PlayState& state, const Given& given, int64_t not_set) {
-			if (const auto known = state.numbers.find(number); known != state.numbers.end()) {
-				return known->second;
-			}
-			const auto first = given.numbers.find(number);
-			return first != given.numbers.end() ? first->second : not_set;
-		}
 
 		int64_t countOf(uint32_t item, const PlayState& state) {
 			const auto known = state.items.find(item);
@@ -239,7 +239,7 @@ namespace rme::quest {
 		movesOf(size_t speaker, const PlayState& state, const Given& given, const std::optional<Session>& session) {
 			Key key{.speaker = speaker, .numbers = {}, .items = state.items, .facts = given.facts, .session = session};
 			for (const uint32_t number : speakers_[speaker].reads) {
-				key.numbers.push_back(valueOf(number, state, given, NOT_SET_FOR_NPCS));
+				key.numbers.push_back(ValueOf(number, state, given, NOT_SET_FOR_NPCS));
 			}
 			auto known = known_.find(key);
 			if (known == known_.end()) {
@@ -367,7 +367,7 @@ namespace rme::quest {
 							asked = asked.value_or(std::pair(low, high));
 							return low;
 						},
-					.outside_number = [&](uint32_t number) { return valueOf(number, talk.state, given, NOT_SET_FOR_NPCS); },
+					.outside_number = [&](uint32_t number) { return ValueOf(number, talk.state, given, NOT_SET_FOR_NPCS); },
 				};
 				const TalkWorld world{.state = talk.state, .quest_items = quest_.items, .facts = given.facts, .unknowns = unknowns};
 				const auto answer = ChooseAnswer(*speaker.npc, situation, text, talk.session, world);
@@ -412,8 +412,8 @@ namespace rme::quest {
 
 		[[nodiscard]] bool changesQuest(const Talk& before, const Talk& after, const Given& given) const {
 			return before.state.items != after.state.items || std::ranges::any_of(numbers_, [&](uint32_t number) {
-					   return valueOf(number, before.state, given, NOT_SET_FOR_NPCS)
-						   != valueOf(number, after.state, given, NOT_SET_FOR_NPCS);
+					   return ValueOf(number, before.state, given, NOT_SET_FOR_NPCS)
+						   != ValueOf(number, after.state, given, NOT_SET_FOR_NPCS);
 				   });
 		}
 
@@ -575,7 +575,7 @@ namespace rme::quest {
 			&& std::ranges::all_of(
 								  one.needs,
 								  [&](const NumberTest& need) {
-									  return Holds(valueOf(need.number, state, given, NOT_SET_FOR_SCRIPTS), need.compare, need.value);
+									  return Holds(ValueOf(need.number, state, given, NOT_SET_FOR_SCRIPTS), need.compare, need.value);
 								  }
 			)
 			&& std::ranges::all_of(one.needs_items, [&](const ChestItem& need) { return has(need.item, need.count); });
@@ -587,7 +587,7 @@ namespace rme::quest {
 		move.after = state;
 		move.certain = one.certain;
 		for (const auto& [number, value] : one.sets) {
-			const int64_t before = valueOf(number, move.after, given, NOT_SET_FOR_SCRIPTS);
+			const int64_t before = ValueOf(number, move.after, given, NOT_SET_FOR_SCRIPTS);
 			if (before != *value) {
 				move.numbers.push_back({.number = number, .before = std::max<int64_t>(before, 0), .after = *value});
 				move.after.numbers[number] = *value;
@@ -613,12 +613,12 @@ namespace rme::quest {
 	void MoveFinder::openChest(uint32_t step, const PlayState& state, const Given& given, std::vector<Move>& moves) const {
 		const Step& one = book_.steps[step];
 		const uint32_t number = one.sets.front().first;
-		if (valueOf(number, state, given, NOT_SET_FOR_SCRIPTS) != NOT_SET_FOR_SCRIPTS) {
+		if (ValueOf(number, state, given, NOT_SET_FOR_SCRIPTS) != NOT_SET_FOR_SCRIPTS) {
 			return;
 		}
 		if (one.door) {
 			const QuestPlaces::Door& door = book_.places.doors[*one.door];
-			if (valueOf(door.number, state, given, NOT_SET_FOR_NPCS) != door.value) {
+			if (ValueOf(door.number, state, given, NOT_SET_FOR_NPCS) != door.value) {
 				return;
 			}
 		}

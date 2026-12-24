@@ -5,7 +5,7 @@
 #ifndef RME_QUEST_QUEST_WORDS_H_
 #define RME_QUEST_QUEST_WORDS_H_
 
-#include "quest/quest_walk.h"
+#include "quest/quest_play.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -40,6 +40,11 @@ namespace rme::quest {
 
 	/// "232 = 6"
 	[[nodiscard]] std::string TestText(const NumberTest& test);
+
+	/// "needs 232 = 6, now 1; needs present". When nothing is missing: why the step may not be possible all the same.
+	[[nodiscard]] std::string MissingText(const Missing& missing, const ItemName& item_name);
+	/// What a player has: "227 = 3", "has present".
+	[[nodiscard]] std::vector<std::string> StateLines(const PlayState& state, const Given& given, const ItemName& item_name);
 
 	/// A script sets a number to a value it computes, so no walk can include the step.
 	[[nodiscard]] bool IsComputed(const Step& step);

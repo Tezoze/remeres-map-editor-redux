@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <set>
 #include <span>
 #include <vector>
@@ -53,6 +54,8 @@ namespace rme::quest {
 		NumberTest test;
 		/// What the number counts as while nothing has set it.
 		int64_t not_set = NOT_SET_FOR_NPCS;
+		/// Index into QuestPlaces::doors, when the test is that of a door.
+		std::optional<uint32_t> door;
 	};
 	/// What a step asks of quest numbers: its own tests, those before it in the talk, and that of the door in front of it.
 	[[nodiscard]] std::vector<Need> NeedsOf(const QuestBook& book, const Step& step);

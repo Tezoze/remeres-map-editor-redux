@@ -24,6 +24,9 @@ namespace rme::quest {
 		bool operator==(const QuestPicture&) const = default;
 	};
 
+	/// What a box says while the quest is played.
+	enum class PlayMark : uint8_t { None, Possible, Done, Waiting };
+
 	struct FlowBox {
 		uint32_t step = 0;
 		QuestPicture picture;
@@ -39,6 +42,9 @@ namespace rme::quest {
 		bool reached = true;
 		/// False: a part of it can only be seen in the script.
 		bool certain = true;
+		PlayMark mark = PlayMark::None;
+		/// How often the player did it in this game.
+		uint32_t done = 0;
 	};
 
 	struct FlowLane {
@@ -59,6 +65,9 @@ namespace rme::quest {
 	/// Rows in the order in which a player gets to them. A walk gets a lane only for what the walks before it did not show.
 	[[nodiscard]] std::vector<FlowRow>
 	BuildFlow(const QuestBook& book, const Quest& quest, const QuestWalks& walks, const ItemName& item_name);
+
+	/// A step that is possible again says so, even when it was done before.
+	void MarkFlow(std::span<FlowRow> rows, const QuestPlay& play);
 
 	/// The chests that belong to no quest, in one row without an order. Empty when there are none.
 	[[nodiscard]] std::vector<FlowRow> SingleChests(const QuestBook& book, const ItemName& item_name);
