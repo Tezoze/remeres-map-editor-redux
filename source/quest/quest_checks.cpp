@@ -233,6 +233,26 @@ namespace rme::quest {
 			}
 		};
 
+		FindingGroup::Kind groupOf(Finding::Kind kind) {
+			switch (kind) {
+				case Finding::Kind::NeverTrue:
+				case Finding::Kind::NeverSet:
+				case Finding::Kind::ChestWithoutEntry:
+				case Finding::Kind::EntryWithoutChest:
+					return FindingGroup::Kind::Mistakes;
+				case Finding::Kind::CannotTell:
+				case Finding::Kind::NoWayFound:
+					return FindingGroup::Kind::CannotTell;
+				case Finding::Kind::NobodyGives:
+					break;
+			}
+			return FindingGroup::Kind::Hints;
+		}
+
+		std::string whereText(const StepSource& source) {
+			return std::format("{}:{}", source.name, source.line);
+		}
+
 		/// "0, 2 to 5 and 9"
 		std::string valueList(const std::set<int64_t>& values) {
 			std::vector<std::string> parts;
@@ -311,6 +331,49 @@ namespace rme::quest {
 			}
 		}
 		return "";
+	}
+
+	std::vector<FindingGroup>
+	GroupFindings(std::span<const Finding> findings, std::span<const ReadingGap> gaps, const ItemName& item_name) {
+		using Group = FindingGroup::Kind;
+		std::vector<FindingGroup> groups{
+			{.kind = Group::Mistakes, .title = "Mistakes", .lines = {}},
+			{.kind = Group::CannotTell, .title = "Cannot tell", .lines = {}},
+			{.kind = Group::CannotBeRead, .title = "Cannot be read", .lines = {}},
+			{.kind = Group::Hints, .title = "Hints", .lines = {}},
+		};
+		for (const Finding& finding : findings) {
+			const Group kind = groupOf(finding.kind);
+			std::vector<FindingLine>& lines = groups[static_cast<size_t>(kind)].lines;
+			const std::string text = FindingText(finding, item_name);
+			for (const Finding::Place& place : finding.places) {
+				lines.push_back({
+					.text = std::format("{}: {}", place.what, text),
+					.where = place.source ? whereText(*place.source)
+						: place.at        ? std::format("{}, {}, {}", place.at->x, place.at->y, place.at->z)
+										  : "",
+					.source = place.source,
+					.at = place.at,
+					.quest = finding.quest,
+				});
+				if (kind == Group::Hints) {
+					// The items are those of the whole quest.
+					lines.back().text = text;
+					break;
+				}
+			}
+		}
+		for (const ReadingGap& gap : gaps) {
+			groups[static_cast<size_t>(Group::CannotBeRead)].lines.push_back({
+				.text = gap.text,
+				.where = whereText(gap.source),
+				.source = gap.source,
+				.at = std::nullopt,
+				.quest = std::nullopt,
+			});
+		}
+		std::erase_if(groups, [](const FindingGroup& group) { return group.lines.empty(); });
+		return groups;
 	}
 
 } // namespace rme::quest

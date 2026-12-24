@@ -23,6 +23,7 @@ class Editor;
 class MapWindow;
 class NanoVGTableCtrl;
 class PaletteSearchCtrl;
+class QuestFindingsDialog;
 class QuestFlowCanvas;
 class QuestStepPanel;
 
@@ -42,10 +43,12 @@ private:
 	wxChoice* version_ = nullptr;
 	wxCheckBox* show_hidden_ = nullptr;
 	wxButton* read_again_ = nullptr;
-	wxButton* gaps_button_ = nullptr;
+	wxButton* findings_button_ = nullptr;
 	NanoVGTableCtrl* list_ = nullptr;
 	QuestFlowCanvas* flow_ = nullptr;
 	QuestStepPanel* details_ = nullptr;
+	/// Made when it is wanted for the first time.
+	QuestFindingsDialog* findings_ = nullptr;
 
 	std::filesystem::path root_;
 	std::string map_name_;
@@ -57,7 +60,9 @@ private:
 	/// The quest that is selected is in the middle.
 	bool drawn_ = false;
 	std::vector<std::string> search_texts_;
-	std::vector<std::string> gaps_;
+	std::vector<rme::quest::FindingGroup> finding_groups_;
+	/// The findings of all walks are among them.
+	bool all_checked_ = false;
 	/// A number of the quest that is selected, or CHESTS. It stays when the quests are grouped in another way.
 	std::optional<uint64_t> selected_;
 	std::optional<uint32_t> step_;
@@ -78,8 +83,12 @@ private:
 	void drawSelected();
 	void selectQuest(uint64_t id);
 	void showStep(uint32_t step);
-	void jumpTo(size_t place);
-	void openFile();
+	void jumpTo(const Position& position);
+	void openFile(const rme::quest::StepSource& source);
+
+	void check();
+	void showFindings();
+	void showQuestOf(uint32_t number);
 
 	[[nodiscard]] const rme::quest::Quest* selectedQuest() const;
 	/// Changes the names, saves them and groups the quests again.

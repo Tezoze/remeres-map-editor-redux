@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -55,6 +56,24 @@ namespace rme::quest {
 	/// What the walks of one quest add.
 	[[nodiscard]] std::optional<Finding> CheckWalks(const QuestBook& book, const Quest& quest, const QuestWalks& walks);
 	[[nodiscard]] std::string FindingText(const Finding& finding, const ItemName& item_name);
+
+	struct FindingLine {
+		std::string text;
+		/// "npc/scripts/kevin.lua:625", or the position on the map.
+		std::string where;
+		std::optional<StepSource> source;
+		std::optional<Position> at;
+		std::optional<uint32_t> quest;
+	};
+	struct FindingGroup {
+		enum class Kind : uint8_t { Mistakes, CannotTell, CannotBeRead, Hints };
+		Kind kind = Kind::Mistakes;
+		std::string title;
+		std::vector<FindingLine> lines;
+	};
+	/// What the window lists: a line for each place of a finding, and one for a hint. Groups without lines are left out.
+	[[nodiscard]] std::vector<FindingGroup>
+	GroupFindings(std::span<const Finding> findings, std::span<const ReadingGap> gaps, const ItemName& item_name);
 
 } // namespace rme::quest
 

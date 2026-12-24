@@ -64,6 +64,7 @@ Branch `feature/quest-window`, cut from `feature/tfs-rust-maps` at `5ee696ae`. A
 | 3 Why something cannot be read | done: `test_npc_dialogue`, `test_quest_scripts`, `test_quest_words`; the lists of both versions are in the report |
 | 4 Which values a number can have | done: `test_quest_values`, `test_quest_walk`, `test_quest_flow`, `test_quest_words`; the reports are the same as before |
 | 5 The checks | done: `test_quest_checks`, `finds_the_known_mistakes`; both reports have a chapter "Findings" |
+| 6 The list of findings | done: `test_quest_checks`, `test_quest_loader`; tried by hand, see below |
 
 ## How to run it
 
@@ -146,11 +147,20 @@ The Python prototype of the plan's rules, made by the plan reviewer, is in `.sup
 - Task 5: a file with a mistake that has to do with quest values may set each number that stands in it, so such a number is "cannot tell" and never "nothing sets it".
 - Task 5: `Finding::stopped` is new, because the text of NoWayFound needs it. The texts name the values a number gets in short, such as "0, 2 to 5 and 9".
 - Task 5: a chest entry whose action id cannot be read is in neither list of chests. It is a step that says "see script".
+- Task 6: `GroupFindings` does not take the book, because it needs nothing from it. A `FindingGroup` has a kind, so that the window knows which one holds the hints.
+- Task 6: a line begins with what stands at its place, such as "Door: 252 is asked for, but nothing sets it". A hint has one line for the whole quest, not one for each place.
+- Task 6: below the list stands the whole text of the selected line, because a list of items can be longer than the window is wide.
 
 ## What was tried by hand (step 7)
 
 On Xvfb with a copy of the server: Postman and Djinns as in their reports; jump to Kevin; 7.72 and 8.60; dark and light; 880 and 1340 wide; rename, join, hide, door, and open again; closing the tab, changing the version and quitting while it reads; half a `kevin.lua`; a damaged `quests.json`, and one changed by others; `map750.otbm`; a map outside a server folder; an ordinary map (entry is grey). Not tried: Windows, a real desktop with a window manager, scaling above 100 %, "Open file" with a real program.
 Seen and left alone: on Linux the shared `NanoVGTableCtrl` draws its last column below its scroll bar. The count of steps is therefore aligned to the left.
+
+## What was tried by hand (step 2)
+
+On Xvfb with a copy of the server and a `config.lua` that holds only the version.
+
+The findings: 7.72, 8.00 and 8.60; dark and light; searching "door" and going to 32644, 31615, 6; "Open file" with a stand-in for the program, which got the right path; "Show quest"; folding a group; "Read again" and another version with the list open; Escape; closing the quest window and the tab with the list open. No file of the copy changed.
 
 ## The review of the whole branch
 

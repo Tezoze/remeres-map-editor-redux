@@ -177,3 +177,32 @@ TEST_CASE("broken_table_does_not_hide_other_quests", "[loader]") {
 	CHECK(loader.book()->quests.size() == 2);
 	CHECK(loader.book()->npcs.problems.size() == 1);
 }
+
+TEST_CASE("findings_come_with_the_book", "[loader]") {
+	const DataFolder folder;
+	folder.npc("Kevin", HELLO + rule(words("a") + asks(40, "=", 6), sets(40, 1)));
+	QuestLoader loader([] {});
+	CHECK(loader.findings().empty());
+	loader.read(folder.source(), {});
+	REQUIRE(waitFor(loader));
+	REQUIRE(loader.findings().size() == 1);
+	CHECK(loader.findings()[0].kind == Finding::Kind::NeverTrue);
+	loader.clear();
+	CHECK(loader.findings().empty());
+}
+
+TEST_CASE("findings_are_new_after_a_correction", "[loader]") {
+	const DataFolder folder;
+	folder.npc("Kevin", TWO_QUESTS + rule(words("c") + asks(50, "=", 6), "{ say = \"No.\" }"));
+	QuestLoader loader([] {});
+	loader.read(folder.source(), {});
+	REQUIRE(waitFor(loader));
+	REQUIRE(loader.findings().size() == 1);
+	CHECK(loader.findings()[0].quest == 50);
+	Corrections joined;
+	joined.together = {{40, 50}};
+	loader.rebuild(joined);
+	REQUIRE(waitFor(loader));
+	REQUIRE(loader.findings().size() == 1);
+	CHECK(loader.findings()[0].quest == 40);
+}

@@ -45,6 +45,7 @@ namespace rme::quest {
 	void QuestLoader::clear() {
 		stop();
 		walks_.clear();
+		findings_.clear();
 		book_.reset();
 		error_.clear();
 	}
@@ -60,6 +61,12 @@ namespace rme::quest {
 	const QuestBook* QuestLoader::book() const {
 		const std::scoped_lock lock(mutex_);
 		return book_.get();
+	}
+
+	const std::vector<Finding>& QuestLoader::findings() const {
+		// They change only together with the book, never while it is there.
+		const std::scoped_lock lock(mutex_);
+		return findings_;
 	}
 
 	const QuestWalks* QuestLoader::walksOf(size_t quest) const {
@@ -112,9 +119,11 @@ namespace rme::quest {
 			= std::make_unique<QuestBook>(BuildQuestBook(std::move(files->npcs), std::move(files->scripts), source_.places, corrections));
 		// Nobody changes it while this thread runs.
 		const QuestBook& book = *made;
+		std::vector<Finding> findings = CheckBook(book);
 		{
 			const std::scoped_lock lock(mutex_);
 			walks_.resize(book.quests.size());
+			findings_ = std::move(findings);
 			book_ = std::move(made);
 		}
 		on_news_();

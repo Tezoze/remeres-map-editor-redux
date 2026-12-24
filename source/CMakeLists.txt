@@ -398,6 +398,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/goto_position_dialog.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/remove_unreachable_dialog.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/spawn_validator_window.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_findings_dialog.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_flow_canvas.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_step_panel.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_window.h
@@ -917,6 +918,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/goto_position_dialog.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/remove_unreachable_dialog.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/spawn_validator_window.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_findings_dialog.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_flow_canvas.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_step_panel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_window.cpp

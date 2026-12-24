@@ -5,6 +5,7 @@
 #ifndef RME_QUEST_QUEST_LOADER_H_
 #define RME_QUEST_QUEST_LOADER_H_
 
+#include "quest/quest_checks.h"
 #include "quest/quest_walk.h"
 
 #include <cstddef>
@@ -50,6 +51,8 @@ namespace rme::quest {
 
 		/// Nullptr until the files are read.
 		[[nodiscard]] const QuestBook* book() const;
+		/// Of CheckBook, there together with the book. Empty before.
+		[[nodiscard]] const std::vector<Finding>& findings() const;
 		/// By the index into QuestBook::quests. Nullptr until the quest has been walked.
 		[[nodiscard]] const QuestWalks* walksOf(size_t quest) const;
 		[[nodiscard]] bool isBusy() const;
@@ -66,6 +69,7 @@ namespace rme::quest {
 		QuestSource source_;
 		mutable std::mutex mutex_;
 		std::unique_ptr<QuestBook> book_;
+		std::vector<Finding> findings_;
 		std::vector<std::unique_ptr<const QuestWalks>> walks_;
 		bool busy_ = false;
 		std::string error_;

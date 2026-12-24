@@ -257,3 +257,75 @@ TEST_CASE("findings_have_texts", "[checks]") {
 	never.known = {0, 2, 3, 4, 5, 7, 8};
 	CHECK(FindingText(never, itemName) == "40 >= 12 is never true: 40 only gets 0, 2 to 5, 7 and 8");
 }
+
+TEST_CASE("groups_stand_in_order", "[checks]") {
+	Sample sample = kevin(rule(words("a") + asks(252, "=", 1) + has(70), sets(40, 1)));
+	sample.server.npcFile(
+		"Cael.lua",
+		"local npc = NpcType(\"Cael\")\nnpc:onCustomAction(\"a\", function(npcRef, player) player:setStorageValue(50, x + 1) end)\n"
+		"npc:dialogue(NpcDialogue({ rules = { { when = { { expr = { questValue = 50 }, op = \"=\", rhs = 2 } }, actions = {} } } }))\n"
+	);
+	const QuestBook book = sample.book();
+	std::vector<Finding> findings = CheckBook(book);
+	Finding no_way;
+	no_way.kind = Kind::NoWayFound;
+	no_way.quest = 40;
+	no_way.places = {{.what = "Kevin", .source = std::nullopt, .at = Position(1, 2, 7)}};
+	findings.push_back(no_way);
+	const std::vector<ReadingGap> gaps{
+		{.source = {.path = "b.lua", .name = "npc/b.lua", .line = 9}, .text = "second in the alphabet", .hides_quest = true},
+		{.source = {.path = "a.lua", .name = "npc/a.lua", .line = 3}, .text = "first in the alphabet", .hides_quest = false},
+	};
+	const std::vector<FindingGroup> groups = GroupFindings(findings, gaps, itemName);
+	std::vector<std::string> texts;
+	for (const FindingGroup& group : groups) {
+		texts.push_back(group.title);
+		for (const FindingLine& line : group.lines) {
+			texts.push_back(line.text + " | " + line.where);
+		}
+	}
+	CHECK(
+		texts
+		== Texts{
+			"Mistakes",
+			"Kevin: 252 is asked for, but nothing sets it | npc/scripts/Kevin.lua:4",
+			"Cannot tell",
+			"Cael: cannot tell whether 50 = 2 can be true: code sets the number | npc/scripts/Cael.lua:3",
+			"Kevin: no way found to 1 step | 1, 2, 7",
+			"Cannot be read",
+			"second in the alphabet | npc/b.lua:9",
+			"first in the alphabet | npc/a.lua:3",
+			"Hints",
+			"maybe from monsters or shops: item 70 | npc/scripts/Kevin.lua:4",
+		}
+	);
+	CHECK(groups[1].lines[1].quest == 40);
+	CHECK(groups[2].lines[0].source->line == 9);
+}
+
+TEST_CASE("one_line_per_place", "[checks]") {
+	Finding doors;
+	doors.kind = Kind::NeverSet;
+	doors.test = NumberTest{.number = 252, .compare = Compare::Equal, .value = 1};
+	doors.places
+		= {{.what = "Door", .source = std::nullopt, .at = Position(1, 2, 7)},
+		   {.what = "Door", .source = std::nullopt, .at = Position(3, 4, 7)}};
+	Finding hint = doors;
+	hint.kind = Kind::NobodyGives;
+	hint.items = {70};
+	const std::vector<FindingGroup> groups = GroupFindings(std::vector{doors, hint}, {}, itemName);
+	REQUIRE(groups.size() == 2);
+	REQUIRE(groups[0].lines.size() == 2);
+	CHECK(groups[0].lines[1].text == "Door: 252 is asked for, but nothing sets it");
+	CHECK(groups[0].lines[1].at == Position(3, 4, 7));
+	CHECK_FALSE(groups[0].lines[1].source);
+	CHECK(groups[1].lines.size() == 1);
+}
+
+TEST_CASE("group_without_lines_is_left_out", "[checks]") {
+	CHECK(GroupFindings({}, {}, itemName).empty());
+	const ReadingGap gap{.source = {.path = "a.lua", .name = "a.lua", .line = 3}, .text = "a", .hides_quest = false};
+	const std::vector<FindingGroup> groups = GroupFindings({}, std::vector{gap}, itemName);
+	REQUIRE(groups.size() == 1);
+	CHECK(groups[0].kind == FindingGroup::Kind::CannotBeRead);
+}

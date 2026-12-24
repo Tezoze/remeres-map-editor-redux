@@ -13,6 +13,7 @@
 #include "ui/dialog_util.h"
 #include "ui/gui.h"
 #include "ui/map_window.h"
+#include "ui/quests/quest_findings_dialog.h"
 #include "ui/quests/quest_flow_canvas.h"
 #include "ui/quests/quest_step_panel.h"
 #include "ui/theme.h"
@@ -110,8 +111,16 @@ QuestWindow::QuestWindow(MapWindow* parent, Editor* editor) :
 
 	details_ = new QuestStepPanel(this);
 	details_->SetMinSize(FromDIP(wxSize(250, -1)));
-	details_->on_jump = [this](size_t place) { jumpTo(place); };
-	details_->on_open_file = [this] { openFile(); };
+	details_->on_jump = [this](size_t place) {
+		if (step_ && listed_) {
+			jumpTo(loader_.book()->steps[*step_].places[place]);
+		}
+	};
+	details_->on_open_file = [this] {
+		if (step_source_) {
+			openFile(*step_source_);
+		}
+	};
 	details_->on_choose_door = [this] { chooseDoor(); };
 	sizer->Add(details_, wxSizerFlags().Expand().Border(wxALL, FromDIP(8)));
 	SetSizer(sizer);
@@ -166,10 +175,11 @@ wxSizer* QuestWindow::makeLeftSide() {
 	show_hidden_->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) { fillList(); });
 	sizer->Add(show_hidden_, flags);
 
-	gaps_button_ = new wxButton(this, wxID_ANY, "");
-	gaps_button_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { DialogUtil::ListDialog(this, "Cannot be read", gaps_); });
-	gaps_button_->Hide();
-	sizer->Add(gaps_button_, flags);
+	findings_button_ = new wxButton(this, wxID_ANY, "");
+	findings_button_->SetToolTip("Mistakes in the quests, and what cannot be read");
+	findings_button_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { showFindings(); });
+	findings_button_->Hide();
+	sizer->Add(findings_button_, flags);
 
 	auto* bottom = new wxBoxSizer(wxHORIZONTAL);
 	version_ = new wxChoice(this, wxID_ANY);
@@ -257,8 +267,12 @@ void QuestWindow::forgetBook() {
 	drawn_ = false;
 	step_.reset();
 	search_texts_.clear();
-	gaps_.clear();
-	gaps_button_->Disable();
+	finding_groups_.clear();
+	all_checked_ = false;
+	findings_button_->Disable();
+	if (findings_) {
+		findings_->ShowFindings({});
+	}
 	list_->ClearRows();
 	flow_->ShowMessage("Reading...");
 	details_->ShowNothing(std::string(HINT));
@@ -281,18 +295,63 @@ void QuestWindow::onNews() {
 		for (const Quest& quest : book->quests) {
 			search_texts_.push_back(SearchText(*book, quest, itemName));
 		}
-		for (const ReadingGap& gap : ReadingGaps(*book)) {
-			gaps_.push_back(std::format("{}, line {}: {}", gap.source.name, gap.source.line, gap.text));
-		}
-		gaps_button_->SetLabel(wxstr(std::format("{} {} cannot be read...", gaps_.size(), gaps_.size() == 1 ? "place" : "places")));
-		gaps_button_->Show(!gaps_.empty());
-		gaps_button_->Enable();
-		Layout();
+		check();
 		fillList();
+	} else if (!all_checked_ && !loader_.isBusy()) {
+		check();
 	}
 	if (!drawn_) {
 		drawSelected();
 	}
+}
+
+void QuestWindow::check() {
+	const QuestBook& book = *loader_.book();
+	std::vector<Finding> findings = loader_.findings();
+	all_checked_ = !loader_.isBusy();
+	for (size_t quest = 0; all_checked_ && quest < book.quests.size(); ++quest) {
+		if (auto finding = CheckWalks(book, book.quests[quest], *loader_.walksOf(quest))) {
+			findings.push_back(std::move(*finding));
+		}
+	}
+	finding_groups_ = GroupFindings(findings, ReadingGaps(book), itemName);
+	size_t count = 0;
+	for (const FindingGroup& group : finding_groups_) {
+		count += group.kind == FindingGroup::Kind::Hints ? 0 : group.lines.size();
+	}
+	findings_button_->SetLabel(wxstr(std::format("{} {}{}...", count, count == 1 ? "finding" : "findings", all_checked_ ? "" : " so far")));
+	findings_button_->Show(!finding_groups_.empty());
+	findings_button_->Enable();
+	Layout();
+	if (findings_) {
+		findings_->ShowFindings(finding_groups_);
+	}
+}
+
+void QuestWindow::showFindings() {
+	if (!findings_) {
+		findings_ = new QuestFindingsDialog(this);
+		findings_->on_jump = [this](const Position& position) { jumpTo(position); };
+		findings_->on_open_file = [this](const StepSource& source) { openFile(source); };
+		findings_->on_show_quest = [this](uint32_t number) { showQuestOf(number); };
+		findings_->ShowFindings(finding_groups_);
+	}
+	findings_->Show();
+	findings_->Raise();
+}
+
+void QuestWindow::showQuestOf(uint32_t number) {
+	const QuestBook* book = listed_ ? loader_.book() : nullptr;
+	const Quest* quest = book ? QuestOf(*book, number) : nullptr;
+	if (!quest) {
+		return;
+	}
+	if (quest->hidden) {
+		show_hidden_->SetValue(true);
+	}
+	search_->ChangeValue("");
+	selectQuest(quest->numbers.front());
+	fillList();
 }
 
 void QuestWindow::fillList() {
@@ -388,18 +447,14 @@ void QuestWindow::showStep(uint32_t step) {
 	);
 }
 
-void QuestWindow::jumpTo(size_t place) {
-	auto* owner = static_cast<MapWindow*>(GetParent());
-	if (editor_ && step_ && listed_) {
-		owner->SetScreenCenterPosition(loader_.book()->steps[*step_].places[place]);
+void QuestWindow::jumpTo(const Position& position) {
+	if (editor_) {
+		static_cast<MapWindow*>(GetParent())->SetScreenCenterPosition(position);
 	}
 }
 
-void QuestWindow::openFile() {
-	if (!step_source_) {
-		return;
-	}
-	const wxString path = wxstr(FileSystem::PathToUtf8(step_source_->path));
+void QuestWindow::openFile(const StepSource& source) {
+	const wxString path = wxstr(FileSystem::PathToUtf8(source.path));
 	if (!wxLaunchDefaultApplication(path)) {
 		DialogUtil::PopupDialog(this, "Open file", "No program could open this file:\n" + path, wxOK | wxICON_WARNING);
 	}

@@ -5,13 +5,16 @@ Map > Quests... shows the quests of the TFS-RUST server a map belongs to. `sourc
 - `quest_window`: the list, the choices, and the corrections of the user. One per map view, owned by `MapWindow`.
 - `quest_flow_canvas`: draws `FlowRow`s with NanoVG. Texts are fitted to a box once, not for every frame.
 - `quest_step_panel`: everything about one step, "Go to map" and "Open file".
-- `quest/quest_loader.h`: reads and walks in the background, and keeps the book.
+- `quest_findings_dialog`: the list behind "N findings...". It stays open beside the window; closing hides it.
+- `quest/quest_loader.h`: reads, checks and walks in the background, and keeps the book and the findings.
+- `quest/quest_checks.h`: finds mistakes (`CheckBook`, `CheckWalks`) and sorts them into the groups of the list (`GroupFindings`).
 - `quest/quest_flow.h`, `quest/quest_words.h`: boxes, layout, keyboard and every text. How the files are read: `docs/editor/reading-server-files.md`.
 
 ## 2. When to Use It
 Do:
 - Put a new text into `quest_words` and a new box or rule of layout into `quest_flow`, with a test. The text report shows them too.
 - Change names through `QuestWindow::correct`. It saves at once, takes the change back when saving fails, and asks when somebody else changed the file.
+- Put a new check into `quest_checks`, with a test. When it depends on something nobody can read, its kind is `CannotTell`.
 - Say with words what a colour or border says: "see script", "not reached".
 Don't:
 - Don't read or walk on the main thread. Only `FindQuestPlaces` runs there, because a map is not safe to read from another thread.
@@ -30,6 +33,7 @@ if (const QuestWalks* walks = loader_.walksOf(index)) {
 ## 4. Invariants & Pitfalls
 - `read` and `rebuild` destroy the book. Drop every pointer and index into it first (`forgetBook`). A selection survives as a quest number and as file and line of the step.
 - `on_news` may still arrive after `stop`, as a waiting `CallAfter`. It carries no result: `onNews` looks at what the loader holds now.
+- The findings of the walks come at the end, so the button says "so far" until then. The list holds texts and places, no pointers into the book.
 - `DetachEditor` stops the thread and must run before the map goes away. `MapTab` closes the window, `MapWindow` detaches it.
 - The same step can stand in several boxes; `SelectStep` takes the first.
 - To try it, open a copy of the server's `data` folder and `config.lua`, never the real one.
