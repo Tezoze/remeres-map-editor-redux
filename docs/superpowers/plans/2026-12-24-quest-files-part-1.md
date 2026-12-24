@@ -1,6 +1,7 @@
 # Quest files, part 1: reading, checks and talks
 
 Plan for the server, written on 24 December 2026 against `private/860` at `bb7895b0`. Checked by a reviewer and approved by the owner on 24 December 2026.
+**Built** on the same day: `26f9c9fb` on `feature/quest-files` in the server. The owner's test by hand is still open. What was decided beyond this plan is in the [handover](2026-12-24-quest-next-handover.md).
 Design: [quest files](../specs/2026-12-24-quest-files-design.md), approved.
 
 **After this part** a quest file with talks works in the game. A broken one is left out with a warning in the console. The quest log comes with part 2, chests, doors, items and tiles with part 3.

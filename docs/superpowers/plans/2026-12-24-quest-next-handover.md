@@ -14,10 +14,50 @@ How the finished parts were built, and every ruling, is in [the handover of step
 
 This section wins where the text below says something else.
 
-- **The design of quest files is written:** [quest files](../specs/2026-12-24-quest-files-design.md). The owner approved it. It replaces part 4 below. The [plan of its part 1](2026-12-24-quest-files-part-1.md) is approved too, and starts when the Isles thread has committed its work. A plain Lua table is decided.
+- **The design of quest files is written:** [quest files](../specs/2026-12-24-quest-files-design.md). The owner approved it. It replaces part 4 below. A plain Lua table is decided. Its [part 1](2026-12-24-quest-files-part-1.md) is built, see "Quest files: where they stand".
 - **The map exists.** `/home/jessec/ausera-map-860/ausera.otbm` is converted to the ids of 8.60 and has Liberty Bay, the islands and all eight NPCs. Nobody has seen it in the game yet. 3289 of its 8440 item types are unknown to 8.0, so 8.0 needs a map of its own.
 - **Another thread builds the Isles as ordinary scripts for 8.60** ("Handover next steps", in the server folder). Leave those files alone until it is finished. Its result is what the quest file is compared with.
 - **The step 12184 = 2** is a rake (item 3452) used on a thread tree (item 6094). Models are `rake.lua` in `/mnt/storage2/AuseraServer-1.4`, also in its `canary-main`.
+
+## Quest files: where they stand
+
+Part 1, reading, checks, talks and reload, is finished: commit `26f9c9fb` on `feature/quest-files`, in the server worktree `/home/jessec/tfs-rust-quest-files`. It is not pushed and not merged. It started from `bb7895b0`, before the Isles thread had committed its work.
+
+| Part | What | Where | State |
+|---|---|---|---|
+| 1 | Reading, checks, talks, `/reload quests`, `--check-data` | server | done, not yet tried in the game |
+| 2 | Quest log for 8.0 and 8.60 | server | done, `30ec0fd4`, not yet tried in the game |
+| 3 | Use, chest, door, walk | server | **next**, needs a plan |
+| 4 | "The Governor's Daughter", the errand and "peg leg", for 8.60 | server | needs 2 and 3 |
+| 5 | The window shows, checks and plays quest files | editor | |
+| 6 | The window writes them, with undo | editor | |
+| 7 | The rest of the Isles, and 8.0 when it has the NPCs and a map | server | |
+
+**Checked:** 3411 server tests, clippy and fmt. No own answer changes for any NPC of 7.4, 7.72, 8.0, 8.60 and 10.98 when no quest answer fits. `--check-data` gives the same as before for 7.72, 8.0 and 8.60. A reviewer approved the change.
+**Not checked:** playing it with a client, and the LuaLS check of the CI (one small change in `reload.lua`).
+
+**Decided while building, beyond the plan:**
+
+- Items also have `charges`.
+- `asks` does not go with `ends` or `teleport`.
+- A bag is taken only when it is empty.
+- One answer gives at most 500 things, with all that is in the bags.
+- The same item cannot be in both `has` and `takes`.
+- Taking is all or nothing. When it fails, the rest of the answer does not happen.
+
+**Part 2, the quest log**, was built after [its plan](2026-12-24-quest-files-part-2.md) in the same worktree, on top of `26f9c9fb`. Its commit is `30ec0fd4`, not pushed.
+Checked: 3421 server tests, clippy, fmt; `--check-data` finds nothing for 7.72, 8.0 and 8.60; a fresh reviewer approved it. Not checked: a real client. The limits of 49, 37 and 199 characters come from the 8.60 client and are assumed for 8.0.
+With `data/quests/own/key.lua` in the folder, the test `shipped_quest_files_are_right` fails, because 7.72 has no Eleonore. Move the file away for a test run.
+
+**Before part 3:**
+
+1. The owner tries parts 1 and 2 together. `data/quests/own/key.lua` in the worktree is the example of the guide, left out of the commit on purpose. It works on 8.60 only, where Eleonore is. The worktree has no `config.lua`; it needs one with a test database.
+2. When the Isles thread has committed, bring `feature/quest-files` up to date with it. At the latest before part 4.
+3. Write the plan of part 3 and have it approved. Read "How places work" in the design first.
+
+**For part 3:** `use`, `chest`, `door` and `walk` still say "not supported yet" (`LATER` in `quest_files/parse.rs`). `GameWorld::install_quest_files` in `core/src/quest_files.rs` is the one place that sets quests and log, at the start and after a reload; the table of places belongs there too.
+
+The page for people who write quests is `docs/QUEST_FILES.md` in the server. `.gitignore` there hides new files in `docs/` unless they are named in it.
 
 ## Read first
 
@@ -63,6 +103,7 @@ Use the window in 8.60 as the list of work: what it calls "never true", "nothing
 
 ## What to do, in this order
 
+For quest files, the table above counts instead of part 4 here.
 Each part needs a design and a plan approved by the user before any code. Parts 3 to 5 change the server.
 
 ### 1. The user tries the quest window
