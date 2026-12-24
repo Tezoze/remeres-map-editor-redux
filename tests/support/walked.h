@@ -61,6 +61,14 @@ namespace rme::quest::samples {
 		return sample;
 	}
 
+	/// "a" sets 212 to 1 and "quest" to 2. Then he asks on: "red" is right, and "blue" leads back to 1.
+	inline Sample riddler() {
+		return kevin(
+			rule(words("a") + asks(212, "=", 0), sets(212, 1)) + rule(words("quest") + asks(212, "=", 1), sets(212, 2) + setsTopic(1))
+			+ rule(words("red") + topic(1), sets(212, 3)) + rule(words("blue") + topic(1), sets(212, 1))
+		);
+	}
+
 } // namespace rme::quest::samples
 
 #endif // RME_TESTS_SUPPORT_WALKED_H_

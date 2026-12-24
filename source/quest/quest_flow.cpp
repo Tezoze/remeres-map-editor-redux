@@ -161,18 +161,33 @@ namespace rme::quest {
 			void addOthers() {
 				for (uint32_t index = 0; index < quest_.rows.size(); ++index) {
 					FlowLane not_reached{.label = walks_.complete ? "not reached" : "search stopped", .boxes = {}, .ordered = false};
+					FlowLane possible{.label = "also possible", .boxes = {}, .ordered = false};
 					FlowLane computed{.label = "see script", .boxes = {}, .ordered = false};
 					for (const uint32_t step : quest_.rows[index].steps) {
-						if (!shown_.contains({step, 0, std::nullopt})) {
+						if (shown_.contains({step, 0, std::nullopt})) {
+							continue;
+						}
+						if (const auto move = walks_.also_possible.find(step); move != walks_.also_possible.end()) {
+							possible.boxes.push_back(boxOf(move->second));
+						} else {
 							(IsComputed(book_.steps[step]) ? computed : not_reached).boxes.push_back(boxOf(step));
 						}
 					}
-					for (FlowLane* lane : {&computed, &not_reached}) {
+					for (FlowLane* lane : {&computed, &possible, &not_reached}) {
 						if (!lane->boxes.empty()) {
 							rowFor(index).lanes.push_back(std::move(*lane));
 						}
 					}
 				}
+			}
+
+			[[nodiscard]] FlowBox boxOf(const Move& move) const {
+				FlowBox box = boxOf(move.step);
+				box.line = SaidText(move);
+				box.effect = ResultText(move, item_name_);
+				box.reached = true;
+				box.certain = move.certain;
+				return box;
 			}
 
 			[[nodiscard]] FlowBox boxOf(uint32_t index) const {

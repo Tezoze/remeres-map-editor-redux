@@ -35,6 +35,10 @@ namespace rme::quest::samples {
 			for (size_t i = 0; i < walks.walks.size(); ++i) {
 				text += walk(quest, walks.walks[i], i, walks.walks.size());
 			}
+			text += walks.also_possible.empty() ? "" : "\nSteps that are also possible\n";
+			for (const auto& [step, move] : walks.also_possible) {
+				text += std::format("  {}  {}  {}\n", title(step), detailsOf(quest, walks, step), place(step));
+			}
 			text += walks.complete ? "\nSteps no walk reaches\n" : "\nSteps not reached before the search stopped\n";
 			for (const uint32_t step : walks.not_reached) {
 				text += std::format("  {}  {}  {}\n", title(step), detailsOf(quest, walks, step), place(step));

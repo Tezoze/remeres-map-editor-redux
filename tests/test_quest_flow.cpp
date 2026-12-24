@@ -319,3 +319,16 @@ TEST_CASE("arrow_keys_move_between_boxes", "[flow]") {
 	CHECK(NextBox(picture, 5, Direction::Up) == 3);
 	CHECK(NextBox(picture, 0, Direction::Up) == 0);
 }
+
+TEST_CASE("also_possible_has_its_own_lane", "[flow]") {
+	const Walked walked(riddler(), 212);
+	const std::vector<FlowRow> flow = flowOf(walked, 212);
+	REQUIRE(labelsOf(flow.at(0)) == Lines{"", "also possible"});
+	const FlowLane& lane = flow[0].lanes[1];
+	CHECK_FALSE(lane.ordered);
+	REQUIRE(lane.boxes.size() == 1);
+	CHECK(lane.boxes[0].step == walked.step(4));
+	CHECK(lane.boxes[0].reached);
+	CHECK(lane.boxes[0].line == "go on: blue");
+	CHECK(lane.boxes[0].effect == std::format("212: 2 {} 1", ARROW));
+}

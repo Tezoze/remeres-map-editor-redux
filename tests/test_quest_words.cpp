@@ -295,3 +295,12 @@ TEST_CASE("search_finds_names_numbers_and_npcs", "[words]") {
 	CHECK(text.contains("40"));
 	CHECK_FALSE(text.contains("Kevin"));
 }
+
+TEST_CASE("going_on_is_said", "[words]") {
+	const Walked walked(riddler(), 212);
+	CHECK(SaidText(walked.walks.walks.at(0).moves.at(2)) == "go on: red");
+	const StepText blue = describe(walked, 212, walked.step(4));
+	CHECK(says(blue, "go on: blue"));
+	CHECK(says(blue, "also possible"));
+	CHECK_FALSE(says(blue, "not reached"));
+}

@@ -157,29 +157,18 @@ namespace rme::quest {
 
 		void find(const PlayState& state, const Given& given, std::vector<Move>& moves) {
 			for (size_t i = 0; i < speakers_.size(); ++i) {
-				Key key{.speaker = i, .numbers = {}, .items = state.items, .facts = given.facts};
-				for (const uint32_t number : speakers_[i].reads) {
-					key.numbers.push_back(valueOf(number, state, given, NOT_SET_FOR_NPCS));
+				for (const Move& move : movesOf(i, state, given, std::nullopt)) {
+					moves.push_back(startingFrom(state, move));
 				}
-				auto known = known_.find(key);
-				if (known == known_.end()) {
-					Talk talk;
-					talk.state = state;
-					std::vector<Move> found;
-					answers_ = 0;
-					greet(speakers_[i], given, talk, false, found);
-					known = known_.emplace(std::move(key), std::move(found)).first;
-				}
-				for (Move move : known->second) {
-					move.after = state;
-					for (const NumberChange& change : move.numbers) {
-						move.after.numbers[change.number] = change.after;
-					}
-					for (const ItemChange& change : move.items) {
-						if (quest_.items.contains(change.item)) {
-							addItem(move.after, change.item, change.count);
-						}
-					}
+			}
+		}
+
+		/// Adds the moves of an open talk that lead to something new.
+		void goOn(const OpenTalk& talk, const PlayState& state, const Given& given, std::vector<Move>& moves) {
+			for (const Move& known : movesOf(talk.speaker, state, given, talk.session)) {
+				Move move = startingFrom(state, known);
+				if (!isKnown(move.step, move.after, moves)) {
+					move.goes_on = true;
 					moves.push_back(std::move(move));
 				}
 			}
@@ -210,6 +199,8 @@ namespace rme::quest {
 			std::vector<int64_t> numbers;
 			std::map<uint32_t, int64_t> items;
 			PlayerFacts facts;
+			/// Of an open talk, else it begins with a greeting.
+			std::optional<Session> session;
 			auto operator<=>(const Key&) const = default;
 		};
 
@@ -225,6 +216,16 @@ namespace rme::quest {
 			bool ended = false;
 		};
 
+		/// What a search of a conversation goes by, and what it found.
+		struct Search {
+			const Speaker& speaker;
+			const Given& given;
+			const Talk& start;
+			/// The NPC has sent the player away once.
+			bool again = false;
+			std::vector<Move>& moves;
+		};
+
 		const QuestBook& book_;
 		const Quest& quest_;
 		std::stop_token stop_;
@@ -235,6 +236,44 @@ namespace rme::quest {
 		size_t all_answers_ = 0;
 		bool complete_ = true;
 		std::map<Key, std::vector<Move>> known_;
+
+		const std::vector<Move>&
+		movesOf(size_t speaker, const PlayState& state, const Given& given, const std::optional<Session>& session) {
+			Key key{.speaker = speaker, .numbers = {}, .items = state.items, .facts = given.facts, .session = session};
+			for (const uint32_t number : speakers_[speaker].reads) {
+				key.numbers.push_back(valueOf(number, state, given, NOT_SET_FOR_NPCS));
+			}
+			auto known = known_.find(key);
+			if (known == known_.end()) {
+				Talk talk;
+				talk.state = state;
+				std::vector<Move> found;
+				answers_ = 0;
+				const Search search{.speaker = speakers_[speaker], .given = given, .start = talk, .moves = found};
+				if (session) {
+					talk.session = *session;
+					listen(search, talk);
+				} else {
+					greet(search);
+				}
+				known = known_.emplace(std::move(key), std::move(found)).first;
+			}
+			return known->second;
+		}
+
+		/// The same move in a state that differs only in what the conversation does not ask.
+		[[nodiscard]] Move startingFrom(const PlayState& state, Move move) const {
+			move.after = state;
+			for (const NumberChange& change : move.numbers) {
+				move.after.numbers[change.number] = change.after;
+			}
+			for (const ItemChange& change : move.items) {
+				if (quest_.items.contains(change.item)) {
+					addItem(move.after, change.item, change.count);
+				}
+			}
+			return move;
+		}
 
 		static Speaker prepare(const NpcScript& npc, std::map<uint32_t, uint32_t> steps) {
 			Speaker speaker;
@@ -381,55 +420,67 @@ namespace rme::quest {
 		}
 
 		/// Greets the NPC and searches the conversation, nearest first.
-		void greet(const Speaker& speaker, const Given& given, const Talk& start, bool again, std::vector<Move>& moves) {
-			for (const std::string& greeting : speaker.greetings) {
+		void greet(const Search& search) {
+			for (const std::string& greeting : search.speaker.greetings) {
 				std::vector<Talk> begun;
-				const auto listen = [&](const Talk& before, std::vector<Talk>& to) {
-					return [&, before](const Talk& after, uint32_t rule) {
-						const auto step = speaker.steps.find(rule);
-						if (step != speaker.steps.end() && changesQuest(before, after, given)) {
-							addMove(step->second, after, moves);
-						} else if (!after.ended) {
-							to.push_back(after);
-						} else if (!again && after.state.numbers != start.state.numbers) {
-							// Sent away, but something is different now: the player comes back.
-							Talk back = after;
-							back.session = {};
-							back.ended = false;
-							greet(speaker, given, back, true, moves);
-						}
-					};
-				};
-				say(speaker, given, start, Situation::Address, greeting, listen(start, begun));
+				say(search.speaker, search.given, search.start, Situation::Address, greeting, [&](const Talk& after, uint32_t rule) {
+					hear(search, search.start, after, rule, begun);
+				});
 				for (const Talk& first : begun) {
-					std::set<Session> seen{first.session};
-					std::deque<Talk> open{first};
-					while (!open.empty()) {
-						const Talk talk = std::move(open.front());
-						open.pop_front();
-						for (const std::string& text : speaker.words) {
-							std::vector<Talk> heard;
-							say(speaker, given, talk, Situation::Default, text, listen(talk, heard));
-							for (Talk& next : heard) {
-								if (!seen.insert(next.session).second) {
-									continue;
-								}
-								if (next.said.size() < MOST_PHRASES) {
-									open.push_back(std::move(next));
-								} else {
-									complete_ = false;
-								}
-							}
+					listen(search, first);
+				}
+			}
+		}
+
+		/// Searches on from a point of the conversation.
+		void listen(const Search& search, const Talk& first) {
+			std::set<Session> seen{first.session};
+			std::deque<Talk> open{first};
+			while (!open.empty()) {
+				const Talk talk = std::move(open.front());
+				open.pop_front();
+				for (const std::string& text : search.speaker.words) {
+					std::vector<Talk> heard;
+					say(search.speaker, search.given, talk, Situation::Default, text, [&](const Talk& after, uint32_t rule) {
+						hear(search, talk, after, rule, heard);
+					});
+					for (Talk& next : heard) {
+						if (!seen.insert(next.session).second) {
+							continue;
+						}
+						if (next.said.size() < MOST_PHRASES) {
+							open.push_back(std::move(next));
+						} else {
+							complete_ = false;
 						}
 					}
 				}
 			}
 		}
 
+		/// Takes in one answer: a step is a move, anything else may lead on.
+		void hear(const Search& search, const Talk& before, const Talk& after, uint32_t rule, std::vector<Talk>& to) {
+			const auto step = search.speaker.steps.find(rule);
+			if (step != search.speaker.steps.end() && changesQuest(before, after, search.given)) {
+				addMove(step->second, search.speaker, after, search.moves);
+			} else if (!after.ended) {
+				to.push_back(after);
+			} else if (!search.again && after.state.numbers != search.start.state.numbers) {
+				// Sent away, but something is different now: the player comes back.
+				Talk back = after;
+				back.session = {};
+				back.ended = false;
+				greet({.speaker = search.speaker, .given = search.given, .start = back, .again = true, .moves = search.moves});
+			}
+		}
+
+		static bool isKnown(uint32_t step, const PlayState& after, const std::vector<Move>& moves) {
+			return std::ranges::any_of(moves, [&](const Move& move) { return move.step == step && move.after == after; });
+		}
+
 		/// Keeps the first way to each result of a step.
-		void addMove(uint32_t step, const Talk& talk, std::vector<Move>& moves) const {
-			const bool known = std::ranges::any_of(moves, [&](const Move& move) { return move.step == step && move.after == talk.state; });
-			if (known) {
+		void addMove(uint32_t step, const Speaker& speaker, const Talk& talk, std::vector<Move>& moves) const {
+			if (isKnown(step, talk.state, moves)) {
 				return;
 			}
 			Move move;
@@ -441,6 +492,9 @@ namespace rme::quest {
 			move.items = talk.items;
 			move.after = talk.state;
 			move.certain = talk.certain && book_.steps[step].certain;
+			if (!talk.ended) {
+				move.talk = OpenTalk{.speaker = static_cast<size_t>(&speaker - speakers_.data()), .session = talk.session};
+			}
 			moves.push_back(std::move(move));
 		}
 	};
@@ -470,7 +524,7 @@ namespace rme::quest {
 
 	MoveFinder::~MoveFinder() = default;
 
-	std::vector<Move> MoveFinder::find(const PlayState& state, const Given& given) {
+	std::vector<Move> MoveFinder::find(const PlayState& state, const Given& given, const std::optional<OpenTalk>& talk) {
 		std::vector<Move> moves;
 		talks_->find(state, given, moves);
 		for (const uint32_t step : quest_.steps) {
@@ -479,6 +533,9 @@ namespace rme::quest {
 			} else if (std::holds_alternative<ChestRef>(book_.steps[step].from)) {
 				openChest(step, state, given, moves);
 			}
+		}
+		if (talk) {
+			talks_->goOn(*talk, state, given, moves);
 		}
 		return moves;
 	}

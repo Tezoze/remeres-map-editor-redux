@@ -24,7 +24,7 @@ Step 1 of the design, the quest window, is finished: ten tasks, reviewed, approv
 1. **The user tries the window** (Map > Quests...) on the real map and says what to change. The 34 quests of 7.72 have names in `data/editor/quests.json` of the server folder since 24 December 2026, and four of them were put together from parts, which leaves 25. The 8.60 ones from newer NPCs still have numbers.
    Still open: Windows, a normal desktop, scaling above 100 %, "Open file" with a real program.
 2. **The user decides about the branch**: keep it, merge it into `feature/tfs-rust-maps`, or push it and open a pull request. Not answered yet. Do none of these unasked.
-3. **Step 2, playing and checks.** [The plan](2026-12-24-quest-window-step-2.md) is written and waits for the approval of the user; no code before that. The design is approved: rules 4 to 6 in [the design](../specs/2026-12-24-quest-flow-design.md). Its parts:
+3. **Step 2, playing and checks.** [The plan](2026-12-24-quest-window-step-2.md) is approved and being built, see "State of step 2". The design is approved: rules 4 to 6 in [the design](../specs/2026-12-24-quest-flow-design.md). Its parts:
    - *Playing:* the user walks through a quest in the window, picks the branch and the result of a chance, and sees what is possible next. Nothing is written. `MoveFinder` (`quest_moves.h`) already gives the possible moves for a state.
    - *Checks:* a condition no value can meet (Kevin asks for 232 = 6, which never gets above 1), a number read but never set, a chest or door on the map without an entry and the other way round, and, as a hint only, a needed item nobody gives.
      Where a script cannot be read, or `QuestWalks::complete` is false, a check says "cannot tell".
@@ -52,6 +52,14 @@ Branch `feature/quest-window`, cut from `feature/tfs-rust-maps` at `5ee696ae`. A
 | 8 Names and corrections | done: `test_quest_names` |
 | 9 Boxes, words and places | done: `test_quest_words`, `test_quest_flow`; the report shows the boxes of the real quests under "Flow" |
 | 10 The window | done: `test_quest_loader`, more cases in `test_quest_flow` and `test_quest_words`; tried by hand on a copy of the server |
+
+## State of step 2
+
+[The plan](2026-12-24-quest-window-step-2.md), approved on 24 December 2026.
+
+| Task | State |
+|---|---|
+| 1 Talks that go on after a step | done: `test_quest_walk`, `test_quest_flow`, `test_quest_words`, `riddler_talks_on` |
 
 ## How to run it
 
@@ -115,6 +123,12 @@ The Python prototype of the plan's rules, made by the plan reviewer, is in `.sup
 - Task 10: the search also looks at numbers, NPCs and rows, because quests have only numbers until the user names them.
 - Task 10: jumping moves the view the window belongs to, not the one in front (`MapWindow::SetScreenCenterPosition`).
 - Task 10: when `quests.json` was changed by others, "Read the file again" is preselected and also what Cancel does, so nothing of theirs is lost.
+
+## Rulings of step 2
+
+- Task 1: `Walk::offered` carries what was possible during a walk from `WalkOnce` to the search, which hands it on as `also_possible`.
+- Task 1: `ResultText` of Task 7 is there already, because a box of the lane "also possible" shows the result of one move. It shares its sum with `EffectText`.
+- Task 1, differences in the reports: the boxes of the four quests in them are the same. The fourth walk of the Djinns has two moves more, because Baa'leal can be asked on. The third walk of the Explorer Society is another one with the same new steps, because steps nobody was ever offered come first in the search. The quest of 1 says "search stopped".
 
 ## What was tried by hand (step 7)
 

@@ -122,6 +122,42 @@ namespace rme::quest {
 			return file.layer == 0 ? file.relative : std::format("versions/{}/{}", file.layer, file.relative);
 		}
 
+		/// What moves change together.
+		class EffectSum {
+		public:
+			void add(const Move& move) {
+				for (const NumberChange& change : move.numbers) {
+					numbers_.try_emplace(change.number, change.before, change.after).first->second.second = change.after;
+				}
+				for (const ItemChange& change : move.items) {
+					const auto same = std::ranges::find_if(items_, [&](const ItemChange& one) {
+						return one.item == change.item && (one.count > 0) == (change.count > 0);
+					});
+					if (same == items_.end()) {
+						items_.push_back(change);
+					} else {
+						same->count += change.count;
+					}
+				}
+			}
+
+			[[nodiscard]] std::string text(const ItemName& item_name) const {
+				std::vector<std::string> parts;
+				for (const auto& [number, values] : numbers_) {
+					parts.push_back(std::format("{}: {} {} {}", number, values.first, ARROW, values.second));
+				}
+				for (const ItemChange& change : items_) {
+					parts.push_back((change.count > 0 ? "gives " : "takes ") + counted(change.item, std::abs(change.count), item_name));
+				}
+				return join(parts, ", ");
+			}
+
+		private:
+			/// The first and the last value.
+			std::map<uint32_t, std::pair<int64_t, int64_t>> numbers_;
+			std::vector<ItemChange> items_;
+		};
+
 		/// Collects the lines that tell about one step.
 		class StepLines {
 		public:
@@ -160,6 +196,9 @@ namespace rme::quest {
 						move_ = &*move;
 						return;
 					}
+				}
+				if (const auto move = walks_.also_possible.find(index_); move != walks_.also_possible.end()) {
+					move_ = &move->second;
 				}
 			}
 
@@ -212,6 +251,9 @@ namespace rme::quest {
 			void addState() {
 				if (!step_.certain && !IsComputed(step_)) {
 					add("a part of it cannot be read, see script");
+				}
+				if (walks_.also_possible.contains(index_)) {
+					add("also possible");
 				}
 				if (std::ranges::contains(walks_.not_reached, index_)) {
 					add(walks_.complete ? "not reached" : "search stopped");
@@ -282,36 +324,21 @@ namespace rme::quest {
 	}
 
 	std::string SaidText(const Move& move) {
-		return move.said.empty() ? std::string() : "say: " + join(move.said, ", ");
+		return move.said.empty() ? std::string() : (move.goes_on ? "go on: " : "say: ") + join(move.said, ", ");
 	}
 
 	std::string EffectText(std::span<const WalkedMove* const> moves, const ItemName& item_name) {
-		/// The first and the last value.
-		std::map<uint32_t, std::pair<int64_t, int64_t>> numbers;
-		std::vector<ItemChange> items;
+		EffectSum sum;
 		for (const WalkedMove* move : moves) {
-			for (const NumberChange& change : move->numbers) {
-				numbers.try_emplace(change.number, change.before, change.after).first->second.second = change.after;
-			}
-			for (const ItemChange& change : move->items) {
-				const auto same = std::ranges::find_if(items, [&](const ItemChange& one) {
-					return one.item == change.item && (one.count > 0) == (change.count > 0);
-				});
-				if (same == items.end()) {
-					items.push_back(change);
-				} else {
-					same->count += change.count;
-				}
-			}
+			sum.add(*move);
 		}
-		std::vector<std::string> parts;
-		for (const auto& [number, values] : numbers) {
-			parts.push_back(std::format("{}: {} {} {}", number, values.first, ARROW, values.second));
-		}
-		for (const ItemChange& change : items) {
-			parts.push_back((change.count > 0 ? "gives " : "takes ") + counted(change.item, std::abs(change.count), item_name));
-		}
-		return join(parts, ", ");
+		return sum.text(item_name);
+	}
+
+	std::string ResultText(const Move& move, const ItemName& item_name) {
+		EffectSum sum;
+		sum.add(move);
+		return sum.text(item_name);
 	}
 
 	std::vector<std::string> StepEffects(const QuestBook& book, uint32_t index, const ItemName& item_name) {

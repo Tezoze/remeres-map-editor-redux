@@ -27,10 +27,12 @@ namespace rme::quest {
 	[[nodiscard]] std::string StepTitle(const QuestBook& book, uint32_t step, const ItemName& item_name);
 	/// In lower case, what a search for a quest looks at: its name and numbers, and the titles of its rows and steps.
 	[[nodiscard]] std::string SearchText(const QuestBook& book, const Quest& quest, const ItemName& item_name);
-	/// "say: hi, mission, yes", or empty.
+	/// "say: hi, mission, yes", "go on: yes" in a talk that is still open, or empty.
 	[[nodiscard]] std::string SaidText(const Move& move);
 	/// What moves of one step change together, such as "234: 0 → 20, gives present".
 	[[nodiscard]] std::string EffectText(std::span<const WalkedMove* const> moves, const ItemName& item_name);
+	/// What one move changes.
+	[[nodiscard]] std::string ResultText(const Move& move, const ItemName& item_name);
 	/// What the step does by itself, such as "sets 227 to 5" and "gives present".
 	[[nodiscard]] std::vector<std::string> StepEffects(const QuestBook& book, uint32_t step, const ItemName& item_name);
 	/// "needs first: 278 = 2, from Umar", or empty when nothing is given.

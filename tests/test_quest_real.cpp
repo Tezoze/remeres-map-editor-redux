@@ -76,12 +76,15 @@ namespace {
 			auto known = books_.find(version);
 			if (known == books_.end()) {
 				const auto start = Clock::now();
-				const ServerFiles files = ListServerFiles(folder_, version);
-				const ReadFile read = [](const fs::path& path) { return std::optional(contentOf(path)); };
-				known = books_.emplace(version, BuildQuestBook(ReadNpcs(files, read, {}), ReadScripts(files, read, {}), places_, {})).first;
+				known = books_.emplace(version, bookWith(version, {})).first;
 				seconds_[version] = secondsSince(start);
 			}
 			return known->second;
+		}
+		[[nodiscard]] QuestBook bookWith(uint32_t version, const Corrections& corrections) const {
+			const ServerFiles files = ListServerFiles(folder_, version);
+			const ReadFile read = [](const fs::path& path) { return std::optional(contentOf(path)); };
+			return BuildQuestBook(ReadNpcs(files, read, {}), ReadScripts(files, read, {}), places_, corrections);
 		}
 		[[nodiscard]] double secondsToRead(uint32_t version) const {
 			return seconds_.at(version);
@@ -272,6 +275,18 @@ TEST_CASE("another_quest_opens_the_explorer_society", "[.][real]") {
 	REQUIRE(steps.size() == 1);
 	CHECK(book.steps[steps.front()].who == std::vector<std::string>{"The Queen of the Banshee"});
 	CHECK_FALSE(std::ranges::contains(QuestOf(book, 300)->steps, steps.front()));
+}
+
+TEST_CASE("riddler_talks_on", "[.][real]") {
+	Corrections corrections;
+	corrections.together = {{1, 41, 42, 43}};
+	const QuestBook book = realServer().bookWith(772, corrections);
+	const QuestWalks walks = WalkQuest(book, *QuestOf(book, 1), {});
+	CHECK(walks.also_possible.size() >= 30);
+	CHECK(walks.not_reached.size() <= 5);
+	for (const uint32_t step : walks.not_reached) {
+		CHECK(SourceOf(book, step).name == "npc/scripts/riddler.lua");
+	}
 }
 
 TEST_CASE("writes_the_quest_report", "[.][real]") {

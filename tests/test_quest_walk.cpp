@@ -384,3 +384,67 @@ TEST_CASE("stop_ends_a_long_conversation", "[walk]") {
 	MoveFinder finder(book, *QuestOf(book, 40), stop.get_token());
 	CHECK(finder.find({}, {}).empty());
 }
+
+TEST_CASE("talk_goes_on_after_a_step", "[walk]") {
+	const Walked walked(
+		kevin(
+			rule(words("quest") + asks(212, "=", 0), sets(212, 1) + setsTopic(1))
+			+ rule(words("red") + topic(1) + asks(212, "=", 1), sets(212, 2))
+		),
+		212
+	);
+	REQUIRE(walked.walks.walks.size() == 1);
+	CHECK(walked.steps() == Steps{walked.step(1), walked.step(2)});
+	const std::vector<WalkedMove>& moves = walked.walks.walks[0].moves;
+	CHECK_FALSE(moves[0].goes_on);
+	CHECK(moves[0].talk);
+	CHECK(moves[1].said == Said{"red"});
+	CHECK(moves[1].goes_on);
+	CHECK(walked.walks.not_reached.empty());
+	CHECK(walked.walks.also_possible.empty());
+}
+
+TEST_CASE("greeting_is_preferred", "[walk]") {
+	const Walked walked(
+		kevin(rule(words("quest") + asks(212, "=", 0), sets(212, 1) + setsTopic(1)) + rule(words("red") + asks(212, "=", 1), sets(212, 2))),
+		212
+	);
+	REQUIRE(walked.steps().size() == 2);
+	const WalkedMove& red = walked.walks.walks[0].moves[1];
+	CHECK(red.said == Said{"hi", "red"});
+	CHECK_FALSE(red.goes_on);
+}
+
+TEST_CASE("idle_closes_the_talk", "[walk]") {
+	const Walked walked(
+		kevin(
+			rule(words("quest") + asks(212, "=", 0), sets(212, 1) + setsTopic(1) + END)
+			+ rule(words("red") + topic(1) + asks(212, "=", 1), sets(212, 2))
+		),
+		212
+	);
+	CHECK(walked.steps() == Steps{walked.step(1)});
+	CHECK_FALSE(walked.walks.walks[0].moves[0].talk);
+	CHECK(walked.walks.not_reached == Steps{walked.step(2)});
+}
+
+TEST_CASE("another_step_closes_the_talk", "[walk]") {
+	Sample sample = kevin(
+		rule(words("quest") + asks(212, "=", 0), sets(212, 1) + setsTopic(1))
+		+ rule(words("red") + topic(1) + asks(212, "=", 1) + asks(213, "=", 1), sets(212, 2))
+	);
+	sample.server.npc("Olrik", HELLO + rule(words("dice") + asks(212, "=", 1), sets(213, 1)));
+	const Walked walked(sample, 212);
+	CHECK(walked.steps() == Steps{walked.step(1), walked.step(1, "Olrik")});
+	CHECK(walked.walks.not_reached == Steps{walked.step(2)});
+}
+
+TEST_CASE("wrong_answer_is_also_possible", "[walk]") {
+	const Walked walked(riddler(), 212);
+	REQUIRE(walked.walks.walks.size() == 1);
+	CHECK(walked.steps() == Steps{walked.step(1), walked.step(2), walked.step(3)});
+	REQUIRE(walked.walks.also_possible.contains(walked.step(4)));
+	CHECK(walked.walks.also_possible.size() == 1);
+	CHECK(walked.walks.also_possible.at(walked.step(4)).said == Said{"blue"});
+	CHECK(walked.walks.not_reached.empty());
+}

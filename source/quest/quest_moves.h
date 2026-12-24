@@ -8,9 +8,12 @@
 #include "quest/npc_answer.h"
 #include "quest/quest_graph.h"
 
+#include <compare>
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <stop_token>
 #include <string>
@@ -26,11 +29,20 @@ namespace rme::quest {
 		auto operator<=>(const Given&) const = default;
 	};
 
+	/// A conversation the NPC has not ended. Only the MoveFinder that made it knows the speaker.
+	struct OpenTalk {
+		size_t speaker = 0;
+		Session session;
+		auto operator<=>(const OpenTalk&) const = default;
+	};
+
 	/// One step that changes a number or an item of the quest.
 	struct Move {
 		uint32_t step = 0;
 		/// To an NPC, from the greeting on.
 		std::vector<std::string> said;
+		/// `said` goes on in the talk of the move before it, without a greeting.
+		bool goes_on = false;
 		/// The results of every chance on the way.
 		std::vector<int64_t> chances;
 		/// A number that was not set counts as 0 before.
@@ -38,6 +50,8 @@ namespace rme::quest {
 		std::vector<ItemChange> items;
 		PlayState after;
 		bool certain = true;
+		/// Open after it.
+		std::optional<OpenTalk> talk;
 	};
 
 	class MoveFinder {
@@ -49,7 +63,8 @@ namespace rme::quest {
 		MoveFinder& operator=(const MoveFinder&) = delete;
 
 		/// Remembers conversations, so that asking again in another state is fast.
-		[[nodiscard]] std::vector<Move> find(const PlayState& state, const Given& given);
+		/// From `talk` come only the moves that no greeting leads to.
+		[[nodiscard]] std::vector<Move> find(const PlayState& state, const Given& given, const std::optional<OpenTalk>& talk = {});
 
 		/// False: a conversation had more ways than are worth trying, so moves may be missing.
 		[[nodiscard]] bool isComplete() const;

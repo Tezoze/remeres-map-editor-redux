@@ -10,6 +10,7 @@
 #include <compare>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <set>
 #include <stop_token>
 #include <utility>
@@ -28,6 +29,8 @@ namespace rme::quest {
 		std::vector<WalkedMove> moves;
 		/// How many moves at the start are those of the first walk.
 		size_t same_as_first = 0;
+		/// Of WalkOnce: the first move of every step that was possible at some point.
+		std::map<uint32_t, Move> offered;
 	};
 
 	/// What a walk leaves out, to see where another way leads.
@@ -40,7 +43,9 @@ namespace rme::quest {
 
 	struct QuestWalks {
 		std::vector<Walk> walks;
-		/// Steps no walk reaches. Steps with a computed value are not among them.
+		/// Steps outside every walk that a player can do during one of them. Not in `not_reached`.
+		std::map<uint32_t, Move> also_possible;
+		/// Steps nobody gets to. Steps with a computed value are not among them.
 		std::vector<uint32_t> not_reached;
 		/// False: the search stopped early, so a step may be reachable all the same.
 		bool complete = true;

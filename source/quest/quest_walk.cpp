@@ -10,6 +10,7 @@
 #include <optional>
 #include <ranges>
 #include <tuple>
+#include <utility>
 
 namespace rme::quest {
 
@@ -39,7 +40,7 @@ namespace rme::quest {
 				if (auto first = attempt({}, {})) {
 					keep(std::move(*first));
 				}
-				for (const uint32_t step : quest_.steps) {
+				for (const uint32_t step : neverOfferedFirst()) {
 					if (isMissing(step) && !giveFirst(step)) {
 						goAnotherWay(step);
 					}
@@ -47,7 +48,7 @@ namespace rme::quest {
 				// A walk that was found late may lead to a step that was given up before.
 				for (size_t known = 0; known != known_.size() && complete_;) {
 					known = known_.size();
-					for (const uint32_t step : quest_.steps) {
+					for (const uint32_t step : neverOfferedFirst()) {
 						if (isMissing(step)) {
 							goAnotherWay(step);
 						}
@@ -75,6 +76,8 @@ namespace rme::quest {
 			MoveFinder finder_;
 			std::vector<Kept> kept_;
 			std::set<Content> known_;
+			/// By any kept walk, also one that was dropped later.
+			std::map<uint32_t, Move> offered_;
 			/// The other ways that did not lead to a step.
 			std::set<std::tuple<uint32_t, Given, Avoid>> failed_;
 			size_t attempts_ = 0;
@@ -86,6 +89,13 @@ namespace rme::quest {
 
 			[[nodiscard]] bool isMissing(uint32_t step) const {
 				return finder_.canBeWalked(step) && !isKnown(step);
+			}
+
+			/// A step that is only possible aside from the walks needs an attempt less than one nobody gets to.
+			[[nodiscard]] std::vector<uint32_t> neverOfferedFirst() const {
+				std::vector<uint32_t> steps = quest_.steps;
+				std::ranges::stable_partition(steps, [&](uint32_t step) { return !offered_.contains(step); });
+				return steps;
 			}
 
 			static bool reaches(const Walk& walk, uint32_t step) {
@@ -124,6 +134,7 @@ namespace rme::quest {
 				const std::set<Content> content = contentOf(made.walk);
 				std::ranges::set_difference(content, known_, std::inserter(made.news, made.news.end()));
 				known_.insert_range(content);
+				offered_.merge(std::exchange(made.walk.offered, {}));
 				// An earlier walk is of no use when this one has everything that was new in it.
 				std::erase_if(kept_, [&](const Kept& earlier) { return std::ranges::includes(content, earlier.news); });
 				kept_.push_back(std::move(made));
@@ -215,7 +226,11 @@ namespace rme::quest {
 				};
 				std::ranges::stable_sort(kept_, {}, rank);
 				QuestWalks result;
-				std::ranges::copy_if(quest_.steps, std::back_inserter(result.not_reached), [&](uint32_t step) { return isMissing(step); });
+				std::erase_if(offered_, [&](const auto& offer) { return isKnown(offer.first); });
+				result.also_possible = std::move(offered_);
+				std::ranges::copy_if(quest_.steps, std::back_inserter(result.not_reached), [&](uint32_t step) {
+					return isMissing(step) && !result.also_possible.contains(step);
+				});
 				result.complete = complete_ && finder_.isComplete();
 				for (Kept& one : kept_) {
 					if (!result.walks.empty()) {
@@ -241,16 +256,18 @@ namespace rme::quest {
 			}
 		}
 		const std::set<uint32_t> numbers(quest.numbers.begin(), quest.numbers.end());
-		Walk walk{.given = given, .moves = {}};
+		Walk walk{.given = given, .moves = {}, .offered = {}};
 		PlayState state;
 		std::set<PlayState> seen{state};
 		std::set<uint32_t> done;
 		std::optional<uint32_t> last_row;
+		std::optional<OpenTalk> talk;
 		while (walk.moves.size() < MOST_MOVES && !stop.stop_requested()) {
 			std::vector<uint32_t> possible;
 			std::optional<std::pair<Rank, Move>> best;
-			for (Move& move : finder.find(state, given)) {
+			for (Move& move : finder.find(state, given, talk)) {
 				possible.push_back(move.step);
+				walk.offered.try_emplace(move.step, move);
 				if (avoid.steps.contains(move.step) || avoid.results.contains({move.step, move.chances}) || seen.contains(move.after)) {
 					continue;
 				}
@@ -285,6 +302,7 @@ namespace rme::quest {
 			std::ranges::sort(possible);
 			possible.erase(std::ranges::unique(possible).begin(), possible.end());
 			state = best->second.after;
+			talk = best->second.talk;
 			seen.insert(state);
 			done.insert(best->second.step);
 			last_row = row_of.at(best->second.step);
