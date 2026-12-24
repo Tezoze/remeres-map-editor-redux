@@ -40,6 +40,8 @@ namespace rme::quest {
 		/// Asked earlier in the conversation, whichever way it went.
 		std::vector<NumberTest> needs_before;
 		std::vector<ChestItem> needs_items;
+		/// Items a player must have too few of, such as one that got lost.
+		std::vector<uint32_t> lacks_items;
 		std::vector<NumberAssignment> sets;
 		std::vector<ChestItem> gives;
 		std::vector<ChestItem> takes;

@@ -1,0 +1,311 @@
+#include "app/application.h"
+#include "editor/persistence/crash_marker.h"
+#include "io/iomap_otbm.h"
+#include "item_definitions/core/item_definition_store.h"
+#include "map/map.h"
+#include "quest/map_quest_places.h"
+#include "quest/quest_walk.h"
+#include "quest/server_files.h"
+#include "support/quest_report.h"
+#include "support/real_client.h"
+#include "support/real_files.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+
+#include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <vector>
+
+Application& wxGetApp() {
+	static Application* application = nullptr;
+	return *application;
+}
+
+void Application::Unload() {}
+
+namespace fs = std::filesystem;
+using namespace rme::quest;
+using rme::quest::samples::QuestReporter;
+using rme::test::RealClient;
+
+namespace {
+
+	using Clock = std::chrono::steady_clock;
+
+	double secondsSince(Clock::time_point start) {
+		return std::chrono::duration<double>(Clock::now() - start).count();
+	}
+
+	std::string contentOf(const fs::path& path) {
+		std::ifstream in(path, std::ios::binary);
+		return std::string(std::istreambuf_iterator<char>(in), {});
+	}
+
+	/// A copy of the files that tell about quests, and what the map says. Shared by all tests, because the map takes seconds to load.
+	class RealServer {
+	public:
+		/// Nothing when the folders are not named.
+		static const RealServer* get() {
+			static const std::unique_ptr<RealServer> server = [] {
+				const auto data = realFolder("RME_TFS_DATA");
+				const auto client = realFolder("RME_TFS_CLIENT_772");
+				return data && client ? std::unique_ptr<RealServer>(new RealServer(*data, *client)) : nullptr;
+			}();
+			return server.get();
+		}
+		~RealServer() {
+			std::error_code ignored;
+			fs::remove_all(folder_, ignored);
+		}
+		RealServer(const RealServer&) = delete;
+		RealServer& operator=(const RealServer&) = delete;
+
+		[[nodiscard]] const QuestBook& book(uint32_t version) const {
+			auto known = books_.find(version);
+			if (known == books_.end()) {
+				const auto start = Clock::now();
+				const ServerFiles files = ListServerFiles(folder_, version);
+				const ReadFile read = [](const fs::path& path) { return std::optional(contentOf(path)); };
+				known = books_.emplace(version, BuildQuestBook(ReadNpcs(files, read, {}), ReadScripts(files, read, {}), places_, {})).first;
+				seconds_[version] = secondsSince(start);
+			}
+			return known->second;
+		}
+		[[nodiscard]] double secondsToRead(uint32_t version) const {
+			return seconds_.at(version);
+		}
+		[[nodiscard]] std::string itemName(uint32_t item) const {
+			const auto name = names_.find(item);
+			return name == names_.end() ? std::format("item {}", item) : std::format("{} ({})", name->second, item);
+		}
+		/// The files whose original is not as it was when it was copied.
+		[[nodiscard]] std::vector<std::string> changedOriginals() const {
+			std::vector<std::string> changed;
+			for (const auto& [path, stamp] : originals_) {
+				if (!fs::exists(data_ / path) || stampOf(data_ / path) != stamp || contentOf(data_ / path) != contentOf(folder_ / path)) {
+					changed.push_back(path.string());
+				}
+			}
+			return changed;
+		}
+
+	private:
+		using Stamp = std::pair<uintmax_t, fs::file_time_type>;
+
+		fs::path data_;
+		fs::path folder_ = fs::temp_directory_path() / std::format("rme-real-quests-{}", CrashMarker::CurrentProcessId());
+		std::map<fs::path, Stamp> originals_;
+		QuestPlaces places_;
+		std::map<uint32_t, std::string> names_;
+		mutable std::map<uint32_t, QuestBook> books_;
+		mutable std::map<uint32_t, double> seconds_;
+
+		RealServer(const fs::path& data, const fs::path& client_files) : data_(data) {
+			fs::remove_all(folder_);
+			for (const char* part : {"npc", "scripts", "versions"}) {
+				for (const auto& entry : fs::recursive_directory_iterator(data / part)) {
+					copy(entry);
+				}
+			}
+			for (const auto& entry : fs::directory_iterator(data / "world")) {
+				const fs::path name = entry.path().filename();
+				if (name == "forgotten.otbm" || name.extension() == ".xml") {
+					copy(entry);
+				}
+			}
+			const RealClient client("TFS-RUST 7.72", client_files, data);
+			Map map;
+			MapVersion version(MAP_OTBM_3, CLIENT_VERSION_800);
+			version.items_major = 2;
+			version.dialect = MapDialect::TfsRust;
+			map.convert(version);
+			IOMapOTBM reader(map.getVersion());
+			REQUIRE(reader.loadMap(map, FileName(wxString((folder_ / "world" / "forgotten.otbm").wstring()))));
+			places_ = FindQuestPlaces(map);
+			for (const ServerItemId id : g_item_definitions.allIds()) {
+				if (const auto item = g_item_definitions.get(id); !item.name().empty()) {
+					names_[id] = std::string(item.name());
+				}
+			}
+		}
+
+		static Stamp stampOf(const fs::path& path) {
+			return {fs::file_size(path), fs::last_write_time(path)};
+		}
+
+		void copy(const fs::directory_entry& entry) {
+			if (entry.is_regular_file()) {
+				const fs::path relative = fs::relative(entry.path(), data_);
+				originals_.emplace(relative, stampOf(entry.path()));
+				fs::create_directories((folder_ / relative).parent_path());
+				fs::copy_file(entry.path(), folder_ / relative);
+			}
+		}
+	};
+
+	const RealServer& realServer() {
+		const RealServer* server = RealServer::get();
+		if (!server) {
+			SKIP("RME_TFS_DATA and RME_TFS_CLIENT_772 are not set");
+		}
+		return *server;
+	}
+
+	/// The step of the answer that stood on this line of the original .npc file.
+	uint32_t answerStep(const QuestBook& book, std::string_view npc, int line) {
+		for (uint32_t i = 0; i < book.steps.size(); ++i) {
+			const auto* answer = std::get_if<AnswerRef>(&book.steps[i].from);
+			if (!answer || book.steps[i].who.front() != npc) {
+				continue;
+			}
+			const SourceRef& where = book.npcs.npcs[answer->at.front().first].rules[answer->at.front().second].where;
+			const std::string rule
+				= contentOf(book.npcs.files[where.file].path).substr(where.place.begin, where.place.end - where.place.begin);
+			if (rule.contains(std::format("line = {},", line))) {
+				return i;
+			}
+		}
+		FAIL(npc << " has no step on line " << line);
+		return 0;
+	}
+
+	int64_t lastValue(const Walk& walk, uint32_t number) {
+		const auto known = walk.moves.empty() ? std::map<uint32_t, int64_t>() : walk.moves.back().after.numbers;
+		return known.contains(number) ? known.at(number) : 0;
+	}
+
+	bool visits(const QuestBook& book, const Walk& walk, std::string_view npc) {
+		return std::ranges::any_of(walk.moves, [&](const WalkedMove& move) {
+			return std::ranges::contains(book.steps[move.step].who, npc);
+		});
+	}
+
+} // namespace
+
+TEST_CASE("postman_is_one_quest", "[.][real]") {
+	const uint32_t version = GENERATE(772U, 860U);
+	const QuestBook& book = realServer().book(version);
+	INFO(version);
+	const Quest* postman = QuestOf(book, 227);
+	REQUIRE(postman);
+	std::vector<uint32_t> expected;
+	for (uint32_t number = 227; number <= 251; ++number) {
+		expected.push_back(number);
+	}
+	CHECK(postman->numbers == expected);
+	std::vector<uint32_t> rows;
+	for (const QuestRow& row : postman->rows) {
+		rows.push_back(row.numbers.front());
+	}
+	CHECK(rows == std::vector<uint32_t>{227, 228, 229, 230, 231, 233, 234, 235, 242, 244, 245, 246, 248, 249, 250});
+}
+
+TEST_CASE("postman_can_be_finished", "[.][real]") {
+	const uint32_t version = GENERATE(772U, 860U);
+	const QuestBook& book = realServer().book(version);
+	INFO(version);
+	const QuestWalks walks = WalkQuest(book, *QuestOf(book, 227), {});
+	std::set<int64_t> smells;
+	for (const Walk& walk : walks.walks) {
+		if (walk.given == Given() && lastValue(walk, 250) == 5) {
+			smells.insert(lastValue(walk, 251));
+		}
+	}
+	CHECK(smells == std::set<int64_t>{1, 2, 3});
+	CHECK(walks.complete);
+}
+
+TEST_CASE("postman_needs_its_parts", "[.][real]") {
+	const uint32_t version = GENERATE(772U, 860U);
+	const QuestBook& book = realServer().book(version);
+	INFO(version);
+	const Quest& postman = *QuestOf(book, 227);
+	MoveFinder finder(book, postman);
+	CHECK(lastValue(WalkOnce(finder, postman, {}, {}, {}), 250) == 5);
+	const auto without = [&](const std::vector<std::pair<std::string_view, int>>& answers) {
+		Avoid avoid;
+		for (const auto& [npc, line] : answers) {
+			avoid.steps.insert(answerStep(book, npc, line));
+		}
+		return lastValue(WalkOnce(finder, postman, {}, avoid, {}), 250);
+	};
+	CHECK(without({{"Captain Bluebear", 72}}) < 5);
+	CHECK(without({{"Kevin", 114}, {"Kevin", 116}, {"Kevin", 119}, {"Kevin", 122}}) < 5);
+	CHECK(without({{"Queen Eloise", 21}, {"Hugo", 31}, {"Hugo", 33}}) < 5);
+}
+
+TEST_CASE("both_djinn_sides_are_reached", "[.][real]") {
+	const uint32_t version = GENERATE(772U, 860U);
+	const QuestBook& book = realServer().book(version);
+	INFO(version);
+	const QuestWalks walks = WalkQuest(book, *QuestOf(book, 280), {});
+	const auto goesTo = [&](std::string_view npc, int64_t side) {
+		return std::ranges::any_of(walks.walks, [&](const Walk& walk) {
+			const auto given = walk.given.numbers.find(278);
+			return given != walk.given.numbers.end() && given->second == side && visits(book, walk, npc);
+		});
+	};
+	CHECK(goesTo("Gabel", 2));
+	CHECK(goesTo("Malor", 3));
+	CHECK(std::ranges::none_of(walks.walks, [&](const Walk& walk) { return visits(book, walk, "Gabel") && visits(book, walk, "Malor"); }));
+}
+
+TEST_CASE("writes_the_quest_report", "[.][real]") {
+	const RealServer& server = realServer();
+	for (const uint32_t version : {772U, 860U}) {
+		const QuestBook& book = server.book(version);
+		const QuestReporter reporter(book, [&](uint32_t item) { return server.itemName(item); });
+		std::string quests;
+		std::string times;
+		const auto start = Clock::now();
+		for (const Quest& quest : book.quests) {
+			const auto quest_start = Clock::now();
+			const QuestWalks walks = WalkQuest(book, quest, {});
+			for (const uint32_t number : {227U, 280U, 293U, 300U}) {
+				if (std::ranges::contains(quest.numbers, number)) {
+					quests += reporter.quest(quest, walks);
+				}
+			}
+			if (const double seconds = secondsSince(quest_start); seconds > 1 || !walks.complete) {
+				times += std::format(
+					"  quest of {}: {:.1f} s for {} walks{}\n",
+					quest.numbers.front(),
+					seconds,
+					walks.walks.size(),
+					walks.complete ? "" : ", search stopped"
+				);
+			}
+		}
+		const double seconds = secondsSince(start);
+		const fs::path folder = fs::path(RME_BUILD_DIR) / "quest-report";
+		fs::create_directories(folder);
+		std::ofstream(folder / std::format("{}.txt", version)) << std::format(
+			"Quests of version {}: {} quests, {} single chests\nRead in {:.1f} s, all quests walked in {:.1f} s\n{}",
+			version,
+			book.quests.size(),
+			book.single_chests.size(),
+			server.secondsToRead(version),
+			seconds,
+			times
+		) << quests << reporter.kinds();
+		WARN(std::format("{}: read in {:.1f} s, walked in {:.1f} s\n{}", version, server.secondsToRead(version), seconds, times));
+	}
+}
+
+TEST_CASE("originals_are_unchanged", "[.][real]") {
+	const RealServer& server = realServer();
+	static_cast<void>(server.book(772));
+	CHECK(server.changedOriginals().empty());
+}

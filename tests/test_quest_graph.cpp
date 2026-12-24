@@ -22,35 +22,12 @@ namespace {
 	using Numbers = std::vector<uint32_t>;
 	using Tests = std::vector<NumberTest>;
 
-	struct Sample {
-		Server server;
-		QuestPlaces places;
-		Corrections corrections;
-
-		[[nodiscard]] QuestBook book() const {
-			return BuildQuestBook(server.npcs(), server.scripts(), places, corrections);
-		}
-	};
-
 	std::vector<Numbers> numbersOf(const QuestBook& book) {
 		std::vector<Numbers> all;
 		for (const Quest& quest : book.quests) {
 			all.push_back(quest.numbers);
 		}
 		return all;
-	}
-
-	/// The step of a rule of an NPC, or nothing when it is none.
-	std::optional<uint32_t> stepOf(const QuestBook& book, const std::string& npc, uint32_t rule) {
-		for (uint32_t i = 0; i < book.steps.size(); ++i) {
-			const auto* answer = std::get_if<AnswerRef>(&book.steps[i].from);
-			for (const auto& [index, at] : answer ? answer->at : std::vector<std::pair<uint32_t, uint32_t>>()) {
-				if (book.npcs.npcs[index].name == npc && at == rule) {
-					return i;
-				}
-			}
-		}
-		return std::nullopt;
 	}
 
 	std::vector<const Step*> chestsOf(const QuestBook& book) {
@@ -81,10 +58,6 @@ namespace {
 			}
 		}
 		return 0;
-	}
-
-	std::string whenNumber(int number, int value, const std::string& body) {
-		return std::format("if player:getStorageValue({}) == {} then\n {}\nend", number, value, body);
 	}
 
 } // namespace
@@ -370,6 +343,19 @@ TEST_CASE("unknown_numbers_are_ignored", "[graph]") {
 	CHECK(book.quests.at(1).hidden);
 }
 
+TEST_CASE("answer_for_a_lost_item", "[graph]") {
+	Sample sample;
+	sample.server.npc(
+		"Kevin",
+		rule(words("mission"), setsType(500) + setsTopic(1))
+			+ rule(
+				words("yes") + topic(1) + "{ expr = { count = { session = \"type\" } }, op = \"<\", rhs = { session = \"amount\" } },",
+				sets(40, 0)
+			)
+	);
+	CHECK(sample.book().steps.at(0).lacks_items == Numbers{500});
+}
+
 TEST_CASE("step_from_a_script", "[graph]") {
 	Sample sample;
 	sample.server.script(
@@ -437,6 +423,7 @@ TEST_CASE("items_a_rule_asks_for", "[links]") {
 			  .npc(
 				  "Kevin",
 				  rule("{ expr = { count = 5 }, op = \">\", rhs = 2 },", "") + rule("{ expr = { count = 5 }, op = \"<\", rhs = 2 },", "")
+					  + rule("{ expr = { count = 5 }, op = \"=\", rhs = 0 },", "")
 			  )
 			  .npcs();
 	const std::vector<RuleFacts> facts = FactsOfRules(set.npcs[0]);
@@ -446,4 +433,8 @@ TEST_CASE("items_a_rule_asks_for", "[links]") {
 	// Too few is no need.
 	CHECK(facts[1].asks_items == std::set<uint32_t>{5});
 	CHECK(facts[1].needs_items.empty());
+	CHECK(facts[1].lacks_items == std::vector<uint32_t>{5});
+	CHECK(facts[0].lacks_items.empty());
+	CHECK(facts[2].needs_items.empty());
+	CHECK(facts[2].lacks_items == std::vector<uint32_t>{5});
 }

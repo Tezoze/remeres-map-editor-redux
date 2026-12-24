@@ -55,6 +55,14 @@ namespace rme::quest {
 		std::string source;
 	};
 
+	/// Calls `visit` for an expression and all its parts.
+	void VisitExpr(const Expr& expr, const auto& visit) {
+		visit(expr);
+		for (const Expr& part : expr.parts) {
+			VisitExpr(part, visit);
+		}
+	}
+
 	struct Condition {
 		enum class Kind : uint8_t { Situation, Words, Select, Capture, Property, Test, Custom, Unknown };
 		Kind kind = Kind::Unknown;

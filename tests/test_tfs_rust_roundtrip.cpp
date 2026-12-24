@@ -1,7 +1,4 @@
 #include "app/application.h"
-#include "app/client_config/saved_clients_store.h"
-#include "app/client_version.h"
-#include "app/managers/version_manager.h"
 #include "app/settings.h"
 #include "editor/action.h"
 #include "editor/action_queue.h"
@@ -19,6 +16,7 @@
 #include "map_diff/map_xml_meaning.h"
 #include "map_diff/otbm_meaning.h"
 #include "support/dialog_answers.h"
+#include "support/real_client.h"
 #include "support/real_files.h"
 #include "support/server_items.h"
 #include "support/spawn_sample.h"
@@ -535,47 +533,6 @@ TEST_CASE("import_keeps_values_and_spawns", "[roundtrip]") {
 }
 
 namespace {
-
-	/// A client of data/clients.toml with the files of the user, as the client window sets it up.
-	struct RealClient {
-		std::string name;
-
-		RealClient(std::string client, const fs::path& folder, const fs::path& data) : name(std::move(client)) {
-			g_settings.setDefaults();
-			const fs::path shipped = fs::path(RME_SOURCE_DIR) / "data";
-			const auto records = rme::app::client_config::LoadCatalogFromFile(shipped / "clients.toml");
-			const auto record = std::ranges::find(records, name, &rme::app::client_config::ClientProfileRecord::name);
-			REQUIRE(record != records.end());
-			const OtbVersion otb{name, static_cast<OtbFormatVersion>(record->otbMajor), static_cast<OtbVersionID>(record->otbId)};
-			auto version = std::make_unique<ClientVersion>(otb, name, wxString((shipped / record->dataDirectory).wstring()));
-			version->setVersion(record->version);
-			version->setConfigType("dat_ron");
-			version->setClientData(
-				record->datSignature,
-				record->sprSignature,
-				ClientVersion::getDatFormatForVersion(static_cast<int>(record->version))
-			);
-			version->setMetadataFile(record->metadataFile);
-			version->setSpritesFile(record->spritesFile);
-			version->setItemsDbFile((data / "items" / "items.ron").string());
-			version->setRulesVersion(record->rulesVersion);
-			version->setClientPath(FileName::DirName(wxString(folder.wstring())));
-			ClientVersion::addVersion(std::move(version));
-
-			wxString error;
-			std::vector<std::string> warnings;
-			const bool loaded = g_version.LoadVersion(name, error, warnings, true);
-			INFO(error.utf8_string());
-			REQUIRE(loaded);
-		}
-		~RealClient() {
-			g_version.UnloadVersion();
-			ClientVersion::removeVersion(name);
-			g_item_definitions.clear();
-		}
-		RealClient(const RealClient&) = delete;
-		RealClient& operator=(const RealClient&) = delete;
-	};
 
 	/// The most memory this process ever used, in MB, where the system tells it.
 	std::string peakMemory() {

@@ -46,14 +46,6 @@ namespace rme::quest {
 			return topic;
 		}
 
-		/// Calls `visit` for an expression and all its parts.
-		void visitExpr(const Expr& expr, const auto& visit) {
-			visit(expr);
-			for (const Expr& part : expr.parts) {
-				visitExpr(part, visit);
-			}
-		}
-
 		/// Works out the facts of all rules of one NPC together.
 		class RuleFactsFinder {
 		public:
@@ -98,7 +90,7 @@ namespace rme::quest {
 						continue;
 					}
 					for (const Expr* side : {&condition.left, &condition.right}) {
-						visitExpr(*side, [&](const Expr& expr) {
+						VisitExpr(*side, [&](const Expr& expr) {
 							if (expr.kind == Expr::Kind::QuestValue) {
 								facts.asks.insert(static_cast<uint32_t>(expr.first));
 							}
@@ -239,15 +231,14 @@ namespace rme::quest {
 						continue;
 					}
 					for (const Expr* side : {&condition.left, &condition.right}) {
-						visitExpr(*side, [&](const Expr& expr) {
+						VisitExpr(*side, [&](const Expr& expr) {
 							if (expr.kind == Expr::Kind::Count) {
 								facts.asks_items.insert_range(itemsOf(expr.parts.front(), types));
 							}
 						});
 					}
-					const auto count = literal(condition.right);
-					if (condition.left.kind == Expr::Kind::Count && count) {
-						addNeeded(condition.compare, *count, itemsOf(condition.left.parts.front(), types), facts);
+					if (condition.left.kind == Expr::Kind::Count) {
+						addNeeded(condition.compare, literal(condition.right), itemsOf(condition.left.parts.front(), types), facts);
 					}
 				}
 				for (const NpcAction* action : links.actions) {
@@ -262,11 +253,15 @@ namespace rme::quest {
 				}
 			}
 
-			static void addNeeded(Compare compare, int64_t count, const std::set<uint32_t>& items, RuleFacts& facts) {
-				if (compare == Compare::Less || compare == Compare::LessEqual || compare == Compare::NotEqual) {
+			static void addNeeded(Compare compare, std::optional<int64_t> count, const std::set<uint32_t>& items, RuleFacts& facts) {
+				if (compare == Compare::Less || compare == Compare::LessEqual || (compare == Compare::Equal && count == 0)) {
+					facts.lacks_items.append_range(items);
 					return;
 				}
-				const int64_t needed = count + (compare == Compare::Greater ? 1 : 0);
+				if (compare == Compare::NotEqual || !count) {
+					return;
+				}
+				const int64_t needed = *count + (compare == Compare::Greater ? 1 : 0);
 				for (const uint32_t item : items) {
 					if (needed > 0) {
 						facts.needs_items.push_back({.item = item, .count = needed});

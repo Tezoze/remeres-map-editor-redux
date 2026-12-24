@@ -1,0 +1,74 @@
+//////////////////////////////////////////////////////////////////////
+// This file is part of Remere's Map Editor
+//////////////////////////////////////////////////////////////////////
+
+#ifndef RME_QUEST_QUEST_MOVES_H_
+#define RME_QUEST_QUEST_MOVES_H_
+
+#include "quest/npc_answer.h"
+#include "quest/quest_graph.h"
+
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <vector>
+
+// What a pretend player can do next in a quest.
+namespace rme::quest {
+
+	/// What is true from the start: "needs first".
+	struct Given {
+		std::map<uint32_t, int64_t> numbers;
+		PlayerFacts facts;
+		auto operator<=>(const Given&) const = default;
+	};
+
+	/// One step that changes a number or an item of the quest.
+	struct Move {
+		uint32_t step = 0;
+		/// To an NPC, from the greeting on.
+		std::vector<std::string> said;
+		/// The results of every chance on the way.
+		std::vector<int64_t> chances;
+		/// A number that was not set counts as 0 before.
+		std::vector<NumberChange> numbers;
+		std::vector<ItemChange> items;
+		PlayState after;
+		bool certain = true;
+	};
+
+	class MoveFinder {
+	public:
+		/// Both must live as long as this.
+		MoveFinder(const QuestBook& book, const Quest& quest);
+		~MoveFinder();
+		MoveFinder(const MoveFinder&) = delete;
+		MoveFinder& operator=(const MoveFinder&) = delete;
+
+		/// Remembers conversations, so that asking again in another state is fast.
+		[[nodiscard]] std::vector<Move> find(const PlayState& state, const Given& given);
+
+		/// Every quest number that decides whether the step is possible, or that it changes.
+		[[nodiscard]] const std::set<uint32_t>& numbersOf(uint32_t step) const;
+		/// What could be given first to make the step possible, the plainest first and at most 64.
+		[[nodiscard]] std::vector<Given> givenFor(uint32_t step) const;
+		/// False for a script that computes a value.
+		[[nodiscard]] bool canBeWalked(uint32_t step) const;
+
+	private:
+		class Talks;
+
+		const QuestBook& book_;
+		const Quest& quest_;
+		std::unique_ptr<Talks> talks_;
+		std::map<uint32_t, std::set<uint32_t>> numbers_;
+
+		void useBranch(uint32_t step, const PlayState& state, const Given& given, std::vector<Move>& moves) const;
+		void openChest(uint32_t step, const PlayState& state, const Given& given, std::vector<Move>& moves) const;
+	};
+
+} // namespace rme::quest
+
+#endif // RME_QUEST_QUEST_MOVES_H_

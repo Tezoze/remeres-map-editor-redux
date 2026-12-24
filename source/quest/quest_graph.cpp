@@ -185,6 +185,7 @@ namespace rme::quest {
 					.needs = std::move(facts.needs),
 					.needs_before = std::move(facts.needs_before),
 					.needs_items = std::move(facts.needs_items),
+					.lacks_items = std::move(facts.lacks_items),
 					.sets = std::move(facts.sets),
 					.gives = std::move(facts.gives),
 					.takes = std::move(facts.takes),
@@ -201,6 +202,11 @@ namespace rme::quest {
 				Step& step = candidate.step;
 				std::erase_if(step.needs_before, [&](const NumberTest& test) { return !std::ranges::contains(facts.needs_before, test); });
 				addOnce(step.needs_items, facts.needs_items);
+				for (const uint32_t item : facts.lacks_items) {
+					if (!std::ranges::contains(step.lacks_items, item)) {
+						step.lacks_items.push_back(item);
+					}
+				}
 				addOnce(step.gives, facts.gives);
 				addOnce(step.takes, facts.takes);
 				step.certain &= facts.certain;

@@ -28,6 +28,8 @@ namespace rme::quest {
 		/// Items it needs, and every item it counts for whatever reason.
 		std::vector<ChestItem> needs_items;
 		std::set<uint32_t> asks_items;
+		/// Items a player must have too few of, such as one that got lost.
+		std::vector<uint32_t> lacks_items;
 		std::vector<ChestItem> gives;
 		std::vector<ChestItem> takes;
 		/// False: a condition or an action cannot be read.

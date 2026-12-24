@@ -400,7 +400,9 @@ set(RME_QUEST_SOURCES
 	source/quest/npc_dialogue.cpp
 	source/quest/npc_links.cpp
 	source/quest/quest_graph.cpp
+	source/quest/quest_moves.cpp
 	source/quest/quest_scripts.cpp
+	source/quest/quest_walk.cpp
 	source/quest/script_condition.cpp
 	source/quest/server_files.cpp
 	source/io/tfs_rust_data.cpp
@@ -413,6 +415,7 @@ rme_add_quest_test(test_npc_answer)
 rme_add_quest_test(test_npc_dialogue)
 rme_add_quest_test(test_quest_graph)
 rme_add_quest_test(test_quest_scripts)
+rme_add_quest_test(test_quest_walk)
 foreach(target test_npc_dialogue test_quest_scripts)
 	add_test(NAME ${target}_real COMMAND ${target} "[real]")
 	set_tests_properties(${target}_real PROPERTIES SKIP_RETURN_CODE 4)
@@ -530,6 +533,16 @@ add_test(NAME test_map_changed COMMAND test_map_changed)
 rme_add_full_editor_test(test_map_quest_places tests/test_map_quest_places.cpp)
 target_link_libraries(test_map_quest_places PRIVATE Catch2::Catch2WithMain)
 add_test(NAME test_map_quest_places COMMAND test_map_quest_places)
+
+# --- The quests of a real server; writes build-arch/quest-report (docs/editor/reading-server-files.md) ---
+rme_add_full_editor_test(test_quest_real tests/test_quest_real.cpp)
+target_include_directories(test_quest_real PRIVATE tests)
+target_link_libraries(test_quest_real PRIVATE Catch2::Catch2WithMain)
+target_compile_definitions(
+	test_quest_real PRIVATE RME_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}" RME_BUILD_DIR="${CMAKE_BINARY_DIR}"
+)
+add_test(NAME test_quest_real COMMAND test_quest_real "[real]")
+set_tests_properties(test_quest_real PROPERTIES SKIP_RETURN_CODE 4)
 
 # --- Unit tests for system-wide standard font decision logic ---
 rme_add_catch2_test(test_theme_font tests/test_theme_font.cpp)

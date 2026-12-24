@@ -2,7 +2,7 @@
 #define RME_TESTS_QUEST_SAMPLES_H_
 
 #include "quest/npc_dialogue.h"
-#include "quest/quest_scripts.h"
+#include "quest/quest_graph.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -12,6 +12,8 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <variant>
+#include <vector>
 
 // A small server folder that exists only in memory.
 namespace rme::quest::samples {
@@ -136,6 +138,34 @@ namespace rme::quest::samples {
 	inline std::string rule(const std::string& when, const std::string& actions) {
 		return std::format("{{ when = {{ {} }}, actions = {{ {} }} }},\n", when, actions);
 	}
+
+	/// The step of a rule of an NPC, or nothing when it is none.
+	inline std::optional<uint32_t> stepOf(const QuestBook& book, const std::string& npc, uint32_t rule) {
+		for (uint32_t i = 0; i < book.steps.size(); ++i) {
+			const auto* answer = std::get_if<AnswerRef>(&book.steps[i].from);
+			for (const auto& [index, at] : answer ? answer->at : std::vector<std::pair<uint32_t, uint32_t>>()) {
+				if (book.npcs.npcs[index].name == npc && at == rule) {
+					return i;
+				}
+			}
+		}
+		return std::nullopt;
+	}
+
+	inline std::string whenNumber(int number, int value, const std::string& body) {
+		return std::format("if player:getStorageValue({}) == {} then\n {}\nend", number, value, body);
+	}
+
+	/// Files, a map and corrections that make a book.
+	struct Sample {
+		Server server;
+		QuestPlaces places;
+		Corrections corrections;
+
+		[[nodiscard]] QuestBook book() const {
+			return BuildQuestBook(server.npcs(), server.scripts(), places, corrections);
+		}
+	};
 
 } // namespace rme::quest::samples
 

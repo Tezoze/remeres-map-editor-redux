@@ -26,7 +26,7 @@
 - After each task, update [2026-12-24-quest-window-handover.md](2026-12-24-quest-window-handover.md) in the same commit.
 - "Run `test_x`" means `tools/arch/build.sh test_x && ctest --test-dir build-arch -R '^test_x$' --output-on-failure`. Every task starts by writing its tests and seeing them fail.
 
-Real files for the opt-in tests, read only: `RME_TFS_DATA=/home/jessec/TFS-RUST/data`, `RME_TFS_CLIENT_772=/home/jessec/Desktop/772decomj`.
+Real files for the opt-in tests, read only: `RME_TFS_DATA=/home/jessec/TFS-RUST/data`, `RME_TFS_CLIENT_772=/home/jessec/Downloads/Tibia772`.
 
 ## Review Focus
 
