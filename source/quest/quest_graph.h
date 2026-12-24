@@ -6,6 +6,7 @@
 #define RME_QUEST_QUEST_GRAPH_H_
 
 #include "quest/npc_dialogue.h"
+#include "quest/quest_file_set.h"
 #include "quest/quest_places.h"
 #include "quest/quest_scripts.h"
 
@@ -31,9 +32,27 @@ namespace rme::quest {
 	struct BranchRef {
 		uint32_t branch = 0;
 	};
+	/// A place or a script of a quest file. Its talks are answers, as those of the NPC itself.
+	struct FileRef {
+		QuestStepRef at;
+	};
+
+	/// The door in front of a chest.
+	struct StepDoor {
+		/// All of them must hold before it opens.
+		std::vector<NumberTest> needs;
+		/// Index into QuestPlaces::doors, when the map says what it asks for.
+		std::optional<uint32_t> on_map;
+		/// It is a door of a quest file that asks for more than numbers, or in several ways. `needs` is empty then.
+		bool asks_more = false;
+	};
 
 	struct Step {
-		std::variant<AnswerRef, ChestRef, BranchRef> from;
+		std::variant<AnswerRef, ChestRef, BranchRef, FileRef> from;
+		/// Of a step in a quest file, else empty.
+		std::string title;
+		/// A player can do it whenever it fits, even when no number and no item of the quest changes.
+		bool counts_always = false;
 		/// NPC names, or empty.
 		std::vector<std::string> who;
 		std::vector<NumberTest> needs;
@@ -46,11 +65,17 @@ namespace rme::quest {
 		std::vector<ChestItem> gives;
 		std::vector<ChestItem> takes;
 		std::vector<Position> places;
-		/// Index into QuestPlaces::doors: must be open first.
-		std::optional<uint32_t> door;
+		/// Must be open first.
+		std::optional<StepDoor> door;
 		/// Doors of this quest that stand at no chest.
 		std::vector<uint32_t> maybe_doors;
+		/// Its own part can be read in full.
 		bool certain = true;
+
+		/// The door in front of it can be judged, too.
+		[[nodiscard]] bool isCertain() const {
+			return certain && !(door && door->asks_more);
+		}
 	};
 
 	struct QuestRow {
@@ -69,6 +94,8 @@ namespace rme::quest {
 		std::set<uint32_t> items;
 		std::string name;
 		bool hidden = false;
+		/// Index into QuestFileSet::quests. Nothing outside joins such a quest, and corrections can only hide it.
+		std::optional<uint32_t> file;
 	};
 
 	/// What the user changed by hand.
@@ -99,6 +126,7 @@ namespace rme::quest {
 	struct QuestBook {
 		NpcSet npcs;
 		ScriptSet scripts;
+		QuestFileSet quest_files;
 		QuestPlaces places;
 		std::vector<Step> steps;
 		/// By their lowest number.
@@ -109,7 +137,9 @@ namespace rme::quest {
 		std::map<std::string, std::vector<std::string>> catalog_users;
 	};
 
-	[[nodiscard]] QuestBook BuildQuestBook(NpcSet npcs, ScriptSet scripts, QuestPlaces places, const Corrections& corrections);
+	/// The talks of the quest files must be in `npcs` already, see JoinTalks.
+	[[nodiscard]] QuestBook
+	BuildQuestBook(NpcSet npcs, ScriptSet scripts, QuestFileSet quest_files, QuestPlaces places, const Corrections& corrections);
 	/// The quest that holds the number, or nullptr.
 	[[nodiscard]] const Quest* QuestOf(const QuestBook& book, uint32_t number);
 	/// The steps of any quest that set the number to the value; when none does, those that may.

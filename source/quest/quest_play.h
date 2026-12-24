@@ -29,8 +29,10 @@ namespace rme::quest {
 		std::vector<ChestItem> items;
 		/// Items the player must not have.
 		std::vector<uint32_t> too_many;
-		/// The door in front of it is closed.
-		std::optional<Number> door;
+		/// What the closed door in front of it asks for.
+		std::vector<Number> door;
+		/// That door asks for more than numbers, or in several ways.
+		bool door_asks_more = false;
 		/// A part of it can only be seen in the script.
 		bool script = false;
 

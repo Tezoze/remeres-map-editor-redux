@@ -48,7 +48,7 @@ namespace rme::quest::samples {
 			text += "\nSteps that cannot be read in full (see script)\n";
 			size_t uncertain = 0;
 			for (const uint32_t step : quest.steps) {
-				if (!book_.steps[step].certain) {
+				if (!book_.steps[step].isCertain()) {
 					++uncertain;
 					text += std::format("  {}  {}\n", title(step), place(step));
 				}
@@ -253,6 +253,10 @@ namespace rme::quest::samples {
 				counts["chest: behind a quest door"] += step.door ? 1 : 0;
 				counts["chest: may be behind a quest door"] += step.maybe_doors.empty() ? 0 : 1;
 				counts["chest: not on this map"] += step.places.empty() ? 1 : 0;
+				return;
+			}
+			if (std::holds_alternative<FileRef>(step.from)) {
+				++counts["place or script of a quest file"];
 				return;
 			}
 			const ScriptBranch& branch = book_.scripts.branches[std::get<BranchRef>(step.from).branch];

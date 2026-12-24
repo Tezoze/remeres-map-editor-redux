@@ -63,8 +63,15 @@ namespace rme::quest {
 			}
 
 		private:
-			/// A step, or a step that gives a number this value by chance.
-			using Content = std::tuple<uint32_t, uint32_t, std::optional<int64_t>>;
+			/// What a walk has: a step, or a step that gives a number this value by chance.
+			struct Content {
+				uint32_t step = 0;
+				uint32_t number = 0;
+				std::optional<int64_t> value = std::nullopt;
+				/// The step changes nothing, and being possible is enough.
+				bool in_passing = false;
+				auto operator<=>(const Content&) const = default;
+			};
 
 			struct Kept {
 				Walk walk;
@@ -88,11 +95,11 @@ namespace rme::quest {
 			bool complete_ = true;
 
 			[[nodiscard]] bool isKnown(uint32_t step) const {
-				return known_.contains({step, 0, std::nullopt});
+				return known_.contains({.step = step});
 			}
 
 			[[nodiscard]] bool isMissing(uint32_t step) const {
-				return finder_.canBeWalked(step) && !isKnown(step);
+				return finder_.canBeWalked(step) && !isKnown(step) && !known_.contains({.step = step, .in_passing = true});
 			}
 
 			/// Those that were never offered come first: they need an attempt more than one that is possible aside from the walks.
@@ -104,7 +111,7 @@ namespace rme::quest {
 			}
 
 			static bool reaches(const Walk& walk, uint32_t step) {
-				return std::ranges::contains(walk.moves, step, &WalkedMove::step);
+				return walk.in_passing.contains(step) || std::ranges::contains(walk.moves, step, &WalkedMove::step);
 			}
 
 			/// Nothing when the search has to stop.
@@ -125,12 +132,15 @@ namespace rme::quest {
 			static std::set<Content> contentOf(const Walk& walk) {
 				std::set<Content> content;
 				for (const WalkedMove& move : walk.moves) {
-					content.insert({move.step, 0, std::nullopt});
+					content.insert({.step = move.step});
 					if (!move.chances.empty()) {
 						for (const NumberChange& change : move.numbers) {
-							content.insert({move.step, change.number, change.after});
+							content.insert({.step = move.step, .number = change.number, .value = change.after});
 						}
 					}
+				}
+				for (const uint32_t step : walk.in_passing) {
+					content.insert({.step = step, .in_passing = true});
 				}
 				return content;
 			}
@@ -215,7 +225,7 @@ namespace rme::quest {
 					}
 					auto made = attempt(start->walk.given, avoid);
 					const bool helps = made && std::ranges::any_of(contentOf(made->walk), [&](const Content& content) {
-										   return std::get<0>(content) == step && !known_.contains(content);
+										   return content.step == step && !known_.contains(content);
 									   });
 					if (!helps) {
 						return;
@@ -266,7 +276,7 @@ namespace rme::quest {
 			}
 		}
 		const std::set<uint32_t> numbers(quest.numbers.begin(), quest.numbers.end());
-		Walk walk{.given = given, .moves = {}, .offered = {}};
+		Walk walk{.given = given, .moves = {}, .offered = {}, .in_passing = {}};
 		PlayState state;
 		std::set<PlayState> seen{state};
 		std::set<uint32_t> done;
@@ -278,6 +288,9 @@ namespace rme::quest {
 			for (Move& move : finder.find(state, given, talk)) {
 				possible.push_back(move.step);
 				walk.offered.try_emplace(move.step, move);
+				if (move.after == state) {
+					walk.in_passing.insert(move.step);
+				}
 				if (avoid.steps.contains(move.step) || avoid.results.contains({move.step, move.chances}) || seen.contains(move.after)) {
 					continue;
 				}

@@ -127,6 +127,23 @@ TEST_CASE("item_must_be_received_first", "[play]") {
 	CHECK(missing(play, walked.firstChest()) == NOTHING_MISSING);
 }
 
+TEST_CASE("door_with_two_conditions", "[play]") {
+	Walked walked(guardedChest(), 40);
+	// A door of the map asks for one value only.
+	walked.book.steps[walked.firstChest()].door = StepDoor{
+		.needs = {{.number = 40, .compare = Compare::GreaterEqual, .value = 1}, {.number = 41, .compare = Compare::LessEqual, .value = 3}},
+		.on_map = std::nullopt
+	};
+	Given given;
+	given.numbers[41] = 4;
+	QuestPlay play(walked.book, walked.quest(40), given);
+	CHECK(
+		missing(play, walked.firstChest())
+		== "the door in front of it is closed: 40 >= 1, now 0; the door in front of it is closed: 41 <= 3, now 4"
+	);
+	CHECK_FALSE(std::ranges::contains(play.possible(), walked.firstChest(), &Move::step));
+}
+
 TEST_CASE("door_guards_the_chest_while_playing", "[play]") {
 	const Walked walked(guardedChest(), 40);
 	QuestPlay play(walked.book, walked.quest(40), {});
@@ -274,4 +291,103 @@ TEST_CASE("choices_can_be_told_apart", "[play]") {
 		ResultChoices(std::vector{&moves[0], &moves[1], &moves[2]}, itemName)
 		== Texts{"40: 0 " + arrow + " 1 (say: yes)", "40: 0 " + arrow + " 2", "40: 0 " + arrow + " 1 (say: no)"}
 	);
+}
+
+TEST_CASE("plays_a_quest_file", "[play]") {
+	const Walked walked(
+		withFile(questFile(
+			talkStep("Ask", "{ words = \"a\", needs = { a = 0 }, sets = { a = 1 } }")
+			+ useStep("Dig", "needs = { a = 1 }, gives = { { id = 5 } }, sets = { a = 2 }", ", tool = 6")
+			+ talkStep("Bring", "{ words = \"b\", needs = { a = 2 }, takes = { { id = 5 } }, sets = { a = 3 } }")
+			+ talkStep("Errand", "{ words = \"c\", needs = { a = 3, b = 0 }, sets = { b = 1 } }")
+		)),
+		40
+	);
+	QuestPlay play(walked.book, walked.quest(40), {});
+	CHECK(missing(play, walked.step("Dig")) == "needs 40 = 1, now 0");
+	for (const char* name : {"Ask", "Dig", "Bring", "Errand"}) {
+		REQUIRE(possibleSteps(play) == Steps{walked.step(name)});
+		play.make(0);
+	}
+	CHECK(play.possible().empty());
+	CHECK(play.state().numbers == Numbers{{40, 3}, {41, 1}});
+	CHECK(play.state().items.empty());
+	CHECK(play.undo());
+	CHECK(play.undo());
+	CHECK(play.state().items == Numbers{{5, 1}});
+	CHECK(possibleSteps(play) == Steps{walked.step("Bring")});
+}
+
+TEST_CASE("unset_number_is_zero_at_a_place", "[play]") {
+	const Walked walked(
+		withFile(questFile(
+			useStep("Use", "needs = { a = 0 }, sets = { a = 1 }")
+			+ "{ name = \"Chest\", chest = { item = 5, at = { 3, 1, 7 } }, once = \"b\", gives = { { id = 7 } } },\n"
+		)),
+		40
+	);
+	QuestPlay play(walked.book, walked.quest(40), {});
+	CHECK(possibleSteps(play) == Steps{walked.step("Use"), walked.step("Chest")});
+	make(play, walked.step("Chest"));
+	CHECK(play.state().numbers == Numbers{{41, 1}});
+	// A chest opens once.
+	CHECK(possibleSteps(play) == Steps{walked.step("Use")});
+	CHECK(missing(play, walked.step("Chest")) == "needs 41 = 0, now 1");
+}
+
+TEST_CASE("first_step_at_a_place_wins", "[play]") {
+	const auto possible = [](const Sample& sample) {
+		const Walked walked(sample, 40);
+		const QuestPlay play(walked.book, walked.quest(40), {});
+		Texts titles;
+		for (const uint32_t step : possibleSteps(play)) {
+			titles.push_back(walked.book.steps[step].title);
+		}
+		return titles;
+	};
+	const std::string second = useStep("Second", "sets = { a = 2 }");
+	CHECK(possible(withFile(questFile(useStep("First", "sets = { a = 1 }") + second))) == Texts{"First"});
+	CHECK(possible(withFile(questFile(useStep("First", "needs = { a = 1 }, sets = { a = 3 }") + second))) == Texts{"Second"});
+	CHECK(possible(withFile(questFile(useStep("First", "level = 500, sets = { a = 1 }") + second))) == Texts{"Second"});
+	CHECK(possible(withFile(questFile(useStep("First", "sets = { a = 1 }", ", tool = 6") + second))) == Texts{"First", "Second"});
+	Sample two_files;
+	two_files.server.quest(
+		"a.lua",
+		"return { name = \"A\", numbers = { z = 80 }, steps = { " + useStep("Other", "sets = { z = 1 }") + " } }"
+	);
+	two_files.server.quest("b.lua", questFile(second));
+	CHECK(possible(two_files).empty());
+}
+
+TEST_CASE("sail_can_be_done_again", "[play]") {
+	const Walked walked(
+		withFile(questFile(
+			talkStep("Start", "{ words = \"a\", needs = { a = 0 }, sets = { a = 1 } }")
+			+ talkStep("Sail", "{ words = \"sail\", needs = { a = 1 }, takes_money = 5, teleport = { 1, 1, 7 } }")
+		)),
+		40
+	);
+	QuestPlay play(walked.book, walked.quest(40), {});
+	CHECK(possibleSteps(play) == Steps{walked.step("Start")});
+	make(play, walked.step("Start"));
+	make(play, walked.step("Sail"));
+	make(play, walked.step("Sail"));
+	CHECK(play.timesDone(walked.step("Sail")) == 2);
+	CHECK(play.movesMade() == 3);
+}
+
+TEST_CASE("chest_of_a_file_behind_a_door", "[play]") {
+	const Walked walked(
+		withFile(questFile(
+			talkStep("Start", "{ words = \"a\", needs = { a = 0 }, sets = { a = 1 } }")
+			+ "{ name = \"Chest\", chest = { item = 5, at = { 3, 1, 7 } }, once = \"b\" }, { name = \"Door\", door = { item = 8, at = { 4, "
+			  "1, 7 } }, needs = { a = 1 } },\n"
+		)),
+		40
+	);
+	QuestPlay play(walked.book, walked.quest(40), {});
+	CHECK(possibleSteps(play) == Steps{walked.step("Start")});
+	CHECK(missing(play, walked.step("Chest")) == "the door in front of it is closed: 40 = 1, now 0");
+	make(play, walked.step("Start"));
+	CHECK(possibleSteps(play) == Steps{walked.step("Chest"), walked.step("Door")});
 }

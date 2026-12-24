@@ -5,8 +5,10 @@
 #include "quest/quest_graph.h"
 
 #include "quest/npc_links.h"
+#include "quest/quest_file_steps.h"
 
 #include <algorithm>
+#include <iterator>
 #include <ranges>
 #include <span>
 #include <string_view>
@@ -22,6 +24,8 @@ namespace rme::quest {
 			std::set<uint32_t> asks;
 			/// Items it takes, asks for, or is used with.
 			std::set<uint32_t> uses;
+			/// The quest file it is from.
+			std::optional<uint32_t> file;
 		};
 
 		/// The quest numbers one NPC asks for in its greetings, and all it changes.
@@ -30,11 +34,27 @@ namespace rme::quest {
 			std::set<uint32_t> sets;
 		};
 
-		/// Numbers that belong together.
+		/// Numbers that belong together. Those of quest files are closed: they are in no group, whatever is joined.
 		class NumberGroups {
 		public:
+			explicit NumberGroups(std::set<uint32_t> closed) : closed_(std::move(closed)) {}
+
+			[[nodiscard]] bool isClosed(uint32_t number) const {
+				return closed_.contains(number);
+			}
+
 			void add(uint32_t number) {
-				group_.try_emplace(number, number);
+				if (!isClosed(number)) {
+					group_.try_emplace(number, number);
+				}
+			}
+
+			/// Adds and joins them.
+			void joinAll(std::vector<uint32_t> numbers) {
+				std::erase_if(numbers, [&](uint32_t number) { return isClosed(number); });
+				for (const uint32_t number : numbers) {
+					join(numbers.front(), number);
+				}
 			}
 
 			void join(uint32_t a, uint32_t b) {
@@ -97,6 +117,7 @@ namespace rme::quest {
 			}
 
 		private:
+			std::set<uint32_t> closed_;
 			std::map<uint32_t, uint32_t> group_;
 			/// Above every quest number, so it is no number of another group.
 			uint32_t next_name_ = UINT32_MAX;
@@ -117,7 +138,11 @@ namespace rme::quest {
 
 		class BookBuilder {
 		public:
-			BookBuilder(QuestBook& book, const Corrections& corrections) : book_(book), corrections_(corrections) {}
+			BookBuilder(QuestBook& book, const Corrections& corrections) :
+				book_(book),
+				corrections_(corrections),
+				owners_(OwnersOfNumbers(book.quest_files)),
+				groups_(owners_ | std::views::keys | std::ranges::to<std::set>()) {}
 
 			void build() {
 				for (const NpcScript& npc : book_.npcs.npcs) {
@@ -125,9 +150,11 @@ namespace rme::quest {
 						book_.catalog_users[catalog].push_back(npc.name);
 					}
 				}
+				RemoveOwned(book_.places, book_.quest_files);
 				addAnswers();
 				addBranches();
 				addChests();
+				addFileSteps();
 				joinNumbers();
 				findDoors();
 				buildQuests();
@@ -136,8 +163,12 @@ namespace rme::quest {
 		private:
 			QuestBook& book_;
 			const Corrections& corrections_;
+			/// The quest file each of its numbers belongs to.
+			std::map<uint32_t, uint32_t> owners_;
 			NumberGroups groups_;
 			std::vector<Candidate> candidates_;
+			/// The answers of quest files, until their steps are made.
+			std::map<QuestStepRef, std::map<uint32_t, Candidate>> file_answers_;
 			std::vector<Greeter> greeters_;
 			/// The step a candidate has become.
 			std::map<size_t, uint32_t> steps_;
@@ -157,11 +188,22 @@ namespace rme::quest {
 					// What the last rule became, which other wordings of it join.
 					std::optional<size_t> last;
 					for (uint32_t rule = 0; rule < facts.size(); ++rule) {
+						const NpcRule& source = script.rules[rule];
+						if (source.of_file) {
+							Candidate answer = fromAnswer(std::move(facts[rule]));
+							answer.step.from = AnswerRef{.at = {{npc, rule}}};
+							answer.step.who = {script.name};
+							std::ranges::copy(
+								std::ranges::subrange(home, homes_end) | std::views::values,
+								std::back_inserter(answer.step.places)
+							);
+							file_answers_[source.of_file->at].emplace(source.of_file->answer, std::move(answer));
+							continue;
+						}
 						if (facts[rule].sets.empty() && facts[rule].gives.empty()) {
 							continue;
 						}
 						joinAnswer(facts[rule]);
-						const NpcRule& source = script.rules[rule];
 						std::optional<size_t> known = IsOtherWording(script, rule) ? last : std::nullopt;
 						if (!source.catalog.empty()) {
 							const auto [entry, added]
@@ -188,7 +230,7 @@ namespace rme::quest {
 				}
 			}
 
-			static Greeter greeterOf(std::span<const RuleFacts> rules) {
+			Greeter greeterOf(std::span<const RuleFacts> rules) const {
 				Greeter greeter;
 				for (const RuleFacts& facts : rules) {
 					if (facts.greeting) {
@@ -196,6 +238,7 @@ namespace rme::quest {
 					}
 					greeter.sets.insert_range(facts.sets | std::views::transform(&NumberAssignment::first));
 				}
+				std::erase_if(greeter.sets, [&](uint32_t number) { return groups_.isClosed(number); });
 				return greeter;
 			}
 
@@ -203,14 +246,9 @@ namespace rme::quest {
 				if (facts.sets.empty()) {
 					return;
 				}
-				const uint32_t first = facts.sets.front().first;
-				groups_.add(first);
-				for (const auto& [number, value] : facts.sets) {
-					groups_.join(first, number);
-				}
-				for (const uint32_t number : facts.asks) {
-					groups_.join(first, number);
-				}
+				std::vector<uint32_t> numbers = std::ranges::to<std::vector>(facts.sets | std::views::transform(&NumberAssignment::first));
+				numbers.append_range(facts.asks);
+				groups_.joinAll(std::move(numbers));
 			}
 
 			static Candidate fromAnswer(RuleFacts facts) {
@@ -220,6 +258,8 @@ namespace rme::quest {
 				candidate.uses.insert_range(facts.takes | std::views::transform(&ChestItem::item));
 				candidate.step = {
 					.from = AnswerRef{},
+					.title = {},
+					.counts_always = false,
 					.who = {},
 					.needs = std::move(facts.needs),
 					.needs_before = std::move(facts.needs_before),
@@ -264,9 +304,16 @@ namespace rme::quest {
 				return places;
 			}
 
+			[[nodiscard]] bool isDeclared(const ScriptBranch& branch) const {
+				return IsDeclared(book_.quest_files, book_.scripts.files[branch.where.file].relative, branch);
+			}
+
 			void addBranches() {
 				for (uint32_t i = 0; i < book_.scripts.branches.size(); ++i) {
 					const ScriptBranch& branch = book_.scripts.branches[i];
+					if (isDeclared(branch)) {
+						continue;
+					}
 					Candidate candidate;
 					candidate.step.from = BranchRef{i};
 					candidate.step.needs = branch.needs;
@@ -306,6 +353,51 @@ namespace rme::quest {
 				}
 			}
 
+			void addFileSteps() {
+				const std::vector<QuestFile>& quests = book_.quest_files.quests;
+				for (uint32_t quest = 0; quest < quests.size(); ++quest) {
+					for (uint32_t index = 0; index < quests[quest].steps.size(); ++index) {
+						const QuestStep& step = quests[quest].steps[index];
+						const QuestStepRef at{.quest = quest, .step = index};
+						if (const auto* talk = std::get_if<QuestTalk>(&step.what)) {
+							addTalk(at, step, *talk);
+						} else if (const auto* place = std::get_if<PlaceStep>(&step.what)) {
+							addFileStep(at, StepAtPlace(at, step, *place));
+						} else {
+							addFileStep(at, StepOfScript(at, step, std::get<ScriptStep>(step.what)));
+						}
+					}
+				}
+			}
+
+			void addTalk(const QuestStepRef& at, const QuestStep& step, const QuestTalk& talk) {
+				// Without any when its NPC cannot be read.
+				std::map<uint32_t, Candidate>& answers = file_answers_[at];
+				for (const uint32_t answer : AnswersThatCount(talk)) {
+					const auto known = answers.find(answer);
+					if (known == answers.end()) {
+						continue;
+					}
+					Candidate& candidate = known->second;
+					candidate.file = at.quest;
+					candidate.step.title = step.name;
+					candidate.step.counts_always = true;
+					if (const auto item = LostItem(book_.quest_files.quests[at.quest], {.at = at, .answer = answer})) {
+						candidate.step.lacks_items.push_back(*item);
+					}
+					candidates_.push_back(std::move(candidate));
+				}
+			}
+
+			void addFileStep(const QuestStepRef& at, Step step) {
+				Candidate candidate;
+				candidate.file = at.quest;
+				candidate.asks.insert_range(step.needs | std::views::transform(&NumberTest::number));
+				candidate.uses.insert_range(step.needs_items | std::views::transform(&ChestItem::item));
+				candidate.step = std::move(step);
+				candidates_.push_back(std::move(candidate));
+			}
+
 			void joinNumbers() {
 				for (const ScriptChest& chest : book_.scripts.chests) {
 					groups_.add(chest.number);
@@ -314,7 +406,7 @@ namespace rme::quest {
 					std::vector<uint32_t> numbers;
 					numbers.append_range(branch.sets | std::views::transform(&NumberAssignment::first));
 					std::ranges::for_each(numbers, [&](uint32_t number) { groups_.add(number); });
-					if (!branch.separable) {
+					if (!branch.separable || isDeclared(branch)) {
 						continue;
 					}
 					numbers.append_range(branch.needs | std::views::transform(&NumberTest::number));
@@ -323,9 +415,7 @@ namespace rme::quest {
 							numbers.push_back(chest.number);
 						}
 					}
-					for (const uint32_t number : numbers) {
-						groups_.join(numbers.front(), number);
-					}
+					groups_.joinAll(std::move(numbers));
 				}
 				joinGreetings();
 				for (const std::vector<uint32_t>& numbers : corrections_.apart) {
@@ -367,42 +457,85 @@ namespace rme::quest {
 			/// Finds the door each chest stands behind.
 			void findDoors() {
 				for (Candidate& candidate : candidates_) {
-					const auto* from = std::get_if<ChestRef>(&candidate.step.from);
-					if (from) {
-						candidate.step.door = doorOf(candidate.step, book_.scripts.chests[from->chest].number);
+					if (const auto number = numberOfChest(candidate.step)) {
+						candidate.step.door = doorOf(candidate.step, *number);
 					}
 				}
 			}
 
-			[[nodiscard]] std::optional<uint32_t> doorOf(const Step& chest, uint32_t number) const {
+			/// Nothing when the step is no chest.
+			[[nodiscard]] std::optional<uint32_t> numberOfChest(const Step& step) const {
+				if (const auto* from = std::get_if<ChestRef>(&step.from)) {
+					return book_.scripts.chests[from->chest].number;
+				}
+				if (const auto* from = std::get_if<FileRef>(&step.from)) {
+					const auto* place = std::get_if<PlaceStep>(&book_.quest_files.quests[from->at.quest].steps[from->at.step].what);
+					return place ? place->once : std::nullopt;
+				}
+				return std::nullopt;
+			}
+
+			[[nodiscard]] std::optional<StepDoor> doorOf(const Step& chest, uint32_t number) const {
 				const std::vector<QuestPlaces::Door>& doors = book_.places.doors;
 				for (const Corrections::DoorLink& link : corrections_.doors) {
 					const auto door = std::ranges::find(doors, link.door, &QuestPlaces::Door::at);
 					if (door != doors.end() && std::ranges::contains(chest.places, link.chest)) {
-						return static_cast<uint32_t>(door - doors.begin());
+						return doorOnMap(static_cast<uint32_t>(door - doors.begin()));
 					}
 				}
 				for (uint32_t i = 0; i < doors.size(); ++i) {
 					// A door that opens with the chest itself is a way out.
 					const bool touches = std::ranges::any_of(chest.places, [&](const Position& at) { return Touches(at, doors[i].at); });
 					if (touches && doors[i].number != number) {
-						return i;
+						return doorOnMap(i);
 					}
 				}
-				return std::nullopt;
+				return DoorOfFile(book_.quest_files, chest.places, number);
+			}
+
+			[[nodiscard]] StepDoor doorOnMap(uint32_t index) const {
+				const QuestPlaces::Door& door = book_.places.doors[index];
+				return {
+					.needs = {{.number = door.number, .compare = Compare::Equal, .value = door.value}},
+					.on_map = index,
+					.asks_more = false
+				};
+			}
+
+			/// The numbers of a quest, in order.
+			struct Group {
+				std::vector<uint32_t> numbers;
+				std::optional<uint32_t> file;
+			};
+
+			/// By their lowest number.
+			[[nodiscard]] std::vector<Group> allGroups() const {
+				std::vector<Group> groups;
+				for (std::vector<uint32_t>& numbers : groups_.all()) {
+					groups.push_back({.numbers = std::move(numbers), .file = std::nullopt});
+				}
+				std::map<uint32_t, Group> of_files;
+				for (const auto& [number, file] : owners_) {
+					Group& group = of_files.try_emplace(file, Group{.numbers = {}, .file = file}).first->second;
+					group.numbers.push_back(number);
+				}
+				groups.append_range(of_files | std::views::values);
+				std::ranges::sort(groups, {}, [](const Group& group) { return group.numbers.front(); });
+				return groups;
 			}
 
 			void buildQuests() {
-				for (std::vector<uint32_t>& numbers : groups_.all()) {
+				for (Group& group : allGroups()) {
+					std::vector<uint32_t>& numbers = group.numbers;
 					const std::set<uint32_t> known(numbers.begin(), numbers.end());
-					std::vector<size_t> members = membersOf(known);
+					std::vector<size_t> members = membersOf(known, group.file);
 					if (members.empty()) {
 						continue;
 					}
 					const bool only_chests = std::ranges::all_of(members, [&](size_t member) {
 						return std::holds_alternative<ChestRef>(candidates_[member].step.from);
 					});
-					if (only_chests && numbers.size() == 1) {
+					if (only_chests && numbers.size() == 1 && !group.file) {
 						for (const size_t member : members) {
 							book_.single_chests.push_back(stepFor(member));
 						}
@@ -410,6 +543,7 @@ namespace rme::quest {
 					}
 					Quest quest;
 					quest.numbers = std::move(numbers);
+					quest.file = group.file;
 					for (uint32_t i = 0; i < book_.places.doors.size(); ++i) {
 						if (known.contains(book_.places.doors[i].number)) {
 							quest.doors.push_back(i);
@@ -426,19 +560,21 @@ namespace rme::quest {
 				return std::ranges::any_of(candidate.step.sets, [&](const NumberAssignment& set) { return numbers.contains(set.first); });
 			}
 
-			/// The candidates that are steps of the quest with these numbers.
-			[[nodiscard]] std::vector<size_t> membersOf(const std::set<uint32_t>& numbers) const {
+			/// The candidates that are steps of the quest with these numbers. A step of a quest file belongs to that quest only.
+			[[nodiscard]] std::vector<size_t> membersOf(const std::set<uint32_t>& numbers, std::optional<uint32_t> file) const {
 				std::vector<size_t> members;
 				std::vector<size_t> givers;
 				std::set<uint32_t> used;
 				for (size_t i = 0; i < candidates_.size(); ++i) {
 					const Candidate& candidate = candidates_[i];
-					if (changesOneOf(candidate, numbers)) {
+					if (candidate.file && candidate.file != file) {
+						continue;
+					}
+					if (candidate.file || changesOneOf(candidate, numbers)) {
 						members.push_back(i);
 						used.insert_range(candidate.uses);
-					} else if (candidate.step.sets.empty() && std::ranges::any_of(candidate.asks, [&](uint32_t number) {
-								   return numbers.contains(number);
-							   })) {
+					} else if (candidate.step.sets.empty()
+							   && std::ranges::any_of(candidate.asks, [&](uint32_t number) { return numbers.contains(number); })) {
 						givers.push_back(i);
 					}
 				}
@@ -484,16 +620,19 @@ namespace rme::quest {
 
 			void addRows(Quest& quest, const std::set<uint32_t>& numbers, std::span<const size_t> members) {
 				std::map<uint32_t, std::vector<uint32_t>> rows;
+				uint32_t last_row = quest.numbers.front();
 				for (const size_t member : members) {
 					const uint32_t index = stepFor(member);
 					quest.steps.push_back(index);
-					rows[rowOf(candidates_[member], numbers)].push_back(index);
+					const uint32_t row = rowOf(candidates_[member], numbers).value_or(last_row);
+					rows[row].push_back(index);
+					last_row = candidates_[member].file ? row : last_row;
 					Step& step = book_.steps[index];
 					if (std::holds_alternative<ChestRef>(step.from) && !step.door) {
 						step.maybe_doors = freeDoors(quest);
 					}
 				}
-				for (const Corrections::Row& wish : corrections_.rows) {
+				for (const Corrections::Row& wish : quest.file ? std::span<const Corrections::Row>() : std::span(corrections_.rows)) {
 					QuestRow row{.numbers = {}, .steps = {}, .name = wish.name};
 					for (const uint32_t number : std::set<uint32_t>(wish.numbers.begin(), wish.numbers.end())) {
 						if (auto known = rows.extract(number)) {
@@ -508,14 +647,20 @@ namespace rme::quest {
 				}
 				for (auto& [number, steps] : rows) {
 					quest.rows.push_back({.numbers = {number}, .steps = std::move(steps), .name = {}});
+					if (quest.file) {
+						quest.rows.back().name = NameOfNumber(book_.quest_files.quests[*quest.file], number);
+					}
 				}
 				std::ranges::sort(quest.rows, {}, [](const QuestRow& row) { return row.numbers.front(); });
 			}
 
-			[[nodiscard]] uint32_t rowOf(const Candidate& candidate, const std::set<uint32_t>& numbers) const {
+			/// The number the step has most to do with. Nothing for a step of a quest file that has to do with none of them.
+			[[nodiscard]] std::optional<uint32_t> rowOf(const Candidate& candidate, const std::set<uint32_t>& numbers) const {
 				const Step& step = candidate.step;
-				if (step.door && numbers.contains(book_.places.doors[*step.door].number)) {
-					return book_.places.doors[*step.door].number;
+				for (const NumberTest& test : step.door ? std::span(step.door->needs) : std::span<const NumberTest>()) {
+					if (numbers.contains(test.number)) {
+						return test.number;
+					}
 				}
 				std::optional<uint32_t> changed;
 				for (const auto& [number, value] : step.sets) {
@@ -538,7 +683,8 @@ namespace rme::quest {
 						}
 					}
 				}
-				return *std::ranges::find_if(candidate.asks, [&](uint32_t number) { return numbers.contains(number); });
+				const auto asked = std::ranges::find_if(candidate.asks, [&](uint32_t number) { return numbers.contains(number); });
+				return asked == candidate.asks.end() ? std::nullopt : std::optional(*asked);
 			}
 
 			/// The doors of the quest that guard no chest.
@@ -547,7 +693,8 @@ namespace rme::quest {
 				std::erase_if(free, [&](uint32_t door) {
 					return std::ranges::any_of(candidates_, [&](const Candidate& candidate) {
 						const bool chest = std::holds_alternative<ChestRef>(candidate.step.from);
-						return chest && (candidate.step.door == door || std::ranges::any_of(candidate.step.places, [&](const Position& at) {
+						const bool guarded = candidate.step.door && candidate.step.door->on_map == door;
+						return chest && (guarded || std::ranges::any_of(candidate.step.places, [&](const Position& at) {
 											 return Touches(at, book_.places.doors[door].at);
 										 }));
 					});
@@ -562,19 +709,22 @@ namespace rme::quest {
 						lowest = &name;
 					}
 				}
-				if (lowest) {
+				quest.hidden = lowest && lowest->hidden;
+				if (quest.file) {
+					quest.name = book_.quest_files.quests[*quest.file].name;
+				} else if (lowest) {
 					quest.name = lowest->name;
-					quest.hidden = lowest->hidden;
 				}
 			}
 		};
 
 	} // namespace
 
-	QuestBook BuildQuestBook(NpcSet npcs, ScriptSet scripts, QuestPlaces places, const Corrections& corrections) {
+	QuestBook BuildQuestBook(NpcSet npcs, ScriptSet scripts, QuestFileSet quest_files, QuestPlaces places, const Corrections& corrections) {
 		QuestBook book;
 		book.npcs = std::move(npcs);
 		book.scripts = std::move(scripts);
+		book.quest_files = std::move(quest_files);
 		book.places = std::move(places);
 		BookBuilder(book, corrections).build();
 		return book;

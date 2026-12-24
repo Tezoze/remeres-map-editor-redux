@@ -32,6 +32,8 @@ namespace rme::quest {
 		uint32_t version = 772;
 		std::vector<ServerFile> npcs;
 		std::vector<ServerFile> scripts;
+		/// In the order in which the server reads them: an earlier one can own what a later one wants.
+		std::vector<ServerFile> quests;
 		/// By the name rules use: "guards-thais" for guards_thais.lua.
 		std::map<std::string, ServerFile, std::less<>> catalogs;
 	};

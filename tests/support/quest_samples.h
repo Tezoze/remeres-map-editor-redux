@@ -2,7 +2,9 @@
 #define RME_TESTS_QUEST_SAMPLES_H_
 
 #include "quest/npc_dialogue.h"
+#include "quest/quest_file_set.h"
 #include "quest/quest_graph.h"
+#include "quest/quest_talk.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -44,6 +46,13 @@ namespace rme::quest::samples {
 			return *this;
 		}
 
+		/// `name` is below "quests/". Add them sorted, as the server reads them.
+		Server& quest(const std::string& name, std::string text) {
+			files_.quests.push_back({.path = "quests/" + name, .relative = "quests/" + name, .layer = 0});
+			texts_["quests/" + name] = std::move(text);
+			return *this;
+		}
+
 		[[nodiscard]] const ServerFiles& files() const {
 			return files_;
 		}
@@ -66,6 +75,10 @@ namespace rme::quest::samples {
 				FAIL(std::format("{}:{}: {}", set.files[problem.file].relative, problem.error.line, problem.error.message));
 			}
 			return set;
+		}
+		/// Their mistakes are part of the set.
+		[[nodiscard]] QuestFileSet questFiles() const {
+			return ReadQuestFiles(files_, reader(), ReadNpcs(files_, reader(), {}), {});
 		}
 		[[nodiscard]] std::string cut(const ServerFile& file, const SourcePlace& place) const {
 			return texts_.at(file.path.string()).substr(place.begin, place.end - place.begin);
@@ -141,6 +154,22 @@ namespace rme::quest::samples {
 		return std::format("{{ when = {{ {} }}, actions = {{ {} }} }},\n", when, actions);
 	}
 
+	/// A quest file "Q" with the numbers a = 40, b = 41 and c = 42, which looks at x = 60 and y = 61.
+	inline std::string questFile(const std::string& steps, const std::string& log = "") {
+		return "return { name = \"Q\", numbers = { a = 40, b = 41, c = 42 }, uses = { x = 60, y = 61 }, steps = {\n" + steps + "}, " + log
+			+ " }";
+	}
+	/// Steps of a quest file. The answers have braces of their own, `fields` have not.
+	inline std::string talkStep(const std::string& name, const std::string& answers) {
+		return std::format("{{ name = \"{}\", npc = \"Kevin\", answers = {{ {} }} }},\n", name, answers);
+	}
+	inline std::string useStep(const std::string& name, const std::string& fields, const std::string& tool = "") {
+		return std::format("{{ name = \"{}\", use = {{ on = 9, at = {{ 1, 1, 7 }}{} }}, {} }},\n", name, tool, fields);
+	}
+	inline std::string walkStep(const std::string& name, int x, const std::string& fields) {
+		return std::format("{{ name = \"{}\", walk = {{ at = {{ {}, 5, 7 }} }}, {} }},\n", name, x, fields);
+	}
+
 	/// The step of a rule of an NPC, or nothing when it is none.
 	inline std::optional<uint32_t> stepOf(const QuestBook& book, const std::string& npc, uint32_t rule) {
 		for (uint32_t i = 0; i < book.steps.size(); ++i) {
@@ -165,7 +194,13 @@ namespace rme::quest::samples {
 		Corrections corrections;
 
 		[[nodiscard]] QuestBook book() const {
-			return BuildQuestBook(server.npcs(), server.scripts(), places, corrections);
+			QuestFileSet quest_files = server.questFiles();
+			for (const FileProblem& problem : quest_files.problems) {
+				FAIL(std::format("{}:{}: {}", quest_files.files[problem.file].relative, problem.error.line, problem.error.message));
+			}
+			NpcSet npcs = server.npcs();
+			JoinTalks(npcs, quest_files);
+			return BuildQuestBook(std::move(npcs), server.scripts(), std::move(quest_files), places, corrections);
 		}
 	};
 

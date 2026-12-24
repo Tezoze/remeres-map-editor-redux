@@ -5,6 +5,7 @@
 #include "quest/quest_moves.h"
 
 #include "quest/npc_links.h"
+#include "quest/quest_file_steps.h"
 #include "quest/quest_values.h"
 
 #include <algorithm>
@@ -49,6 +50,13 @@ namespace rme::quest {
 			} else {
 				state.items[item] = now;
 			}
+		}
+
+		/// For a talk, a door or a quest file: a number that was never set is 0.
+		bool allHold(const std::vector<NumberTest>& needs, const PlayState& state, const Given& given) {
+			return std::ranges::all_of(needs, [&](const NumberTest& need) {
+				return Holds(ValueOf(need.number, state, given, NOT_SET_FOR_NPCS), need.compare, need.value);
+			});
 		}
 
 		std::string lowerCase(std::string text) {
@@ -456,12 +464,21 @@ namespace rme::quest {
 			}
 		}
 
-		/// Takes in one answer: a step is a move, anything else may lead on.
+		/// Takes in one answer: a step that changes the quest is a move, anything else may lead on.
 		void hear(const Search& search, const Talk& before, const Talk& after, uint32_t rule, std::vector<Talk>& to) {
 			const auto step = search.speaker.steps.find(rule);
-			if (step != search.speaker.steps.end() && changesQuest(before, after, search.given)) {
-				addMove(step->second, search.speaker, after, search.moves);
-			} else if (!after.ended) {
+			if (step != search.speaker.steps.end()) {
+				if (changesQuest(before, after, search.given)) {
+					addMove(step->second, search.speaker, after, search.moves);
+					return;
+				}
+				if (book_.steps[step->second].counts_always) {
+					Talk same = after;
+					same.state = before.state;
+					addMove(step->second, search.speaker, same, search.moves);
+				}
+			}
+			if (!after.ended) {
 				to.push_back(after);
 			} else if (!search.again && after.state.numbers != search.start.state.numbers) {
 				// Sent away, but something is different now: the player comes back.
@@ -506,7 +523,13 @@ namespace rme::quest {
 			numbers.insert_range(step.sets | std::views::transform(&NumberAssignment::first));
 			numbers.insert_range(step.needs | std::views::transform(&NumberTest::number));
 			if (step.door) {
-				numbers.insert(book.places.doors[*step.door].number);
+				numbers.insert_range(step.door->needs | std::views::transform(&NumberTest::number));
+			}
+			if (const auto* file = std::get_if<FileRef>(&step.from)) {
+				before_[index] = placesBefore(file->at);
+				for (const FilePlace& other : before_[index]) {
+					numbers.insert_range(other.step.needs | std::views::transform(&NumberTest::number));
+				}
 			}
 			if (const auto* answer = std::get_if<AnswerRef>(&step.from)) {
 				for (const auto& [npc, rule] : answer->at) {
@@ -530,6 +553,8 @@ namespace rme::quest {
 				useBranch(step, state, given, moves);
 			} else if (std::holds_alternative<ChestRef>(book_.steps[step].from)) {
 				openChest(step, state, given, moves);
+			} else if (std::holds_alternative<FileRef>(book_.steps[step].from)) {
+				useFile(step, state, given, moves);
 			}
 		}
 		if (talk) {
@@ -567,9 +592,8 @@ namespace rme::quest {
 	void MoveFinder::useBranch(uint32_t step, const PlayState& state, const Given& given, std::vector<Move>& moves) const {
 		const Step& one = book_.steps[step];
 		const ScriptBranch& branch = book_.scripts.branches[std::get<BranchRef>(one.from).branch];
-		const auto has = [&](uint32_t item, int64_t count) { return !quest_.items.contains(item) || countOf(item, state) >= count; };
 		const bool triggered = branch.triggers.empty() || std::ranges::any_of(branch.triggers, [&](const ScriptTrigger& trigger) {
-								   return trigger.kind != ScriptTrigger::Kind::ItemId || has(trigger.id, 1);
+								   return trigger.kind != ScriptTrigger::Kind::ItemId || hasItem(trigger.id, 1, state);
 							   });
 		const bool possible = canBeWalked(step) && triggered
 			&& std::ranges::all_of(
@@ -578,16 +602,28 @@ namespace rme::quest {
 									  return Holds(ValueOf(need.number, state, given, NOT_SET_FOR_SCRIPTS), need.compare, need.value);
 								  }
 			)
-			&& std::ranges::all_of(one.needs_items, [&](const ChestItem& need) { return has(need.item, need.count); });
+			&& std::ranges::all_of(one.needs_items, [&](const ChestItem& need) { return hasItem(need.item, need.count, state); });
 		if (!possible) {
 			return;
 		}
+		Move move = moveOf(step, state, given, NOT_SET_FOR_SCRIPTS);
+		if (move.after != state) {
+			moves.push_back(std::move(move));
+		}
+	}
+
+	bool MoveFinder::hasItem(uint32_t item, int64_t count, const PlayState& state) const {
+		return !quest_.items.contains(item) || countOf(item, state) >= count;
+	}
+
+	Move MoveFinder::moveOf(uint32_t step, const PlayState& state, const Given& given, int64_t not_set) const {
+		const Step& one = book_.steps[step];
 		Move move;
 		move.step = step;
 		move.after = state;
-		move.certain = one.certain;
+		move.certain = one.isCertain();
 		for (const auto& [number, value] : one.sets) {
-			const int64_t before = ValueOf(number, move.after, given, NOT_SET_FOR_SCRIPTS);
+			const int64_t before = ValueOf(number, move.after, given, not_set);
 			if (before != *value) {
 				move.numbers.push_back({.number = number, .before = std::max<int64_t>(before, 0), .after = *value});
 				move.after.numbers[number] = *value;
@@ -605,7 +641,50 @@ namespace rme::quest {
 		for (const ChestItem& item : one.gives) {
 			change(item.item, item.count);
 		}
-		if (move.after != state) {
+		return move;
+	}
+
+	std::vector<MoveFinder::FilePlace> MoveFinder::placesBefore(const QuestStepRef& at) const {
+		const std::vector<QuestFile>& quests = book_.quest_files.quests;
+		std::vector<FilePlace> places;
+		const auto* own = std::get_if<PlaceStep>(&quests[at.quest].steps[at.step].what);
+		for (uint32_t quest = 0; own && quest <= at.quest; ++quest) {
+			const size_t end = quest == at.quest ? at.step : quests[quest].steps.size();
+			for (uint32_t index = 0; index < end; ++index) {
+				const QuestStep& step = quests[quest].steps[index];
+				const auto* other = std::get_if<PlaceStep>(&step.what);
+				const bool same = other && other->at == own->at && other->item == own->item && other->tool == own->tool
+					&& (other->kind == PlaceStep::Kind::Walk) == (own->kind == PlaceStep::Kind::Walk);
+				if (same) {
+					places.push_back({.place = other, .step = StepAtPlace({.quest = quest, .step = index}, step, *other)});
+				}
+			}
+		}
+		return places;
+	}
+
+	bool MoveFinder::fits(const PlaceStep& place, const Step& step, const PlayState& state, const Given& given) const {
+		return given.facts.level >= place.asks.level.value_or(0) && (given.facts.premium || !place.asks.premium)
+			&& allHold(step.needs, state, given)
+			&& std::ranges::all_of(step.needs_items, [&](const ChestItem& need) { return hasItem(need.item, need.count, state); });
+	}
+
+	void MoveFinder::useFile(uint32_t step, const PlayState& state, const Given& given, std::vector<Move>& moves) const {
+		const Step& one = book_.steps[step];
+		const QuestStepRef& at = std::get<FileRef>(one.from).at;
+		if (const auto* place = std::get_if<PlaceStep>(&book_.quest_files.quests[at.quest].steps[at.step].what)) {
+			// Of several steps at one place the first that fits is done.
+			const bool taken = std::ranges::any_of(before_.at(step), [&](const FilePlace& other) {
+				return fits(*other.place, other.step, state, given);
+			});
+			if (taken || !fits(*place, one, state, given) || (one.door && !allHold(one.door->needs, state, given))) {
+				return;
+			}
+		} else if (!allHold(one.needs, state, given)) {
+			return;
+		}
+		Move move = moveOf(step, state, given, NOT_SET_FOR_NPCS);
+		if (one.counts_always || move.after != state) {
 			moves.push_back(std::move(move));
 		}
 	}
@@ -616,16 +695,13 @@ namespace rme::quest {
 		if (ValueOf(number, state, given, NOT_SET_FOR_SCRIPTS) != NOT_SET_FOR_SCRIPTS) {
 			return;
 		}
-		if (one.door) {
-			const QuestPlaces::Door& door = book_.places.doors[*one.door];
-			if (ValueOf(door.number, state, given, NOT_SET_FOR_NPCS) != door.value) {
-				return;
-			}
+		if (one.door && !allHold(one.door->needs, state, given)) {
+			return;
 		}
 		Move move;
 		move.step = step;
 		move.after = state;
-		move.certain = one.certain;
+		move.certain = one.isCertain();
 		move.numbers.push_back({.number = number, .before = 0, .after = 1});
 		move.after.numbers[number] = 1;
 		for (const ChestItem& item : one.gives) {
@@ -717,14 +793,19 @@ namespace rme::quest {
 			changed.insert_range(book_.steps[other].sets | std::views::transform(&NumberAssignment::first));
 		}
 		const auto isFixed = [&](const NumberTest& test) { return !changed.contains(test.number); };
+		const auto holdsFromTheStart = [](const NumberTest& test) { return Holds(NOT_SET_FOR_NPCS, test.compare, test.value); };
 		std::vector<Given> given;
 		const Step& one = book_.steps[step];
 		if (const auto* answer = std::get_if<AnswerRef>(&one.from)) {
 			for (const auto& [npc, rule] : answer->at) {
 				Wishes wishes;
-				for (const RuleFacts& facts : FactsOfRules(book_.npcs.npcs[npc])) {
-					for (const NumberTest& test : facts.needs | std::views::filter(isFixed)) {
-						wishes.want(test, NOT_SET_FOR_NPCS);
+				const std::vector<RuleFacts> facts = FactsOfRules(book_.npcs.npcs[npc]);
+				for (size_t i = 0; i < facts.size(); ++i) {
+					const bool of_file = book_.npcs.npcs[npc].rules[i].of_file.has_value();
+					for (const NumberTest& test : facts[i].needs | std::views::filter(isFixed)) {
+						if (!of_file || !holdsFromTheStart(test)) {
+							wishes.want(test, NOT_SET_FOR_NPCS);
+						}
 					}
 				}
 				wishes.facts = playersFor(book_.npcs.npcs[npc]);
@@ -733,13 +814,15 @@ namespace rme::quest {
 			return given;
 		}
 		Wishes wishes;
+		const bool of_file = std::holds_alternative<FileRef>(one.from);
 		for (const NumberTest& test : one.needs | std::views::filter(isFixed)) {
-			wishes.want(test, NOT_SET_FOR_SCRIPTS);
+			if (!of_file || !holdsFromTheStart(test)) {
+				wishes.want(test, of_file ? NOT_SET_FOR_NPCS : NOT_SET_FOR_SCRIPTS);
+			}
 		}
 		if (one.door) {
-			const QuestPlaces::Door& door = book_.places.doors[*one.door];
-			if (!changed.contains(door.number)) {
-				wishes.want({.number = door.number, .compare = Compare::Equal, .value = door.value}, NOT_SET_FOR_NPCS);
+			for (const NumberTest& test : one.door->needs | std::views::filter(isFixed)) {
+				wishes.want(test, NOT_SET_FOR_NPCS);
 			}
 		}
 		combine(wishes, numbersOf(step), given);

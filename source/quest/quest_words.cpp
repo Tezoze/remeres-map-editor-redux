@@ -4,6 +4,7 @@
 
 #include "quest/quest_words.h"
 
+#include "quest/quest_file_words.h"
 #include "quest/quest_values.h"
 
 #include <algorithm>
@@ -25,6 +26,7 @@ namespace rme::quest {
 		// As bytes, because not every compiler reads this file as UTF-8.
 		constexpr std::string_view ARROW = "\xE2\x86\x92";
 		constexpr std::string_view TIMES = "\xC3\x97";
+		constexpr std::string_view DOOR_ASKS_MORE = "the door in front of it asks for more, see the quest file";
 
 		/// "227, 230 to 251"
 		std::string numberList(std::span<const uint32_t> numbers) {
@@ -208,10 +210,15 @@ namespace rme::quest {
 			}
 
 			[[nodiscard]] std::vector<std::string> take() {
+				FileStepText file = DescribeFileStep(book_, index_, item_name_);
+				add(std::move(file.where));
 				add(move_ ? SaidText(*move_) : "");
 				lines_.append_range(StepEffects(book_, index_, item_name_));
+				lines_.append_range(std::move(file.effects));
 				addNeeds();
+				lines_.append_range(std::move(file.needs));
 				addState();
+				lines_.append_range(std::move(file.tells));
 				return std::move(lines_);
 			}
 
@@ -258,11 +265,6 @@ namespace rme::quest {
 				add(std::format("{}{}{}", before, TestText(test), origin));
 			}
 
-			void addDoor(std::string_view before, uint32_t index) {
-				const QuestPlaces::Door& door = book_.places.doors[index];
-				addTest(before, {.number = door.number, .compare = Compare::Equal, .value = door.value});
-			}
-
 			void addNeeds() {
 				for (const NumberTest& test : step_.needs) {
 					addTest("needs ", test);
@@ -276,11 +278,12 @@ namespace rme::quest {
 				for (const uint32_t item : step_.lacks_items) {
 					add("only without " + item_name_(item));
 				}
-				if (step_.door) {
-					addDoor("behind the door: ", *step_.door);
+				for (const NumberTest& test : step_.door ? std::span(step_.door->needs) : std::span<const NumberTest>()) {
+					addTest("behind the door: ", test);
 				}
-				for (const uint32_t door : step_.maybe_doors) {
-					addDoor("may be behind this door: ", door);
+				for (const uint32_t index : step_.maybe_doors) {
+					const QuestPlaces::Door& door = book_.places.doors[index];
+					addTest("may be behind this door: ", {.number = door.number, .compare = Compare::Equal, .value = door.value});
 				}
 				if (walk_) {
 					Given others = walk_->given;
@@ -293,6 +296,9 @@ namespace rme::quest {
 				if (!step_.certain && !IsComputed(step_)) {
 					add("a part of it cannot be read, see script");
 				}
+				if (step_.door && step_.door->asks_more) {
+					add(std::string(DOOR_ASKS_MORE));
+				}
 				if (walks_.also_possible.contains(index_)) {
 					add("also possible");
 				}
@@ -303,14 +309,15 @@ namespace rme::quest {
 						addWhyOutOfReach();
 					}
 				}
-				if (step_.places.empty()) {
+				// The only step of a quest file without a place is that of a script, and its line says so.
+				if (step_.places.empty() && !std::holds_alternative<FileRef>(step_.from)) {
 					add(belongsOnTheMap() ? "not on this map" : "the script names no place");
 				}
 			}
 
 			void addWhyOutOfReach() {
 				const QuestValues values(book_);
-				for (const Need& need : NeedsOf(book_, step_)) {
+				for (const Need& need : NeedsOf(step_)) {
 					if (values.canHold(need.test, need.not_set) == Possible::No) {
 						const std::string value = (need.test.compare == Compare::Equal ? "" : std::string(signOf(need.test.compare)) + " ")
 							+ std::to_string(need.test.value);
@@ -341,6 +348,9 @@ namespace rme::quest {
 
 	std::string StepTitle(const QuestBook& book, uint32_t index, const ItemName& item_name) {
 		const Step& step = book.steps[index];
+		if (!step.title.empty()) {
+			return step.title;
+		}
 		if (!step.who.empty()) {
 			return oneOf(step.who);
 		}
@@ -375,7 +385,10 @@ namespace rme::quest {
 		for (const uint32_t step : quest.steps) {
 			const Step& one = book.steps[step];
 			// All of them, while a title stops after the first.
-			text += "\n" + (one.who.empty() ? StepTitle(book, step, item_name) : join(one.who, "\n"));
+			text += "\n" + join(one.who, "\n");
+			if (one.who.empty() || !one.title.empty()) {
+				text += "\n" + StepTitle(book, step, item_name);
+			}
 		}
 		std::ranges::transform(text, text.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
 		return text;
@@ -442,14 +455,17 @@ namespace rme::quest {
 		for (const Missing::Number& number : missing.numbers) {
 			add("needs ", number);
 		}
-		if (missing.door) {
-			add("the door in front of it is closed: ", *missing.door);
+		for (const Missing::Number& number : missing.door) {
+			add("the door in front of it is closed: ", number);
 		}
 		for (const ChestItem& item : missing.items) {
 			parts.push_back("needs " + counted(item.item, item.count, item_name));
 		}
 		for (const uint32_t item : missing.too_many) {
 			parts.push_back("only without " + item_name(item));
+		}
+		if (missing.door_asks_more) {
+			parts.emplace_back(DOOR_ASKS_MORE);
 		}
 		if (missing.script) {
 			parts.emplace_back("a part of it cannot be read, see script");
@@ -509,12 +525,19 @@ namespace rme::quest {
 		return sourceIn(files[where.file], where.place.line);
 	}
 
+	StepSource SourceInQuestFile(const QuestBook& book, uint32_t quest, uint32_t line) {
+		return sourceIn(book.quest_files.files[book.quest_files.quests[quest].file], line);
+	}
+
 	StepSource SourceOf(const QuestBook& book, uint32_t index) {
 		const Step& step = book.steps[index];
 		if (const auto* answer = std::get_if<AnswerRef>(&step.from)) {
 			const auto& [npc, rule] = answer->at.front();
 			const SourceRef& where = book.npcs.npcs[npc].rules[rule].where;
 			return SourceIn(book.npcs.files, where);
+		}
+		if (const auto* file = std::get_if<FileRef>(&step.from)) {
+			return SourceInQuestFile(book, file->at.quest, book.quest_files.quests[file->at.quest].steps[file->at.step].line);
 		}
 		const auto* branch = std::get_if<BranchRef>(&step.from);
 		const SourceRef& where
@@ -543,6 +566,7 @@ namespace rme::quest {
 		};
 		addFrom(book.npcs.files, book.npcs.problems);
 		addFrom(book.scripts.files, book.scripts.problems);
+		addFrom(book.quest_files.files, book.quest_files.problems);
 		for (const NpcScript& npc : book.npcs.npcs) {
 			addUnreadable(book.npcs.files, npc.unreadable);
 		}

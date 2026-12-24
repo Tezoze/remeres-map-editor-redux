@@ -26,6 +26,8 @@ namespace rme::quest {
 			NeverSet,
 			ChestWithoutEntry,
 			EntryWithoutChest,
+			/// Something in a quest file looks wrong, or its quest cannot be shown.
+			QuestFile,
 			CannotTell,
 			/// No proof: the search may not have tried the right order.
 			NoWayFound,
@@ -42,6 +44,8 @@ namespace rme::quest {
 		std::optional<NumberTest> test;
 		/// The values the number gets, with the one it has from the start.
 		std::set<int64_t> known;
+		/// Of QuestFile.
+		std::string text;
 		/// Of NobodyGives.
 		std::vector<uint32_t> items;
 		/// Of NoWayFound: the search stopped.

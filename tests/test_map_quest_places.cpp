@@ -1,5 +1,6 @@
 #include "app/application.h"
 #include "app/settings.h"
+#include "game/complexitem.h"
 #include "game/item.h"
 #include "game/server_numbers.h"
 #include "game/spawn.h"
@@ -23,7 +24,9 @@ Application& wxGetApp() {
 void Application::Unload() {}
 
 using rme::quest::FindQuestPlaces;
+using rme::quest::LookAtTile;
 using rme::quest::QuestPlaces;
+using rme::quest::TileThings;
 using rme::quest::Touches;
 
 namespace {
@@ -31,12 +34,15 @@ namespace {
 	constexpr uint16_t kGrass = 100;
 	constexpr uint16_t kChest = 200;
 	constexpr uint16_t kDoor = 300;
+	constexpr uint16_t kWall = 400;
 
-	void addItem(uint16_t id, ItemGroup_t group) {
+	void addItem(uint16_t id, ItemGroup_t group, bool blocks = false) {
 		ResolvedItemDefinitionRow row;
 		row.server_id = id;
 		row.client_id = id;
 		row.group = group;
+		row.type = group == ITEM_GROUP_CONTAINER ? ITEM_TYPE_CONTAINER : ITEM_TYPE_NONE;
+		row.flags = blocks ? flagMask(ItemFlag::Unpassable) : 0;
 		g_item_definitions.append(std::move(row));
 	}
 
@@ -48,6 +54,7 @@ namespace {
 				addItem(kGrass, ITEM_GROUP_GROUND);
 				addItem(kChest, ITEM_GROUP_CONTAINER);
 				addItem(kDoor, ITEM_GROUP_NONE);
+				addItem(kWall, ITEM_GROUP_NONE, true);
 			}
 			~Items() {
 				g_item_definitions.clear();
@@ -134,4 +141,32 @@ TEST_CASE("touches", "[places]") {
 	CHECK_FALSE(Touches(middle, Position(12, 10, 7)));
 	CHECK_FALSE(Touches(middle, Position(10, 8, 7)));
 	CHECK_FALSE(Touches(middle, Position(11, 10, 6)));
+}
+
+TEST_CASE("looks_at_one_tile", "[places]") {
+	using Items = std::vector<uint32_t>;
+	SmallMap small;
+	const Position at(5, 5, 7);
+	auto* chest = small.put(kChest, at).asContainer();
+	REQUIRE(chest);
+	chest->getVector().push_back(Item::Create(kDoor));
+	const TileThings no_ground = LookAtTile(small.map, at);
+	CHECK_FALSE(no_ground.ground);
+	CHECK_FALSE(no_ground.blocked);
+	// What is in a chest does not count.
+	CHECK(no_ground.items == Items{kChest});
+
+	small.map.getTile(at)->ground = Item::Create(kGrass);
+	small.put(kWall, at);
+	const TileThings wall = LookAtTile(small.map, at);
+	CHECK(wall.ground);
+	CHECK(wall.blocked);
+	CHECK(wall.items == Items{kGrass, kChest, kWall});
+
+	for (const Position& empty : {Position(50, 50, 7), Position(-1, 5, 7), Position(5, 5, 16)}) {
+		const TileThings nothing = LookAtTile(small.map, empty);
+		CHECK_FALSE(nothing.ground);
+		CHECK_FALSE(nothing.blocked);
+		CHECK(nothing.items.empty());
+	}
 }

@@ -5,6 +5,7 @@
 #include "quest/quest_checks.h"
 
 #include "quest/npc_links.h"
+#include "quest/quest_file_steps.h"
 #include "quest/quest_values.h"
 
 #include <algorithm>
@@ -28,6 +29,8 @@ namespace rme::quest {
 			std::string what = std::holds_alternative<ChestRef>(step.from) ? "Chest" : "Script";
 			if (!step.who.empty()) {
 				what = step.who.front() + (step.who.size() > 1 ? std::format(" and {} more", step.who.size() - 1) : "");
+			} else if (!step.title.empty()) {
+				what = step.title;
 			}
 			return {
 				.what = std::move(what),
@@ -49,12 +52,16 @@ namespace rme::quest {
 							quest_of_branch_.emplace(branch->branch, quest.numbers.front());
 						}
 					}
+					if (quest.file) {
+						quest_of_file_.emplace(*quest.file, quest.numbers.front());
+					}
 				}
 			}
 
 			[[nodiscard]] std::vector<Finding> take() {
 				checkAnswers();
 				checkScripts();
+				checkQuestFiles();
 				checkDoors();
 				checkChests();
 				checkItems();
@@ -72,7 +79,9 @@ namespace rme::quest {
 			QuestValues values_;
 			std::map<std::pair<uint32_t, uint32_t>, uint32_t> quest_of_rule_;
 			std::map<uint32_t, uint32_t> quest_of_branch_;
-			/// Any NPC, chest or script gives them.
+			/// Those in the list of quests, by their index in QuestFileSet::quests.
+			std::map<uint32_t, uint32_t> quest_of_file_;
+			/// Any NPC, chest, script or quest file gives them.
 			std::set<uint32_t> given_;
 			/// Of a number nothing sets there is one finding, whatever value is asked for.
 			std::map<std::tuple<uint32_t, Finding::Kind, Compare, int64_t>, Finding> tests_;
@@ -149,6 +158,55 @@ namespace rme::quest {
 						check(test, NOT_SET_FOR_SCRIPTS, valueOf(quest_of_branch_, index), place);
 					}
 				}
+			}
+
+			/// Their talks are answers of NPCs.
+			void checkQuestFiles() {
+				const QuestFileSet& set = book_.quest_files;
+				const std::map<uint32_t, uint32_t> owners = OwnersOfNumbers(set);
+				for (uint32_t index = 0; index < set.quests.size(); ++index) {
+					const QuestFile& quest = set.quests[index];
+					for (uint32_t at = 0; at < quest.steps.size(); ++at) {
+						if (!std::holds_alternative<QuestTalk>(quest.steps[at].what)) {
+							checkFileStep({.quest = index, .step = at}, quest.steps[at]);
+						}
+					}
+					if (!quest_of_file_.contains(index)) {
+						const bool has_number = std::ranges::contains(owners, index, &std::pair<const uint32_t, uint32_t>::second);
+						const std::string why = has_number ? "none of its steps can be shown" : "it has no number";
+						addAboutFile(quest.name, index, 1, why + ", so it is not in the list of quests");
+					}
+				}
+				for (const QuestFileNote& note : set.notes) {
+					const auto quest = std::ranges::find(set.quests, note.file, &QuestFile::file);
+					if (quest != set.quests.end()) {
+						const auto index = static_cast<uint32_t>(quest - set.quests.begin());
+						addAboutFile(note.step.empty() ? quest->name : note.step, index, note.line, note.text);
+					}
+				}
+			}
+
+			void checkFileStep(const QuestStepRef& at, const QuestStep& written) {
+				const auto* place = std::get_if<PlaceStep>(&written.what);
+				const Step step = place ? StepAtPlace(at, written, *place) : StepOfScript(at, written, std::get<ScriptStep>(written.what));
+				addGiven(step.gives);
+				const Finding::Place where{
+					.what = written.name,
+					.source = SourceInQuestFile(book_, at.quest, written.line),
+					.at = place ? std::optional(place->at) : std::nullopt,
+				};
+				for (const NumberTest& test : step.needs) {
+					check(test, NOT_SET_FOR_NPCS, valueOf(quest_of_file_, at.quest), where);
+				}
+			}
+
+			void addAboutFile(const std::string& what, uint32_t quest, uint32_t line, std::string text) {
+				Finding finding;
+				finding.kind = Finding::Kind::QuestFile;
+				finding.text = std::move(text);
+				finding.quest = valueOf(quest_of_file_, quest);
+				finding.places.push_back({.what = what, .source = SourceInQuestFile(book_, quest, line), .at = std::nullopt});
+				found_.push_back(std::move(finding));
 			}
 
 			void checkDoors() {
@@ -239,6 +297,7 @@ namespace rme::quest {
 				case Finding::Kind::NeverSet:
 				case Finding::Kind::ChestWithoutEntry:
 				case Finding::Kind::EntryWithoutChest:
+				case Finding::Kind::QuestFile:
 					return FindingGroup::Kind::Mistakes;
 				case Finding::Kind::CannotTell:
 				case Finding::Kind::NoWayFound:
@@ -312,6 +371,8 @@ namespace rme::quest {
 				return "chests on the map without an entry";
 			case Finding::Kind::EntryWithoutChest:
 				return "entries without a chest on the map";
+			case Finding::Kind::QuestFile:
+				return finding.text;
 			case Finding::Kind::CannotTell:
 				return finding.test ? std::format("cannot tell whether {} can be true: code sets the number", TestText(*finding.test))
 									: "cannot tell whether these chests have an entry: a script has a mistake";
@@ -350,7 +411,7 @@ namespace rme::quest {
 				lines.push_back({
 					.text = std::format("{}: {}", place.what, text),
 					.where = place.source ? whereText(*place.source)
-						: place.at        ? std::format("{}, {}, {}", place.at->x, place.at->y, place.at->z)
+						: place.at        ? PositionText(*place.at)
 										  : "",
 					.source = place.source,
 					.at = place.at,

@@ -9,6 +9,7 @@ Map > Quests... shows the quests of the TFS-RUST server a map belongs to. `sourc
 - `quest_findings_dialog`: the list behind "N findings...". It stays open beside the window; closing hides it.
 - `quest/quest_loader.h`: reads, checks and walks in the background, and keeps the book and the findings.
 - `quest/quest_checks.h`: finds mistakes (`CheckBook`, `CheckWalks`) and sorts them into the groups of the list (`GroupFindings`).
+- `quest/quest_place_checks.h`: compares the places of quest files with the open map. See `docs/editor/quest-files.md`.
 - `quest/quest_play.h`: one game of a pretend player. `MarkFlow` puts its marks on the boxes. Playing writes nothing.
 - `quest/quest_flow.h`, `quest/quest_words.h`: boxes, layout, keyboard and every text. How the files are read: `docs/editor/reading-server-files.md`.
 
@@ -19,7 +20,7 @@ Do:
 - Put a new check into `quest_checks`, with a test. When it depends on something nobody can read, its kind is `CannotTell`.
 - Say with words what a colour or border says: "see script", "not reached".
 Don't:
-- Don't read or walk on the main thread. Only `FindQuestPlaces` runs there, because a map is not safe to read from another thread.
+- Don't read or walk on the main thread. Only `FindQuestPlaces` and `CheckPlaces` run there, because a map is not safe to read from another thread.
 - Don't write any file of the server except `<data>/editor/quests.json`.
 
 ## 3. Minimal Usage
@@ -38,5 +39,6 @@ play_ = std::make_unique<QuestPlay>(*book, quest, StartsOf(*walks)[start]); // t
 - `on_news` may still arrive after `stop`, as a waiting `CallAfter`. It carries no result: `onNews` looks at what the loader holds now.
 - The findings of the walks come at the end, so the button says "so far" until then. The list holds texts and places, no pointers into the book.
 - `DetachEditor` stops the thread and must run before the map goes away. `MapTab` closes the window, `MapWindow` detaches it.
+- A quest from a quest file (`Quest::file`) can only be hidden. Renaming, joining, taking apart and the menu of its rows are off.
 - The same step can stand in several boxes; `SelectStep` takes the first.
 - To try it, open a copy of the server's `data` folder and `config.lua`, never the real one.

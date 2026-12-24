@@ -595,7 +595,7 @@ namespace rme::quest {
 						const std::string* npc = cursor.take(LuaToken::Kind::Text);
 						if (npc) {
 							reader_.set_.npcs.push_back(
-								{.name = *npc, .file = source_.file, .rules = {}, .catalogs = {}, .unreadable = {}}
+								{.name = *npc, .file = source_.file, .has_dialogue = false, .rules = {}, .catalogs = {}, .unreadable = {}}
 							);
 						}
 						return npc != nullptr;
@@ -629,6 +629,7 @@ namespace rme::quest {
 					if (!cursor.take(LuaToken::Kind::Name) || !cursor.skip({":", "dialogue", "("}) || reader_.set_.npcs.empty()) {
 						return false;
 					}
+					reader_.set_.npcs.back().has_dialogue = true;
 					if (!cursor.skip({"NpcDialogue", "("})) {
 						reader_.set_.npcs.back().unreadable.push_back({.where = whereIs(statement), .kind = Unread::Kind::Answers});
 					} else if (const auto dialogue = valueAt(cursor.at())) {
@@ -812,6 +813,19 @@ namespace rme::quest {
 			default:
 				return true;
 		}
+	}
+
+	bool SameName(std::string_view a, std::string_view b) {
+		return lower(a) == lower(b);
+	}
+
+	std::optional<uint32_t> FindNpc(const NpcSet& set, std::string_view name) {
+		for (size_t i = set.npcs.size(); i > 0; --i) {
+			if (SameName(set.npcs[i - 1].name, name)) {
+				return static_cast<uint32_t>(i - 1);
+			}
+		}
+		return std::nullopt;
 	}
 
 	NpcSet ReadNpcs(const ServerFiles& files, const ReadFile& read, std::stop_token stop) {

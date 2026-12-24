@@ -10,6 +10,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -176,7 +177,7 @@ TEST_CASE("chest_is_in_the_row_of_its_door", "[graph]") {
 	const QuestBook book = sample.book();
 	const auto chests = chestsOf(book);
 	REQUIRE(chests.size() == 2);
-	CHECK(chests[0]->door == 0);
+	CHECK(chests[0]->door.value().on_map == 0U);
 	CHECK(chests[0]->maybe_doors.empty());
 	CHECK_FALSE(chests[1]->door);
 	CHECK(chests[1]->maybe_doors == Numbers{1});
@@ -192,10 +193,10 @@ TEST_CASE("linked_door_guards_the_chest", "[graph]") {
 	sample.server.script("quests.lua", chestTable(chest(1014, 14, 1)));
 	sample.places.marked = {{.action_id = 1014, .item = 5, .at = {10, 10, 7}}};
 	sample.places.doors = {{.number = 41, .value = 1, .at = {11, 10, 7}}, {.number = 40, .value = 1, .at = {90, 11, 7}}};
-	CHECK(chestsOf(sample.book())[0]->door == 0);
+	CHECK(chestsOf(sample.book())[0]->door.value().on_map == 0U);
 	sample.corrections.doors = {{.door = {90, 11, 7}, .chest = {10, 10, 7}}, {.door = {1, 1, 1}, .chest = {10, 10, 7}}};
 	const QuestBook book = sample.book();
-	CHECK(chestsOf(book)[0]->door == 1);
+	CHECK(chestsOf(book)[0]->door.value().on_map == 1U);
 	CHECK(rowOf(book, static_cast<uint32_t>(chestsOf(book)[0] - book.steps.data())) == 40);
 }
 
@@ -530,4 +531,312 @@ TEST_CASE("rules_that_lead_back_to_their_own_topic", "[graph]") {
 	const std::vector<RuleFacts> facts = FactsOfRules(server.npcs().npcs[0]);
 	CHECK(facts[1].needs_before == std::vector<NumberTest>{{5, Compare::Equal, 1}});
 	CHECK(facts[0].needs_before.empty());
+}
+
+namespace {
+
+	/// A server with a greeting NPC "Kevin", a quest file, and more.
+	Sample withQuest(const std::string& text, const std::string& rules = "") {
+		Sample sample;
+		sample.server.npc("Kevin", rule(words("hi$") + GREETING, "{ say = \"Hello.\" }") + rules).quest("q.lua", text);
+		return sample;
+	}
+
+	std::string questOf(const std::string& steps, const std::string& log = "") {
+		return "return { name = \"The Key\", numbers = { key = 50, door = 51 }, uses = { other = 60 },\nsteps = {\n" + steps + "\n}, " + log
+			+ " }";
+	}
+
+	const Quest& fileQuest(const QuestBook& book, uint32_t file = 0) {
+		const auto quest = std::ranges::find(book.quests, std::optional(file), &Quest::file);
+		REQUIRE(quest != book.quests.end());
+		return *quest;
+	}
+
+	std::vector<std::string> titlesOf(const QuestBook& book, const std::vector<uint32_t>& steps) {
+		std::vector<std::string> titles;
+		for (const uint32_t step : steps) {
+			titles.push_back(book.steps[step].title);
+		}
+		return titles;
+	}
+
+	const Step& stepNamed(const QuestBook& book, std::string_view title) {
+		const auto step = std::ranges::find(book.steps, title, &Step::title);
+		REQUIRE(step != book.steps.end());
+		return *step;
+	}
+
+	using Texts = std::vector<std::string>;
+
+} // namespace
+
+TEST_CASE("file_is_one_quest", "[graph]") {
+	const QuestBook book
+		= withQuest(questOf(
+						talkStep("Talk", "{ words = \"a\", needs = { key = 0 }, sets = { key = 1 }, takes = { { id = 9 } } }")
+							+ "{ name = \"Use\", use = { on = 5, at = { 1, 1, 7 }, tool = 6 }, needs = { key = { min = 1, max = 3 } }, "
+							  "sets = { key = 2 }, gives = { { id = 9, inside = { { id = 8, count = 2 } } } }, drops = { { id = 7, at = { "
+							  "1, 2, 7 } } } },\n"
+							  "{ name = \"Chest\", chest = { item = 5, at = { 2, 1, 7 } }, once = \"door\", has = { { id = 4 } } },\n"
+							  "{ name = \"Door\", door = { item = 5, at = { 3, 9, 7 } }, needs = { key = { min = 2 } } },\n"
+							  "{ name = \"Walk\", walk = { at = { 4, 1, 7 } }, needs = { other = { max = 4 } } },",
+						"log = { starts = { key = 1 }, missions = { { name = \"Mission\", number = \"key\", texts = { [1] = \"t\" } } } }"
+					))
+			  .book();
+	REQUIRE(book.quests.size() == 1);
+	const Quest& quest = book.quests[0];
+	CHECK(quest.name == "The Key");
+	CHECK(quest.file == 0U);
+	CHECK(quest.numbers == Numbers{50, 51});
+	CHECK(titlesOf(book, quest.steps) == Texts{"Talk", "Use", "Chest", "Door", "Walk"});
+	CHECK(quest.items == std::set<uint32_t>{9});
+	REQUIRE(quest.rows.size() == 2);
+	CHECK(quest.rows[0].name == "Mission");
+	// The door asks for the key. The barrier has no number of the quest and stands with the step before it.
+	CHECK(titlesOf(book, quest.rows[0].steps) == Texts{"Talk", "Use", "Door", "Walk"});
+	CHECK(quest.rows[1].name == "door");
+	CHECK(titlesOf(book, quest.rows[1].steps) == Texts{"Chest"});
+
+	const Step& talk = stepNamed(book, "Talk");
+	CHECK(std::holds_alternative<AnswerRef>(talk.from));
+	CHECK(talk.who == Texts{"Kevin"});
+	CHECK(talk.counts_always);
+	const Step& use = stepNamed(book, "Use");
+	REQUIRE(std::holds_alternative<FileRef>(use.from));
+	CHECK(std::get<FileRef>(use.from).at == QuestStepRef{.quest = 0, .step = 1});
+	CHECK(use.needs == Tests{{50, Compare::GreaterEqual, 1}, {50, Compare::LessEqual, 3}});
+	CHECK(itemsOf(use.needs_items) == Numbers{6});
+	CHECK(itemsOf(use.gives) == Numbers{9, 8, 7});
+	CHECK(use.sets == std::vector<NumberAssignment>{{50, 2}});
+	CHECK(use.places == std::vector<Position>{{1, 1, 7}});
+	CHECK(use.counts_always);
+	const Step& chest = stepNamed(book, "Chest");
+	CHECK(chest.needs == Tests{{51, Compare::Equal, 0}});
+	CHECK(chest.sets == std::vector<NumberAssignment>{{51, 1}});
+	CHECK(itemsOf(chest.needs_items) == Numbers{4});
+	CHECK(stepNamed(book, "Door").needs == Tests{{50, Compare::GreaterEqual, 2}});
+	CHECK(stepNamed(book, "Walk").needs == Tests{{60, Compare::LessEqual, 4}});
+}
+
+TEST_CASE("mission_of_a_script_belongs_to_it", "[graph]") {
+	const QuestBook book
+		= withQuest(
+			  questOf(
+				  talkStep("Talk", "{ words = \"a\", sets = { key = 1 } }"),
+				  "log = { starts = { key = 1 }, missions = { { name = \"Old\", number = \"other\", texts = { [1] = \"t\" } } } }"
+			  ),
+			  rule(words("b"), sets(60, 1))
+		)
+			  .book();
+	REQUIRE(numbersOf(book) == std::vector<Numbers>{{50, 51, 60}});
+	REQUIRE(book.quests[0].rows.size() == 2);
+	CHECK(book.quests[0].rows[1].name == "Old");
+	CHECK(book.quests[0].rows[1].steps == std::vector<uint32_t>{*stepOf(book, "Kevin", 2)});
+}
+
+TEST_CASE("outside_steps_do_not_join", "[graph]") {
+	const std::string text = questOf(talkStep("Talk", "{ words = \"a\", needs = { other = 2 }, sets = { key = 1 } }"));
+	const QuestBook book
+		= withQuest(text, rule(words("b") + asks(50, "=", 1), sets(50, 2) + sets(90, 1) + sets(91, 1)) + rule(words("c"), sets(60, 2)))
+			  .book();
+	CHECK(numbersOf(book) == std::vector<Numbers>{{50, 51}, {60}, {90, 91}});
+	const uint32_t outside = *stepOf(book, "Kevin", 2);
+	CHECK(std::ranges::contains(fileQuest(book).steps, outside));
+	CHECK(book.quests[2].steps == std::vector<uint32_t>{outside});
+	CHECK_FALSE(std::ranges::contains(fileQuest(book).steps, *stepOf(book, "Kevin", 3)));
+}
+
+TEST_CASE("number_of_a_file_joins_no_greeting", "[graph]") {
+	Sample sample = withQuest(questOf(talkStep("Talk", "{ words = \"a\", sets = { key = 1 } }")));
+	sample.server.npc("Gabel", rule(GREETING + asks(50, "=", 1), "") + rule(words("x"), sets(90, 1)));
+	sample.server.npc("Malor", rule(GREETING + asks(78, "=", 1), sets(78, 1)) + rule(words("x"), sets(50, 5)));
+	CHECK(numbersOf(sample.book()) == std::vector<Numbers>{{50, 51}, {78}, {90}});
+}
+
+TEST_CASE("corrections_leave_it_whole", "[graph]") {
+	Sample sample = withQuest(
+		questOf(talkStep("Talk", "{ words = \"a\", sets = { key = 1 } }, { words = \"b\", sets = { door = 1 } }")),
+		rule(words("x"), sets(90, 1)) + rule(words("y"), sets(91, 1))
+	);
+	sample.corrections = {
+		.quests = {{.number = 50, .name = "Mine", .hidden = true}},
+		.rows = {{.numbers = {50, 51}, .name = "One row"}},
+		.together = {{50, 90, 91}},
+		.apart = {{51}},
+		.doors = {},
+	};
+	const QuestBook book = sample.book();
+	CHECK(numbersOf(book) == std::vector<Numbers>{{50, 51}, {90, 91}});
+	CHECK(book.quests[0].name == "The Key");
+	CHECK(book.quests[0].hidden);
+	CHECK(book.quests[0].rows.size() == 2);
+}
+
+TEST_CASE("box_for_what_does_something", "[graph]") {
+	const QuestBook book
+		= withQuest(
+			  questOf(
+				  talkStep(
+					  "Order",
+					  "{ words = \"a\", asks = \"q\" }, { words = \"yes\", after = \"q\", sets = { door = 1 } }, { words = \"b\" }"
+				  )
+				  + talkStep(
+					  "Sail",
+					  "{ words = \"sail\", needs = { key = 2 }, asks = \"sail\" }, "
+					  "{ words = \"yes\", after = \"sail\", takes_money = 5, teleport = { 1, 1, 7 } }, { words = \"no\", after = \"sail\" }"
+				  )
+				  + talkStep("Only words", "{ words = \"c\" }, { words = \"d\" }")
+			  )
+		)
+			  .book();
+	const Quest& quest = fileQuest(book);
+	CHECK(titlesOf(book, quest.steps) == Texts{"Order", "Sail", "Only words"});
+	CHECK(stepOf(book, "Kevin", 1) == quest.steps[0]);
+	CHECK(stepOf(book, "Kevin", 4) == quest.steps[1]);
+	CHECK(stepOf(book, "Kevin", 6) == quest.steps[2]);
+	REQUIRE(quest.rows.size() == 2);
+	// The question before it asks for the key. A step without any number stands with the one before it.
+	CHECK(titlesOf(book, quest.rows[0].steps) == Texts{"Sail", "Only words"});
+	CHECK(titlesOf(book, quest.rows[1].steps) == Texts{"Order"});
+}
+
+TEST_CASE("step_without_a_number_can_come_first", "[graph]") {
+	const std::string text
+		= questOf(talkStep("Only words", "{ words = \"c\" }") + talkStep("Set", "{ words = \"d\", sets = { door = 1 } }"));
+	// The step from outside is made before those of the file.
+	const QuestBook book = withQuest(text, rule(words("x"), sets(51, 2))).book();
+	const Quest& quest = fileQuest(book);
+	REQUIRE(quest.rows.size() == 2);
+	CHECK(titlesOf(book, quest.rows[0].steps) == Texts{"Only words"});
+}
+
+TEST_CASE("file_without_a_number_is_no_quest", "[graph]") {
+	const QuestBook book
+		= withQuest("return { name = \"Q\", steps = { " + talkStep("S", "{ words = \"a\", gives = { { id = 5 } } }") + " } }").book();
+	CHECK(book.quests.empty());
+	CHECK(book.steps.empty());
+}
+
+TEST_CASE("declared_script_counts_once", "[graph]") {
+	Sample sample = withQuest(questOf("{ name = \"Rake\", script = \"scripts/rake.lua\", needs = { other = 1 }, sets = { key = 2 } },"));
+	const std::string other = whenNumber(60, 1, "player:setStorageValue(50, 2)") + "\n" + whenNumber(60, 3, "player:setStorageValue(50, 3)")
+		+ "\n" + whenNumber(90, 0, "player:addItem(7, 1)\n player:setStorageValue(90, 1)");
+	sample.server.script("rake.lua", onUse("id(5)", other))
+		.script("other.lua", onUse("id(6)", whenNumber(60, 1, "player:setStorageValue(50, 2)")));
+	const QuestBook book = sample.book();
+	const Quest& quest = fileQuest(book);
+	// The declared one, the arm that sets another value, and that of another script.
+	REQUIRE(quest.steps.size() == 3);
+	const Step& declared = stepNamed(book, "Rake");
+	CHECK(declared.needs == Tests{{60, Compare::Equal, 1}});
+	CHECK(declared.sets == std::vector<NumberAssignment>{{50, 2}});
+	CHECK_FALSE(declared.counts_always);
+	CHECK(numbersOf(book) == std::vector<Numbers>{{50, 51}, {90}});
+	CHECK(book.quests[1].steps.size() == 1);
+}
+
+TEST_CASE("declared_script_may_compute_its_value", "[graph]") {
+	Sample sample = withQuest(questOf("{ name = \"Rake\", script = \"scripts/rake.lua\", sets = { key = 2 } },"));
+	sample.server.script("rake.lua", onUse("id(5)", "player:setStorageValue(50, player:getStorageValue(50) + 1)"));
+	CHECK(titlesOf(sample.book(), fileQuest(sample.book()).steps) == Texts{"Rake"});
+}
+
+TEST_CASE("number_that_two_files_look_at", "[graph]") {
+	const auto file = [](const std::string& name, int number) {
+		return std::format(
+			"return {{ name = \"{}\", numbers = {{ own = {} }}, uses = {{ other = 60 }}, steps = {{ {{ name = \"S\", use = {{ on = 5, at = "
+			"{{ 1, 1, 7 }} }}, "
+			"sets = {{ own = 1 }} }} }}, log = {{ starts = {{ own = 1 }}, missions = {{ {{ name = \"M\", number = \"other\", texts = {{ "
+			"[1] = \"t\" }} }} }} }} }}",
+			name,
+			number
+		);
+	};
+	Sample sample;
+	sample.server.quest("a.lua", file("A", 71)).quest("b.lua", file("B", 50));
+	CHECK(numbersOf(sample.book()) == std::vector<Numbers>{{50}, {60, 71}});
+}
+
+TEST_CASE("map_numbers_do_not_count_there", "[graph]") {
+	Sample sample = withQuest(questOf(
+		"{ name = \"D\", door = { item = 5, at = { 1, 1, 7 } } }, { name = \"C\", chest = { item = 6, at = { 2, 1, 7 } }, once = \"key\" },"
+		"{ name = \"U\", use = { on = 7, at = { 3, 1, 7 } } },"
+	));
+	sample.places.doors = {{.number = 90, .value = 1, .at = {1, 1, 7}}, {.number = 90, .value = 1, .at = {9, 1, 7}}};
+	sample.places.marked = {
+		{.action_id = 1001, .item = 6, .at = {2, 1, 7}},
+		{.action_id = 1002, .item = 7, .at = {3, 1, 7}},
+		{.action_id = 1003, .item = 8, .at = {2, 1, 7}},
+	};
+	const QuestBook book = sample.book();
+	REQUIRE(book.places.doors.size() == 1);
+	CHECK(book.places.doors[0].at == Position(9, 1, 7));
+	REQUIRE(book.places.marked.size() == 2);
+	CHECK(book.places.marked[0].action_id == 1002);
+	CHECK(book.places.marked[1].action_id == 1003);
+}
+
+TEST_CASE("chest_behind_a_door_of_a_file", "[graph]") {
+	const auto chestBehind = [](const std::string& doors) {
+		Sample sample = withQuest(questOf(doors));
+		sample.server.script("quests.lua", chestTable(chest(1014, 14, 5)));
+		sample.places.marked = {{.action_id = 1014, .item = 9, .at = {10, 10, 7}}};
+		return *chestsOf(sample.book())[0];
+	};
+	const std::string door = "{ name = \"D\", door = { item = 5, at = { 11, 10, 7 } }, ";
+	const Step one = chestBehind(door + "needs = { key = { min = 2 } } },");
+	REQUIRE(one.door);
+	CHECK(one.door->needs == Tests{{50, Compare::GreaterEqual, 2}});
+	CHECK_FALSE(one.door->on_map);
+	CHECK_FALSE(one.door->asks_more);
+	CHECK(one.isCertain());
+	CHECK_FALSE(chestBehind(door + "},").door);
+	for (const std::string& more :
+		 {door + "needs = { key = 1 } }, " + door + "needs = { key = 3 } },",
+		  door + "needs = { key = 1 }, has = { { id = 5 } } },",
+		  door + "level = 5 },",
+		  door + "takes_money = 5 },"}) {
+		INFO(more);
+		const Step unsure = chestBehind(more);
+		REQUIRE(unsure.door);
+		CHECK(unsure.door->needs.empty());
+		CHECK(unsure.door->asks_more);
+		CHECK_FALSE(unsure.isCertain());
+	}
+	// A door that opens with the chest itself is a way out.
+	const QuestBook own
+		= withQuest(
+			  questOf("{ name = \"C\", chest = { item = 6, at = { 10, 10, 7 } }, once = \"key\" }," + door + "needs = { key = 1 } },")
+		)
+			  .book();
+	CHECK_FALSE(stepNamed(own, "C").door);
+	const QuestBook other
+		= withQuest(
+			  questOf("{ name = \"C\", chest = { item = 6, at = { 10, 10, 7 } }, once = \"key\" }," + door + "needs = { door = 1 } },")
+		)
+			  .book();
+	REQUIRE(stepNamed(other, "C").door);
+	CHECK(stepNamed(other, "C").door->needs == Tests{{51, Compare::Equal, 1}});
+}
+
+TEST_CASE("answer_for_a_lost_item_of_a_file", "[graph]") {
+	const auto lacks = [](const std::string& first, const std::string& second) {
+		const QuestBook book
+			= withQuest(questOf(talkStep(
+							"S",
+							"{ words = \"a\", sets = { door = 1 }, " + first + " }, { words = \"a\", sets = { door = 2 }, " + second + " }"
+						)))
+				  .book();
+		return book.steps.at(*stepOf(book, "Kevin", 1)).lacks_items;
+	};
+	const std::string needs = "needs = { key = 2 }";
+	const std::string ring = needs + ", takes = { { id = 9 } }";
+	CHECK(lacks(ring, needs) == Numbers{9});
+	CHECK(lacks(ring, "needs = { key = 3 }").empty());
+	CHECK(lacks(ring + ", level = 5", needs).empty());
+	CHECK(lacks(ring + ", takes_money = 5", needs).empty());
+	CHECK(lacks(ring + ", premium = true", needs).empty());
+	CHECK(lacks(ring + ", has = { { id = 8 } }", needs).empty());
+	CHECK(lacks(needs, needs).empty());
 }

@@ -1,0 +1,352 @@
+#include "quest/quest_file.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include <algorithm>
+#include <format>
+#include <string>
+#include <string_view>
+#include <vector>
+
+using namespace rme::quest;
+using Catch::Matchers::ContainsSubstring;
+
+namespace {
+
+	QuestFile parsed(std::string_view text) {
+		auto quest = ReadQuestFile(text);
+		if (!quest) {
+			for (const ReadError& mistake : quest.error()) {
+				UNSCOPED_INFO(mistake.line << ": " << mistake.message);
+			}
+			FAIL("the file has mistakes");
+		}
+		return std::move(*quest);
+	}
+
+	std::vector<ReadError> mistakesOf(std::string_view text) {
+		auto quest = ReadQuestFile(text);
+		return quest ? std::vector<ReadError>() : std::move(quest.error());
+	}
+
+	/// A quest with one step.
+	std::string withStep(std::string_view step) {
+		return std::format(
+			"return {{ name = 'Q', numbers = {{ a = 1, b = 2 }}, uses = {{ c = 3 }}, steps = {{ {{ name = 'S', {} }} }} }}",
+			step
+		);
+	}
+
+	std::string repeated(std::string_view text, size_t times) {
+		std::string all;
+		for (size_t i = 0; i < times; ++i) {
+			all += text;
+		}
+		return all;
+	}
+
+	bool isRight(std::string_view text) {
+		return mistakesOf(text).empty();
+	}
+
+	const std::string EVERYTHING = R"(-- a comment
+return {
+	name = "The lost key",
+	numbers = { key = 50001, chest = 50002 },
+	uses = { other = 7 },
+	steps = {
+		{
+			name = "Talk",
+			npc = "Eleonore",
+			answers = {
+				{
+					words = { "parrot$", "chest$" },
+					after = "before",
+					needs = { key = { max = 1 }, chest = 2, other = { min = 3 } },
+					level = 8,
+					premium = true,
+					has = { { id = 100 } },
+					takes = { { id = 2970, key = 4711 } },
+					takes_money = 20,
+					gives = {
+						{ id = 2853, inside = { { id = 3031, count = 50 }, { id = 2874, fluid = "Wine" } } },
+						{ id = 3200, charges = 5, text = "read me" },
+					},
+					gives_money = 30,
+					says = { "One.", "Two." },
+					effect = 15,
+					sets = { key = 1, chest = 0 },
+					asks = "key found",
+				},
+				{ words = "yes$", says = "Bye.", ends = true, teleport = { 10, 20, 7 } },
+			},
+		},
+		{
+			name = "Tree",
+			use = { on = 6094, at = { 101, 100, 7 }, tool = 3452 },
+			needs = { key = 0 },
+			drops = { { id = 3004, at = { 102, 100, 7 } } },
+			says = "Something falls.",
+			otherwise = "Nothing.",
+		},
+		{ name = "Chest", chest = { item = 2472, at = { 100, 101, 7 } }, once = "chest", gives_money = 50 },
+		{ name = "Door", door = { item = 1642, at = { 99, 100, 7 } } },
+		{
+			name = "Barrier",
+			walk = { at = { 98, 100, 0 } },
+			teleport = { 110, 100, 7 },
+			otherwise = { says = "No.", teleport = { 99, 101, 7 } },
+		},
+		{ name = "Script", script = "scripts/rake.lua", needs = { other = 1 }, sets = { key = 2 } },
+	},
+	log = {
+		starts = { key = 1 },
+		missions = { { name = "The key", number = "key", texts = { [1] = "Find it.", [3] = "Done." } } },
+	},
+};
+)";
+
+} // namespace
+
+TEST_CASE("reads_every_field", "[quest]") {
+	const QuestFile quest = parsed(EVERYTHING);
+	CHECK(quest.name == "The lost key");
+	REQUIRE(quest.numbers.size() == 2);
+	CHECK(quest.numbers[0].name == "key");
+	CHECK(quest.numbers[0].number == 50001);
+	CHECK(quest.numbers[0].line == 4);
+	REQUIRE(quest.uses.size() == 1);
+	CHECK(quest.uses[0].number == 7);
+	REQUIRE(quest.steps.size() == 6);
+
+	CHECK(quest.steps[0].name == "Talk");
+	CHECK(quest.steps[0].line == 7);
+	const auto& talk = std::get<QuestTalk>(quest.steps[0].what);
+	CHECK(talk.npc == "Eleonore");
+	REQUIRE(talk.answers.size() == 2);
+	const QuestAnswer& first = talk.answers[0];
+	CHECK(first.line == 11);
+	CHECK(first.words == std::vector<std::string>{"parrot$", "chest$"});
+	CHECK(first.after == "before");
+	CHECK(first.asks_question == "key found");
+	CHECK_FALSE(first.ends);
+	CHECK(
+		first.asks.needs
+		== std::vector<QuestNeed>{
+			{.number = 50001, .min = 0, .max = 1},
+			{.number = 50002, .min = 2, .max = 2},
+			{.number = 7, .min = 3, .max = INT32_MAX},
+		}
+	);
+	CHECK(first.asks.level == 8);
+	CHECK(first.asks.premium);
+	REQUIRE(first.asks.has.size() == 1);
+	CHECK(first.asks.has[0].id == 100);
+	CHECK(first.asks.has[0].count == 1);
+	REQUIRE(first.does.takes.size() == 1);
+	CHECK(first.does.takes[0].key == 4711U);
+	CHECK(first.does.takes[0].line == 18);
+	CHECK(first.does.takes_money == 20);
+	REQUIRE(first.does.gives.size() == 2);
+	REQUIRE(first.does.gives[0].inside.size() == 2);
+	CHECK(first.does.gives[0].inside[0].count == 50);
+	CHECK(first.does.gives[0].inside[1].fluid == "wine");
+	CHECK(first.does.gives[1].charges == 5U);
+	CHECK(first.does.gives[1].text == "read me");
+	CHECK(first.does.gives_money == 30);
+	CHECK(first.does.says == std::vector<std::string>{"One.", "Two."});
+	CHECK(first.does.effect == 15);
+	CHECK(first.does.sets == std::vector<std::pair<uint32_t, int64_t>>{{50001, 1}, {50002, 0}});
+	const QuestAnswer& second = talk.answers[1];
+	CHECK(second.words == std::vector<std::string>{"yes$"});
+	CHECK(second.does.says == std::vector<std::string>{"Bye."});
+	CHECK(second.ends);
+	CHECK(second.does.teleport == Position(10, 20, 7));
+
+	const auto& tree = std::get<PlaceStep>(quest.steps[1].what);
+	CHECK(tree.kind == PlaceStep::Kind::Use);
+	CHECK(tree.item == 6094);
+	CHECK(tree.tool == 3452U);
+	CHECK(tree.at == Position(101, 100, 7));
+	REQUIRE(tree.does.drops.size() == 1);
+	CHECK(tree.does.drops[0].item.id == 3004);
+	CHECK(tree.does.drops[0].at == Position(102, 100, 7));
+	CHECK(tree.does.says == std::vector<std::string>{"Something falls."});
+	REQUIRE(tree.otherwise);
+	CHECK(tree.otherwise->says == "Nothing.");
+	CHECK_FALSE(tree.otherwise->teleport);
+
+	const auto& chest = std::get<PlaceStep>(quest.steps[2].what);
+	CHECK(chest.kind == PlaceStep::Kind::Chest);
+	CHECK(chest.once == 50002U);
+	CHECK(chest.does.gives_money == 50);
+	CHECK(std::get<PlaceStep>(quest.steps[3].what).kind == PlaceStep::Kind::Door);
+	const auto& barrier = std::get<PlaceStep>(quest.steps[4].what);
+	CHECK(barrier.kind == PlaceStep::Kind::Walk);
+	CHECK(barrier.at == Position(98, 100, 0));
+	CHECK(barrier.does.teleport == Position(110, 100, 7));
+	REQUIRE(barrier.otherwise);
+	CHECK(barrier.otherwise->teleport == Position(99, 101, 7));
+
+	const auto& script = std::get<ScriptStep>(quest.steps[5].what);
+	CHECK(script.file == "scripts/rake.lua");
+	CHECK(script.needs == std::vector<QuestNeed>{{.number = 7, .min = 1, .max = 1}});
+	CHECK(script.sets == std::vector<std::pair<uint32_t, int64_t>>{{50001, 2}});
+
+	REQUIRE(quest.log);
+	CHECK(quest.log->starts == std::pair<uint32_t, int64_t>(50001, 1));
+	REQUIRE(quest.log->missions.size() == 1);
+	CHECK(quest.log->missions[0].name == "The key");
+	CHECK(quest.log->missions[0].number == 50001);
+	CHECK(quest.log->missions[0].texts == std::map<int64_t, std::string>{{1, "Find it."}, {3, "Done."}});
+}
+
+TEST_CASE("refuses_what_the_server_refuses", "[quest]") {
+	struct Case {
+		std::string text;
+		uint32_t line;
+		std::string part;
+	};
+	const std::vector<Case> cases{
+		{"", 1, "must start with"},
+		{"x = 1", 1, "must start with"},
+		{"return 5", 1, "a table must follow"},
+		{"return {\n f = function() end }", 2, "cannot stand here"},
+		{"return {\n\n a = b }", 3, "cannot stand here"},
+		{"return { a = 1 + 2 }", 1, "cannot stand here"},
+		{"return { a = 'x' .. 'y' }", 1, "cannot stand here"},
+		{"return { a = 1.5 }", 1, "no whole number"},
+		{"return {\n a = 0x10 }", 2, "no whole number"},
+		{"return { [0x10] = 1 }", 1, "no whole number"},
+		{"return { a = 99999999999999999999 }", 1, "no whole number"},
+		{"return { a = 1,\n a = 2 }", 2, "a is there twice"},
+		{"return { 1, [1] = 2 }", 1, "[1] is there twice"},
+		{"return { a = nil }", 1, "nil"},
+		{"return {\n 'x\n' }", 2, "never ends"},
+		{"return { '\\x41' }", 1, "is not known in a text"},
+		{"return { '\\u{41}' }", 1, "is not known in a text"},
+		{"return { '\\a' }", 1, "is not known in a text"},
+		{"return { '\\195' }", 1, "UTF-8"},
+		{"return { '\xC3' }", 1, "UTF-8"},
+		{"return { [true] = 1 }", 1, "cannot be a key"},
+		{"return { a = 1 }\nprint(1)", 2, "nothing may follow"},
+		{"return { a = 1", 1, "never closed"},
+		{"return " + repeated("{", 40) + repeated("}", 40), 1, "inside each other"},
+	};
+	for (const auto& [text, line, part] : cases) {
+		INFO(text);
+		const std::vector<ReadError> mistakes = mistakesOf(text);
+		REQUIRE(mistakes.size() == 1);
+		CHECK(mistakes[0].line == line);
+		CHECK_THAT(mistakes[0].message, ContainsSubstring(part));
+	}
+}
+
+TEST_CASE("escapes_the_server_knows", "[quest]") {
+	const QuestFile quest = parsed("\xEF\xBB\xBFreturn { name = 'a\\'\\65\\195\\164\\\\x', steps = {} }");
+	CHECK(quest.name == "a'A\xC3\xA4\\x");
+}
+
+TEST_CASE("reports_every_mistake", "[quest]") {
+	const std::vector<ReadError> mistakes = mistakesOf(R"(return {
+	numbers = { a = 1 },
+	steps = {
+		{ name = "One", npc = "X", answers = {}, colour = 1 },
+		{ npc = "X", answers = {} },
+		{ name = "Two", npc = "X", answers = {}, walk = { at = { 1, 1, 7 } } },
+		{ name = "Three", npc = "X", answers = { { words = "a", needs = { b = 1 } } } },
+		{ name = "Four", npc = "X", answers = { { words = "a", needs = { a = { min = 3, max = 2 } } } } },
+		{ name = "Five", door = { item = 1, at = { 1, 1, 7 } }, once = "a" },
+		{ name = "Six", door = { item = 1, at = { 1, 1, 7 } }, teleport = { 1, 1, 7 } },
+	},
+	log = { starts = { a = 1 }, missions = { { name = "M", number = "a", texts = {
+		[0] = "x" } } } },
+})");
+	const auto has = [&](uint32_t line, std::string_view part) {
+		return std::ranges::any_of(mistakes, [&](const ReadError& one) { return one.line == line && one.message.contains(part); });
+	};
+	CHECK(has(1, "\"name\" is missing"));
+	CHECK(has(4, "step \"One\": there is no field \"colour\" here"));
+	CHECK(has(5, "\"name\" is missing"));
+	CHECK(has(6, "a step is only one of"));
+	CHECK(has(7, "\"b\" is neither in \"numbers\" nor in \"uses\""));
+	CHECK(has(8, "min is more than max"));
+	CHECK(has(9, "\"once\" is only for a chest"));
+	CHECK(has(10, "\"teleport\" does not go with a door"));
+	CHECK(has(13, "a value from 1"));
+	CHECK(mistakes.size() == 9);
+}
+
+TEST_CASE("wrong_values_are_mistakes", "[quest]") {
+	const std::vector<std::pair<std::string, std::string>> steps{
+		{"npc = 'X', answers = { {} }", "\"words\" is missing"},
+		{"npc = 'X', answers = { { words = {} } }", "\"words\" is empty"},
+		{"npc = 'X', answers = { { words = ' ' } }", "\"words\" is empty"},
+		{"npc = 5, answers = {}", "must be a text"},
+		{"npc = 'X'", "\"answers\" is missing"},
+		{"npc = 'X', answers = { { words = 'a', needs = { a = {} } } }", "needs \"min\" or \"max\""},
+		{"npc = 'X', answers = { { words = 'a', sets = { a = -1 } } }", "must be 0 to"},
+		{"npc = 'X', answers = { { words = 'a', premium = 1 } }", "true or false"},
+		{"npc = 'X', answers = { { words = 'a', gives = { { id = 0 } } } }", "must be 1 to 65535"},
+		{"npc = 'X', answers = { { words = 'a', gives = { id = 5 } } }", "must be a list"},
+		{"npc = 'X', answers = { { words = 'a', gives = { { id = 5, fluid = 'tea' } } } }", "there is no fluid \"tea\""},
+		{"npc = 'X', answers = { { words = 'a', teleport = { 1, 2 } } }", "must be { x, y, z }"},
+		{"npc = 'X', answers = { { words = 'a', teleport = { 1, 2, 16 } } }", "must be 0 to 15"},
+		{"npc = 'X', answers = { { words = 'a', drops = {} } }", "no field \"drops\""},
+		{"chest = { item = 1, at = { 1, 1, 7 } }", "\"once\" is missing"},
+		{"use = { at = { 1, 1, 7 } }", "\"on\" is missing"},
+		{"walk = { at = { 1, 1, 7 } }, otherwise = {}", "needs \"says\" or \"teleport\""},
+		{"walk = { at = { 1, 1, 7 } }, says = { 'a' }", "must be a text"},
+		{"colour = 1", "a step needs one of"},
+	};
+	for (const auto& [step, part] : steps) {
+		INFO(step);
+		const std::vector<ReadError> mistakes = mistakesOf(withStep(step));
+		REQUIRE_FALSE(mistakes.empty());
+		CHECK_THAT(mistakes[0].message, ContainsSubstring(part));
+	}
+}
+
+TEST_CASE("limits_of_the_client", "[quest]") {
+	const auto logged = [](const std::string& name, const std::string& mission, const std::string& text, size_t missions) {
+		return std::format(
+			"return {{ name = '{}', numbers = {{ a = 1 }}, steps = {{}}, log = {{ starts = {{ a = 1 }}, missions = {{ {} }} }} }}",
+			name,
+			repeated(std::format("{{ name = '{}', number = 'a', texts = {{ [1] = '{}' }} }},", mission, text), missions)
+		);
+	};
+	const auto letters = [](size_t count) { return repeated("\xC3\xA4", count); };
+	CHECK(isRight(logged(letters(49), letters(37), letters(199), 60)));
+	CHECK_FALSE(isRight(logged(letters(50), "m", "t", 1)));
+	CHECK_FALSE(isRight(logged("q", letters(38), "t", 1)));
+	CHECK_FALSE(isRight(logged("q", "m", letters(200), 1)));
+	CHECK_FALSE(isRight(logged("q", "m", "t", 61)));
+	// Without a log nobody sees the name.
+	CHECK(isRight(std::format("return {{ name = '{}', steps = {{}} }}", letters(50))));
+
+	const auto walk = [&](size_t says, size_t otherwise) {
+		return withStep(std::format("walk = {{ at = {{ 1, 1, 7 }} }}, says = '{}', otherwise = '{}'", letters(says), letters(otherwise)));
+	};
+	CHECK(isRight(walk(255, 255)));
+	CHECK_FALSE(isRight(walk(256, 1)));
+	CHECK_FALSE(isRight(walk(1, 256)));
+
+	const auto gives = [](const std::string& item) {
+		return withStep(std::format("npc = 'X', answers = {{ {{ words = 'a', gives = {{ {} }} }} }}", item));
+	};
+	CHECK(isRight(gives("{ id = 5, count = 500 }")));
+	CHECK_FALSE(isRight(gives("{ id = 5, count = 501 }")));
+	const auto bags
+		= [&](size_t count) { return gives(repeated("{ id = 5, inside = { ", count) + "{ id = 6 }" + repeated(" } }", count)); };
+	CHECK(isRight(bags(8)));
+	CHECK_FALSE(isRight(bags(9)));
+}
+
+TEST_CASE("counts_characters", "[quest]") {
+	CHECK(CharacterCount("") == 0U);
+	CHECK(CharacterCount("a\xC3\xA4\xE2\x82\xAC\xF0\x9F\x98\x80") == 4U);
+	for (const std::string_view wrong : {"\xC3", "\x80", "\xC0\x80", "\xED\xA0\x80", "\xF5\x80\x80\x80", "\xE2\x82"}) {
+		CHECK_FALSE(CharacterCount(wrong));
+	}
+}

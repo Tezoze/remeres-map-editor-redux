@@ -14,7 +14,7 @@
 namespace rme::quest {
 
 	bool Missing::empty() const {
-		return numbers.empty() && items.empty() && too_many.empty() && !door && !script;
+		return numbers.empty() && items.empty() && too_many.empty() && door.empty() && !door_asks_more && !script;
 	}
 
 	QuestPlay::QuestPlay(const QuestBook& book, const Quest& quest, Given given) :
@@ -102,16 +102,12 @@ namespace rme::quest {
 			return !quest_.items.contains(item) || (known != state_.items.end() && known->second >= count);
 		};
 		Missing missing;
-		for (const Need& need : NeedsOf(book_, step)) {
+		for (const Need& need : NeedsOf(step)) {
 			const int64_t now = ValueOf(need.test.number, state_, given_, need.not_set);
 			if (Holds(now, need.test.compare, need.test.value)) {
 				continue;
 			}
-			if (need.door) {
-				missing.door = {.test = need.test, .now = now};
-			} else {
-				missing.numbers.push_back({.test = need.test, .now = now});
-			}
+			(need.door ? missing.door : missing.numbers).push_back({.test = need.test, .now = now});
 		}
 		for (const ChestItem& item : step.needs_items) {
 			if (!has(item.item, item.count)) {
@@ -129,6 +125,7 @@ namespace rme::quest {
 				missing.items.push_back({.item = triggers.front().id, .count = 1});
 			}
 		}
+		missing.door_asks_more = step.door && step.door->asks_more;
 		missing.script = !step.certain || !finder_->canBeWalked(index);
 		return missing;
 	}

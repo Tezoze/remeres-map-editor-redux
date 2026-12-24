@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <format>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -371,4 +372,29 @@ TEST_CASE("boxes_are_marked", "[flow]") {
 	play.make(0);
 	MarkFlow(flow, play);
 	CHECK(marks(walked.step(2)) == Marks(2, {PlayMark::Done, 2}));
+}
+
+TEST_CASE("picture_of_a_place", "[flow]") {
+	const Walked walked(
+		withFile(questFile(
+			talkStep("Talk", "{ words = \"a\", sets = { a = 1 } }") + useStep("Use", "sets = { a = 2 }, gives = { { id = 70 } }")
+			+ "{ name = \"Chest\", chest = { item = 11, at = { 3, 1, 7 } }, once = \"b\" }, { name = \"Door\", door = { item = 12, at = { "
+			  "9, 1, 7 } }, needs = { a = 1 } },\n"
+			+ walkStep("Walk", 5, "sets = { a = 3 }, gives = { { id = 71 } }")
+		)),
+		40
+	);
+	std::map<std::string, QuestPicture> pictures;
+	for (const FlowRow& row : flowOf(walked, 40)) {
+		for (const FlowLane& lane : row.lanes) {
+			for (const FlowBox& box : lane.boxes) {
+				pictures[box.title] = box.picture;
+			}
+		}
+	}
+	CHECK(pictures.at("Talk") == QuestPicture{.npc = "Kevin", .item = 0});
+	CHECK(pictures.at("Use") == QuestPicture{.npc = {}, .item = 9});
+	CHECK(pictures.at("Chest") == QuestPicture{.npc = {}, .item = 11});
+	CHECK(pictures.at("Door") == QuestPicture{.npc = {}, .item = 12});
+	CHECK(pictures.at("Walk") == QuestPicture{.npc = {}, .item = 71});
 }

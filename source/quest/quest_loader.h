@@ -61,8 +61,10 @@ namespace rme::quest {
 
 	private:
 		struct FilesRead {
+			/// With the talks of the quest files.
 			NpcSet npcs;
 			ScriptSet scripts;
+			QuestFileSet quest_files;
 		};
 
 		std::function<void()> on_news_;

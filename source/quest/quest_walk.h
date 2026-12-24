@@ -31,6 +31,8 @@ namespace rme::quest {
 		size_t same_as_first = 0;
 		/// Of WalkOnce: the first move of every step that was possible at some point.
 		std::map<uint32_t, Move> offered;
+		/// Of WalkOnce: those that were possible and change nothing, see Step::counts_always.
+		std::set<uint32_t> in_passing;
 	};
 
 	/// What a walk leaves out, to see where another way leads.

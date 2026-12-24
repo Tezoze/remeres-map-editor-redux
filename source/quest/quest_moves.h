@@ -39,7 +39,7 @@ namespace rme::quest {
 		auto operator<=>(const OpenTalk&) const = default;
 	};
 
-	/// One step that changes a number or an item of the quest.
+	/// One step that changes a number or an item of the quest, or that counts always.
 	struct Move {
 		uint32_t step = 0;
 		/// To an NPC, from the greeting on.
@@ -85,12 +85,25 @@ namespace rme::quest {
 
 	private:
 		class Talks;
+		/// A step at a place, as the server compares it.
+		struct FilePlace {
+			const PlaceStep* place = nullptr;
+			Step step;
+		};
 
 		const QuestBook& book_;
 		const Quest& quest_;
 		std::unique_ptr<Talks> talks_;
 		std::map<uint32_t, std::set<uint32_t>> numbers_;
+		/// For a step of a quest file, those at the same place that come first.
+		std::map<uint32_t, std::vector<FilePlace>> before_;
 
+		[[nodiscard]] std::vector<FilePlace> placesBefore(const QuestStepRef& at) const;
+		[[nodiscard]] bool fits(const PlaceStep& place, const Step& step, const PlayState& state, const Given& given) const;
+		[[nodiscard]] bool hasItem(uint32_t item, int64_t count, const PlayState& state) const;
+		/// What the step does, whether it is possible or not.
+		[[nodiscard]] Move moveOf(uint32_t step, const PlayState& state, const Given& given, int64_t not_set) const;
+		void useFile(uint32_t step, const PlayState& state, const Given& given, std::vector<Move>& moves) const;
 		void useBranch(uint32_t step, const PlayState& state, const Given& given, std::vector<Move>& moves) const;
 		void openChest(uint32_t step, const PlayState& state, const Given& given, std::vector<Move>& moves) const;
 	};

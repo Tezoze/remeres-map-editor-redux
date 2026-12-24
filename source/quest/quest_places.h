@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
+#include <format>
 #include <numeric>
 #include <string>
 #include <utility>
@@ -39,6 +40,11 @@ namespace rme::quest {
 		std::vector<Marked> marked;
 		std::vector<Door> doors;
 	};
+
+	/// "100, 101, 7"
+	[[nodiscard]] inline std::string PositionText(const Position& at) {
+		return std::format("{}, {}, {}", at.x, at.y, at.z);
+	}
 
 	/// Same floor, one of the eight tiles around.
 	[[nodiscard]] inline bool Touches(const Position& a, const Position& b) {

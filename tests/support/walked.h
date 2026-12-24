@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -44,6 +45,16 @@ namespace rme::quest::samples {
 			}
 			return all;
 		}
+		/// The nth step with this name in a quest file.
+		[[nodiscard]] uint32_t step(std::string_view title, size_t nth = 0) const {
+			for (uint32_t i = 0; i < book.steps.size(); ++i) {
+				if (book.steps[i].title == title && nth-- == 0) {
+					return i;
+				}
+			}
+			FAIL("no step " << title);
+			return 0;
+		}
 		[[nodiscard]] uint32_t firstChest() const {
 			for (uint32_t i = 0; i < book.steps.size(); ++i) {
 				if (std::holds_alternative<ChestRef>(book.steps[i].from)) {
@@ -58,6 +69,13 @@ namespace rme::quest::samples {
 	inline Sample kevin(const std::string& rules) {
 		Sample sample;
 		sample.server.npc("Kevin", HELLO + rules);
+		return sample;
+	}
+
+	/// A greeting NPC "Kevin" and a quest file.
+	inline Sample withFile(const std::string& text, const std::string& rules = "") {
+		Sample sample = kevin(rules);
+		sample.server.quest("q.lua", text);
 		return sample;
 	}
 

@@ -50,6 +50,9 @@ namespace rme::quest {
 						item = itemMarkedWith(book.places, trigger.id);
 					}
 				}
+			} else if (const auto* file = std::get_if<FileRef>(&step.from)) {
+				const auto* place = std::get_if<PlaceStep>(&book.quest_files.quests[file->at.quest].steps[file->at.step].what);
+				item = place ? place->item : 0;
 			}
 			return item == 0 && !step.gives.empty() ? step.gives.front().item : item;
 		}
@@ -149,7 +152,7 @@ namespace rme::quest {
 						.effect = EffectText(same, item_name_),
 						.beside = left && std::ranges::contains(left->possible, move.step),
 						.reached = true,
-						.certain = book_.steps[move.step].certain && std::ranges::all_of(same, &WalkedMove::certain),
+						.certain = book_.steps[move.step].isCertain() && std::ranges::all_of(same, &WalkedMove::certain),
 					});
 					left = &move;
 					i = end;
@@ -206,7 +209,7 @@ namespace rme::quest {
 					.effect = effectsOf(book_, index, item_name_),
 					.beside = false,
 					.reached = computed,
-					.certain = step.certain && !computed,
+					.certain = step.isCertain() && !computed,
 				};
 			}
 		};
@@ -247,7 +250,7 @@ namespace rme::quest {
 				.effect = effectsOf(book, step, item_name),
 				.beside = false,
 				.reached = true,
-				.certain = book.steps[step].certain,
+				.certain = book.steps[step].isCertain(),
 			});
 		}
 		return {{.row = 0, .name = "Single chests", .lanes = {std::move(lane)}}};

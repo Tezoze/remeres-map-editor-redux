@@ -1,0 +1,249 @@
+#include "quest/quest_file_set.h"
+#include "support/quest_samples.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include <algorithm>
+#include <stop_token>
+#include <string>
+#include <string_view>
+#include <vector>
+
+using namespace rme::quest;
+using namespace rme::quest::samples;
+using Catch::Matchers::ContainsSubstring;
+using Catch::Matchers::EndsWith;
+
+namespace {
+
+	const std::string ANY_RULE = rule(GREETING, "{ say = \"Hello.\" }");
+
+	/// A server where Kevin can talk.
+	Server withKevin() {
+		Server server;
+		server.npc("Kevin", ANY_RULE);
+		return server;
+	}
+
+	std::string quest(const std::string& fields) {
+		return "return {\nname = \"The Key\",\n" + fields + "\n}";
+	}
+	const std::string NUMBERS = "numbers = { a = 50, b = 51 }, uses = { c = 60 },\n";
+
+	/// A quest whose one step stands in line 4.
+	std::string withStep(const std::string& step) {
+		return quest(NUMBERS + "steps = { { name = \"One\", " + step + " } }");
+	}
+	std::string withAnswer(const std::string& answer) {
+		return withStep("npc = \"kevin\", answers = { { words = \"x\", " + answer + " } }");
+	}
+
+	/// The only problem of a server whose only quest is `text`.
+	std::string problemOf(Server server, const std::string& text) {
+		server.quest("key.lua", text);
+		const QuestFileSet set = server.questFiles();
+		CHECK(set.quests.empty());
+		REQUIRE_FALSE(set.problems.empty());
+		CHECK_THAT(set.problems[0].error.message, EndsWith("This quest is left out."));
+		return set.problems[0].error.message;
+	}
+
+	/// The notes of a server whose only quest is `text`.
+	std::vector<QuestFileNote> notesOf(Server server, const std::string& text) {
+		server.quest("key.lua", text);
+		const QuestFileSet set = server.questFiles();
+		for (const FileProblem& problem : set.problems) {
+			UNSCOPED_INFO(problem.error.message);
+		}
+		REQUIRE(set.quests.size() == 1);
+		return set.notes;
+	}
+
+} // namespace
+
+TEST_CASE("mistake_leaves_out_one_quest", "[quest]") {
+	Server server = withKevin();
+	server.quest("a.lua", "return {\nname = \"A\",\nsteps = {\n}").quest("b.lua", withAnswer("sets = { a = 1 }"));
+	const QuestFileSet set = server.questFiles();
+	REQUIRE(set.quests.size() == 1);
+	CHECK(set.quests[0].name == "The Key");
+	CHECK(set.quests[0].file == 1);
+	REQUIRE(set.files.size() == 2);
+	CHECK(set.files[1].relative == "quests/b.lua");
+	REQUIRE(set.problems.size() == 1);
+	CHECK(set.problems[0].file == 0);
+	CHECK(set.problems[0].error.line == 1);
+	CHECK_THAT(set.problems[0].error.message, EndsWith("This quest is left out."));
+}
+
+TEST_CASE("file_that_cannot_be_opened_is_left_out", "[quest]") {
+	ServerFiles files;
+	files.quests.push_back({.path = "a.lua", .relative = "quests/a.lua", .layer = 0});
+	const ReadFile nothing = [](const std::filesystem::path&) { return std::nullopt; };
+	const QuestFileSet set = ReadQuestFiles(files, nothing, {}, {});
+	REQUIRE(set.problems.size() == 1);
+	CHECK_THAT(set.problems[0].error.message, ContainsSubstring("cannot be read"));
+}
+
+TEST_CASE("reading_quests_stops_on_request", "[quest]") {
+	const Server server = withKevin().quest("a.lua", withAnswer("sets = { a = 1 }"));
+	std::stop_source stop;
+	stop.request_stop();
+	CHECK(ReadQuestFiles(server.files(), server.reader(), server.npcs(), stop.get_token()).quests.empty());
+}
+
+TEST_CASE("quest_compared_with_itself", "[quest]") {
+	const std::vector<std::pair<std::string, std::string>> wrong{
+		{quest("numbers = { a = 5, b = 5 }, steps = {}"), "are the same number, 5"},
+		{quest("numbers = { a = 5 }, uses = { a = 6 }, steps = {}"), "is in \"numbers\" and in \"uses\""},
+		{withAnswer("sets = { c = 1 }"), "step \"One\": \"c\" is only in \"uses\" and cannot be set"},
+		{withStep("script = \"x.lua\", sets = { c = 1 }"), "is only in \"uses\""},
+		{withStep("npc = \"Bob\", answers = {}"), "there is no NPC \"Bob\" in this version"},
+		{withAnswer("after = \"q\""), "never asks \"q\""},
+		{withAnswer("asks = \"q\", ends = true"), "\"asks\" does not go with"},
+		{withAnswer("asks = \"q\", teleport = { 1, 1, 7 }"), "\"asks\" does not go with"},
+		{withStep("npc = \"Kevin\", answers = { { words = \"\xC3\xA4x\" } }"), "must start with a letter"},
+		{withStep("npc = \"Kevin\", answers = { { words = \"x\xE2\x82\xAC\" } }"), "no player can type"},
+		{withAnswer("says = \"%X\""), "\"%X\" would not be said"},
+		{withAnswer("says = \"" + std::string(256, 'x') + "\""), "at most 255 are said"},
+		{withAnswer("says = \"%N" + std::string(226, 'x') + "\""), "can have 256 characters"},
+		{withAnswer("has = { { id = 7 } }, takes = { { id = 7 } }"), "the item 7 is kept and taken"},
+		{withAnswer("has = { { id = 3031 } }, takes_money = 5"), "is kept and taken"},
+		{withAnswer("takes = { { id = 3031 } }, takes_money = 5"), "coins next to \"takes_money\""},
+		{withAnswer("takes = { { id = 7, key = 1 }, { id = 7 } }"), "with and without \"key\" or \"fluid\""},
+		{withAnswer("takes = { { id = 7, text = \"x\" } }"), "are only for items that are given"},
+		{withAnswer("has = { { id = 7, inside = { { id = 8 } } } }"), "are only for items that are given"},
+		{withStep("chest = { item = 1, at = { 1, 1, 7 } }, once = \"c\""), "is only in \"uses\""},
+		{withStep("chest = { item = 1, at = { 1, 1, 7 } }, once = \"a\", sets = { a = 2 }"), "is in \"once\" and in \"sets\""},
+		{withStep("walk = { at = { 1, 1, 7 } }, teleport = { 1, 1, 7 }"), "leads onto a walk step"},
+		{withStep("walk = { at = { 1, 1, 7 } }, otherwise = { teleport = { 1, 1, 7 } }"), "leads onto a walk step"},
+		{withStep("walk = { at = { 1, 1, 7 } } }, { name = \"Two\", walk = { at = { 2, 1, 7 } }, teleport = { 1, 1, 7 }"),
+		 "step \"Two\": the teleport to 1, 1, 7 leads onto a walk step"},
+		{withStep("door = { item = 5, at = { 1, 1, 7 } } }, { name = \"Two\", use = { on = 5, at = { 1, 1, 7 } }"),
+		 "is already used in another way, in the step \"One\""},
+	};
+	for (const auto& [text, part] : wrong) {
+		INFO(text);
+		CHECK_THAT(problemOf(withKevin(), text), ContainsSubstring(part));
+	}
+}
+
+TEST_CASE("right_quests_have_no_mistakes", "[quest]") {
+	const std::vector<std::string> right{
+		withAnswer("asks = \"q\" }, { words = \"yes$\", after = \"q\""),
+		withAnswer("says = \"%N, it is %T\""),
+		withAnswer("says = \"%N" + std::string(225, 'x') + "\""),
+		// Another key of the same kind.
+		withAnswer("has = { { id = 7, key = 1 } }, takes = { { id = 7, key = 2 } }"),
+		withAnswer("has = { { id = 7, fluid = \"water\" } }, takes = { { id = 7, fluid = \"wine\" } }"),
+		withStep("door = { item = 5, at = { 1, 1, 7 } } }, { name = \"Two\", door = { item = 5, at = { 1, 1, 7 } }"),
+		withStep("door = { item = 5, at = { 1, 1, 7 } } }, { name = \"Two\", use = { on = 5, at = { 1, 1, 7 }, tool = 9 }"),
+		withStep("door = { item = 5, at = { 1, 1, 7 } } }, { name = \"Two\", use = { on = 5, at = { 1, 2, 7 } }"),
+	};
+	for (const std::string& text : right) {
+		INFO(text);
+		CHECK(notesOf(withKevin(), text).empty());
+	}
+}
+
+TEST_CASE("quest_compared_with_those_before", "[quest]") {
+	const auto together = [](const std::string& first, const std::string& second) {
+		return withKevin().quest("a.lua", first).quest("b.lua", second).questFiles();
+	};
+	const std::string first
+		= quest("numbers = { a = 70 }, steps = { { name = \"C\", chest = { item = 5, at = { 1, 1, 7 } }, once = \"a\" } }");
+	const auto problem = [&](const std::string& second) {
+		const QuestFileSet set = together(first, second);
+		CHECK(set.quests.size() == 1);
+		REQUIRE(set.problems.size() == 1);
+		CHECK(set.problems[0].file == 1);
+		return set.problems[0].error.message;
+	};
+	CHECK_THAT(problem(quest("numbers = { x = 70 }, steps = {}")), ContainsSubstring("the number 70 already belongs to \"The Key\""));
+	CHECK_THAT(
+		problem(withStep("use = { on = 5, at = { 1, 1, 7 } }")),
+		ContainsSubstring("the item 5 at 1, 1, 7 already belongs to \"The Key\"")
+	);
+	CHECK(together(first, withStep("use = { on = 6, at = { 1, 1, 7 } }")).quests.size() == 2);
+	// Two files may use the same thing, only a chest or a door is owned.
+	const std::string use = withStep("use = { on = 5, at = { 1, 1, 7 } }");
+	CHECK(together(use, quest("steps = { { name = \"U\", use = { on = 5, at = { 1, 1, 7 } } } }")).quests.size() == 2);
+	// One that is left out has nothing.
+	CHECK(together("return {}", quest("numbers = { x = 50 }, steps = {}")).quests.size() == 1);
+}
+
+TEST_CASE("npc_without_a_talk", "[quest]") {
+	Server server;
+	server.npcFile("Kevin.lua", "local npc = NpcType(\"Kevin\")\nnpc:register()\n");
+	CHECK_THAT(problemOf(server, withAnswer("level = 1")), ContainsSubstring("has no talk that a quest could join"));
+	Server repeats;
+	repeats.npc("Kevin", rule(GREETING, "{ repeatPrevious = true }"));
+	CHECK_THAT(problemOf(repeats, withAnswer("level = 1")), ContainsSubstring("the first rule of kevin is repeatPrevious"));
+}
+
+TEST_CASE("npc_that_cannot_be_read_stops_no_quest", "[quest]") {
+	const std::string text = withAnswer("sets = { a = 1 }");
+	Server broken;
+	broken.npcFile("Kevin.lua", "local npc = NpcType(\"Kevin\"");
+	REQUIRE(notesOf(broken, text).size() == 1);
+	CHECK_THAT(notesOf(broken, text)[0].text, ContainsSubstring("\"kevin\" was not found, but not every NPC file can be read"));
+
+	Server made;
+	made.npcFile("Kevin.lua", "local npc = NpcType(\"Kevin\")\nnpc:dialogue(makeTalk())\n");
+	REQUIRE(notesOf(made, text).size() == 1);
+	CHECK_THAT(notesOf(made, text)[0].text, ContainsSubstring("the own answers of kevin cannot be read"));
+
+	Server empty;
+	empty.npc("Kevin", "");
+	CHECK(notesOf(empty, text).empty());
+}
+
+TEST_CASE("notes_do_not_stop_a_quest", "[quest]") {
+	const auto log = [](const std::string& answer, const std::string& mission) {
+		return quest(
+			NUMBERS + "steps = { { name = \"One\", npc = \"Kevin\", answers = { { words = \"x\", " + answer
+			+ " } } } }, log = { starts = { a = 1 }, missions = { " + mission + " } }"
+		);
+	};
+	const std::string mission = "{ name = \"M\", number = \"a\", texts = { [1] = \"t\", [3] = \"t\" } }";
+	struct Case {
+		std::string text;
+		std::string step;
+		std::string part;
+	};
+	const std::vector<Case> cases{
+		{withAnswer("asks = \"q\""), "One", "nobody can answer the question \"q\""},
+		{log("sets = { a = 2 }", mission), "One", "the log has no text for \"a\" = 2, in the mission \"M\""},
+		{withStep("use = { on = 5, at = { 1, 1, 7 } }, gives_money = 1"), "One", "can repeat this step"},
+		{withStep("use = { on = 5, at = { 1, 1, 7 } }, needs = { a = 1 }, sets = { a = 1 }, gives_money = 1"),
+		 "One",
+		 "can repeat this step"},
+		{withStep("script = \"scripts/actions/no.lua\""), "One", "there is no script scripts/actions/no.lua"},
+		{withAnswer("says = \"5 \xE2\x82\xAC\""), "One", "the client cannot show \"\xE2\x82\xAC\""},
+		{log("sets = { a = 1 }", "{ name = \"\xE2\x82\xAC\", number = \"a\", texts = { [1] = \"t\" } }"), "", "the client cannot show"},
+	};
+	for (const auto& [text, step, part] : cases) {
+		INFO(text);
+		const std::vector<QuestFileNote> notes = notesOf(withKevin(), text);
+		REQUIRE(notes.size() == 1);
+		CHECK(notes[0].file == 0);
+		CHECK(notes[0].line == 4);
+		CHECK(notes[0].step == step);
+		CHECK_THAT(notes[0].text, ContainsSubstring(part));
+	}
+	Server scripted = withKevin();
+	scripted.script("actions/rake.lua", "");
+	const std::vector<std::string> fine{
+		log("sets = { a = 1 }", mission),
+		log("sets = { a = 4 }", mission),
+		withStep("use = { on = 5, at = { 1, 1, 7 } }, needs = { a = 0 }, sets = { a = 1 }, gives_money = 1"),
+		withStep("use = { on = 5, at = { 1, 1, 7 } }, takes_money = 1, gives_money = 1"),
+		withStep("chest = { item = 5, at = { 1, 1, 7 } }, once = \"a\", gives_money = 1"),
+		withStep("script = \"scripts/actions/rake.lua\""),
+	};
+	for (const std::string& text : fine) {
+		INFO(text);
+		CHECK(notesOf(scripted, text).empty());
+	}
+}

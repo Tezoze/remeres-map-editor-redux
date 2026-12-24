@@ -48,9 +48,13 @@ namespace {
 	/// The same as Sample::book, but files may have mistakes.
 	QuestBook brokenBook(const Sample& sample) {
 		const ServerFiles& files = sample.server.files();
+		NpcSet npcs = ReadNpcs(files, sample.server.reader(), {});
+		QuestFileSet quest_files = ReadQuestFiles(files, sample.server.reader(), npcs, {});
+		JoinTalks(npcs, quest_files);
 		return BuildQuestBook(
-			ReadNpcs(files, sample.server.reader(), {}),
+			std::move(npcs),
 			ReadScripts(files, sample.server.reader(), {}),
+			std::move(quest_files),
 			sample.places,
 			sample.corrections
 		);
@@ -351,4 +355,90 @@ TEST_CASE("lost_answers_mean_cannot_tell", "[checks]") {
 	);
 	const QuestBook book = stored.book();
 	CHECK(textsOf(CheckBook(book)) == Texts{cannot_tell});
+}
+
+TEST_CASE("reward_of_a_place_is_given", "[checks]") {
+	const std::string bring = talkStep("Bring", "{ words = \"b\", takes = { { id = 70 }, { id = 71 } }, sets = { a = 1 } }");
+	CHECK(textsOf(withFile(questFile(bring))) == Texts{"maybe from monsters or shops: item 70, item 71"});
+	const std::string dig
+		= useStep("Dig", "needs = { a = 0 }, sets = { a = 2 }, gives = { { id = 70 } }, drops = { { id = 71, at = { 2, 2, 7 } } }");
+	CHECK(textsOf(withFile(questFile(bring + dig))).empty());
+}
+
+TEST_CASE("needs_of_a_place_are_checked", "[checks]") {
+	const std::vector<Finding> findings
+		= CheckBook(withFile(questFile(
+								 useStep("Dig", "needs = { x = 3 }, sets = { a = 1 }")
+								 + "{ name = \"Script\", script = \"q.lua\", needs = { y = 2 }, sets = { a = 2 } },"
+							 ))
+						.book());
+	REQUIRE(
+		textsOf(findings)
+		== Texts{"60 is asked for, but nothing sets it", "61 is asked for, but nothing sets it", "there is no script q.lua"}
+	);
+	CHECK(findings[0].kind == Kind::NeverSet);
+	CHECK(findings[0].quest == 40);
+	CHECK(placesOf(findings[0]) == Texts{"Dig"});
+	REQUIRE(findings[0].places[0].source);
+	CHECK(findings[0].places[0].source->name == "quests/q.lua");
+	CHECK(findings[0].places[0].source->line == 2);
+	CHECK(findings[0].places[0].at == Position(1, 1, 7));
+	CHECK(placesOf(findings[1]) == Texts{"Script"});
+	CHECK_FALSE(findings[1].places[0].at);
+}
+
+TEST_CASE("place_is_named_right", "[checks]") {
+	const Walked walked(
+		withFile(questFile(useStep("Dig", "sets = { a = 1 }") + talkStep("Ask", "{ words = \"a\", sets = { a = 2 } }"))),
+		40
+	);
+	QuestWalks walks;
+	walks.not_reached = {walked.step("Dig"), walked.step("Ask")};
+	const auto finding = CheckWalks(walked.book, walked.quest(40), walks);
+	REQUIRE(finding);
+	CHECK(placesOf(*finding) == Texts{"Dig", "Kevin"});
+}
+
+TEST_CASE("notes_of_a_file_are_mistakes", "[checks]") {
+	const std::vector<Finding> findings
+		= CheckBook(withFile(questFile(useStep("Dig", "needs = { a = 0 }, gives = { { id = 5 } }"))).book());
+	REQUIRE(findings.size() == 1);
+	CHECK(findings[0].kind == Kind::QuestFile);
+	CHECK(findings[0].quest == 40);
+	const std::vector<FindingGroup> groups = GroupFindings(findings, {}, itemName);
+	REQUIRE(groups.size() == 1);
+	CHECK(groups[0].kind == FindingGroup::Kind::Mistakes);
+	REQUIRE(groups[0].lines.size() == 1);
+	CHECK(groups[0].lines[0].text == "Dig: players can repeat this step and get its things every time");
+	CHECK(groups[0].lines[0].where == "quests/q.lua:2");
+}
+
+TEST_CASE("note_about_no_step_names_the_quest", "[checks]") {
+	const std::vector<Finding> findings = CheckBook(
+		withFile(questFile(
+					 useStep("Dig", "sets = { a = 1 }"),
+					 "log = { starts = { a = 1 }, missions = { { name = \"M\", number = \"a\", texts = { [1] = \"\xE4\xBD\xA0\" } } } }"
+				 ))
+			.book()
+	);
+	REQUIRE(findings.size() == 1);
+	CHECK(placesOf(findings[0]) == Texts{"Q"});
+}
+
+TEST_CASE("file_that_is_not_in_the_list_is_a_mistake", "[checks]") {
+	const std::vector<Finding> without_number
+		= CheckBook(withFile("return { name = \"Q\", steps = {\n" + useStep("Dig", "says = \"Nothing.\"") + "} }").book());
+	REQUIRE(textsOf(without_number) == Texts{"it has no number, so it is not in the list of quests"});
+	CHECK(without_number[0].kind == Kind::QuestFile);
+	CHECK_FALSE(without_number[0].quest);
+	REQUIRE(placesOf(without_number[0]) == Texts{"Q"});
+	CHECK(without_number[0].places[0].source->name == "quests/q.lua");
+
+	// Kevin may be in the file that cannot be read.
+	Sample nobody;
+	nobody.server.npcFile("broken.lua", "local npc = {");
+	nobody.server.quest("q.lua", questFile(talkStep("Talk", "{ words = \"a\", sets = { a = 1 } }")));
+	CHECK(
+		std::ranges::contains(textsOf(CheckBook(brokenBook(nobody))), "none of its steps can be shown, so it is not in the list of quests")
+	);
 }

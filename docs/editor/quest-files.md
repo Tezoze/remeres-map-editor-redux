@@ -1,0 +1,37 @@
+# Quest Files in the Editor
+
+## 1. Pattern & Key Files
+A quest file is a Lua table of a TFS-RUST server that holds one whole quest. The editor reads it as text and shows, checks and plays it. The format is `docs/QUEST_FILES.md` in the server. All in `source/quest/`:
+- `quest_file.h`: one file to typed data, or its mistakes. `quest_file_set.h`: all files of a version, compared with the NPCs and with each other.
+- `quest_talk.h`: `JoinTalks` puts the answers before the rules of the NPC, as the server does.
+- `quest_file_steps.h`: what a file means for steps, quests, doors and scripts. `quest_file_words.h`: what only a file knows about a step.
+- `quest_place_checks.h`: compares the places with a map through `LookAt`; `LookAtTile` in `map_quest_places.h` is the real one.
+
+## 2. When to Use It
+Do:
+- Follow the server: `quest_files/` and `quest_steps/` there. When its rules change, change them here and run the real tests, see [reading server files](reading-server-files.md).
+- Ask `Quest::file` before anything is offered that would change a name, a row or a group.
+- Ask `Step::isCertain()` whether everything about a step is known. `Step::certain` leaves out the door in front of it.
+Don't:
+- Don't call `JoinTalks` twice for one `NpcSet`. `QuestLoader` does it once after reading, and a correction only groups again.
+- Don't treat an unset number as -1 here. It is 0 for quest files, also at a chest.
+
+## 3. Minimal Usage
+```cpp
+NpcSet npcs = ReadNpcs(files, read_file, stop);
+QuestFileSet quest_files = ReadQuestFiles(files, read_file, npcs, stop);
+JoinTalks(npcs, quest_files);
+const QuestBook book = BuildQuestBook(std::move(npcs), std::move(scripts), std::move(quest_files), places, corrections);
+const std::vector<Finding> findings = CheckPlaces(book, [&](const Position& at) { return LookAtTile(map, at); }, item_name);
+```
+
+## 4. Invariants & Pitfalls
+- What the server leaves out is left out here, and stands under "Cannot be read" with file and line. What needs the server's items stays with its `--check-data`.
+- One file is one quest with a closed group of numbers. Its names come from the file; the user can only hide it. Steps of others that set its numbers are shown in it.
+- An answer that does something is a box. A step that changes no number and no item can be done whenever it fits (`Step::counts_always`).
+- For a `script` step the window believes the file, and leaves out the arms of that script which set the same.
+- A file without a number, or without a step to show, is not in the list. It is a finding.
+- Of several steps at one place the first that fits is done, also across files.
+- Known limits: keys with different numbers look the same when playing. The pretend player is premium, has level 200 and never loses an item, so the answer for a lost one shows as "no way found".
+  An answer that takes more than 1,000,000 gold is not reached. Neither is a step that only runs because an earlier one at its place asks for a number of another quest.
+  A chest behind a door that asks for more than numbers, or in several ways, is uncertain.

@@ -165,14 +165,20 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_dialogue.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_links.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_checks.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_file.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_file_set.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_file_steps.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_file_words.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_flow.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_graph.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_loader.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_moves.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_names.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_places.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_place_checks.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_play.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_scripts.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_talk.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_values.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_walk.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_words.h
@@ -744,13 +750,19 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_dialogue.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_links.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_checks.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_file.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_file_set.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_file_steps.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_file_words.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_flow.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_graph.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_loader.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_moves.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_names.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_place_checks.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_play.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_scripts.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_talk.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_values.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_walk.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_words.cpp

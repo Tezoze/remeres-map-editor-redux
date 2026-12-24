@@ -360,3 +360,123 @@ TEST_CASE("gaps_say_why_and_come_in_order", "[words]") {
 		}
 	);
 }
+
+TEST_CASE("title_and_source_of_a_step_of_a_file", "[words]") {
+	Sample sample = kevin("");
+	sample.server.quest(
+		"q.lua",
+		"return { name = \"Q\", numbers = { a = 40 }, steps = {\n"
+		"{ name = \"Ask him\", npc = \"Kevin\", answers = {\n{ words = \"a\", sets = { a = 1 } } } },\n"
+		"{ name = \"Dig\", use = { on = 5, at = { 1, 1, 7 } } } } }"
+	);
+	const QuestBook book = sample.book();
+	REQUIRE(book.steps.size() == 2);
+	CHECK(StepTitle(book, 0, itemName) == "Ask him");
+	CHECK(SourceOf(book, 0).name == "quests/q.lua");
+	CHECK(SourceOf(book, 0).line == 3);
+	CHECK(StepTitle(book, 1, itemName) == "Dig");
+	CHECK(SourceOf(book, 1).name == "quests/q.lua");
+	CHECK(SourceOf(book, 1).line == 4);
+}
+
+TEST_CASE("describes_a_step_of_a_file", "[words]") {
+	const std::string log = "log = { starts = { a = 1 }, missions = { { name = \"The Errand\", number = \"a\", texts = { [1] = \"Bring "
+							"it.\", [2] = \"Done.\" } } } }";
+	Sample sample = withFile(questFile(
+		talkStep(
+			"Ask him",
+			"{ words = \"a\", needs = { a = 0 }, says = { \"One.\", \"Two.\" }, sets = { a = 1, b = 5 }, gives_money = 150 },"
+			"{ words = \"b\", needs = { a = 1 }, takes_money = 50, teleport = { 110, 100, 7 }, sets = { a = 3 } }"
+		)
+			+ "{ name = \"Dig\", use = { on = 9, at = { 100, 101, 7 }, tool = 3304 }, needs = { a = 1 }, level = 20, premium = true,"
+			  " gives = { { id = 5 } }, says = \"Found.\", sets = { a = 2 }, otherwise = { says = \"Too hard.\", teleport = { 1, 2, 7 } } "
+			  "},\n"
+			  "{ name = \"Script\", script = \"dig.lua\", needs = { a = 2 }, sets = { b = 1 } },\n"
+			  "{ name = \"Chest\", chest = { item = 9, at = { 3, 1, 7 } }, once = \"c\" },\n"
+			  "{ name = \"Door\", door = { item = 9, at = { 4, 9, 7 } }, needs = { a = 1 } },\n"
+			+ walkStep("Walk", 5, "sets = { b = 2 }"),
+		log
+	));
+	sample.server.script("dig.lua", "");
+	const Walked walked(sample, 40);
+
+	const StepText ask = describe(walked, 40, walked.step("Ask him"));
+	CHECK(ask.title == "Ask him");
+	CHECK(ask.lines.front() == "talk to Kevin");
+	CHECK(says(ask, "sets 40 to 1"));
+	CHECK(says(ask, "gives 150 gold"));
+	CHECK(says(ask, "says \"One.\""));
+	CHECK(says(ask, "says \"Two.\""));
+	CHECK(says(ask, "quest log, The Errand: \"Bring it.\""));
+	CHECK(ask.source.name == "quests/q.lua");
+	CHECK(ask.source.line > 1);
+
+	const StepText sail = describe(walked, 40, walked.step("Ask him", 1));
+	CHECK(says(sail, "takes 50 gold"));
+	CHECK(says(sail, "brings the player to 110, 100, 7"));
+	// The log has no text for this value.
+	CHECK_FALSE(std::ranges::any_of(sail.lines, [](const std::string& line) { return line.starts_with("quest log"); }));
+
+	const StepText dig = describe(walked, 40, walked.step("Dig"));
+	CHECK(dig.lines.front() == "use crowbar on item 9 at 100, 101, 7");
+	CHECK(says(dig, "gives item 5"));
+	CHECK(says(dig, "needs 40 = 1"));
+	CHECK(says(dig, "needs level 20"));
+	CHECK(says(dig, "needs premium"));
+	CHECK(says(dig, "says \"Found.\""));
+	CHECK(says(dig, "else: says \"Too hard.\""));
+	CHECK(says(dig, "else: brings the player to 1, 2, 7"));
+	CHECK(says(dig, "quest log, The Errand: \"Done.\""));
+
+	const StepText script = describe(walked, 40, walked.step("Script"));
+	CHECK(script.lines.front() == "done by the script dig.lua");
+	CHECK_FALSE(says(script, "not on this map"));
+	CHECK_FALSE(says(script, "the script names no place"));
+
+	CHECK(describe(walked, 40, walked.step("Chest")).lines.front() == "open item 9 at 3, 1, 7");
+	CHECK(describe(walked, 40, walked.step("Door")).lines.front() == "go through item 9 at 4, 9, 7");
+	CHECK(describe(walked, 40, walked.step("Walk")).lines.front() == "walk to 5, 5, 7");
+}
+
+TEST_CASE("search_finds_npc_and_step", "[words]") {
+	const Walked walked(
+		withFile(questFile(talkStep("Ask Him", "{ words = \"a\", sets = { a = 1 } }") + useStep("Dig Here", "sets = { a = 2 }"))),
+		40
+	);
+	const std::string text = SearchText(walked.book, walked.quest(40), itemName);
+	CHECK(text.contains("ask him"));
+	CHECK(text.contains("kevin"));
+	CHECK(text.contains("dig here"));
+}
+
+TEST_CASE("left_out_file_is_a_gap", "[words]") {
+	Sample sample = kevin(rule(words("a"), "{ create = { item = 5, count = 1, price = f() } },"));
+	sample.server.quest("a.lua", "return { name = \"A\",\nnumbers = { a = 1 }");
+	const NpcSet npcs = sample.server.npcs();
+	QuestFileSet files = sample.server.questFiles();
+	REQUIRE(files.problems.size() == 1);
+	const QuestBook book = BuildQuestBook(npcs, sample.server.scripts(), std::move(files), {}, {});
+	const std::vector<ReadingGap> gaps = ReadingGaps(book);
+	REQUIRE_FALSE(gaps.empty());
+	CHECK(gaps.front().source.name == "quests/a.lua");
+	CHECK(gaps.front().text.ends_with("This quest is left out."));
+	CHECK(gaps.front().hides_quest);
+}
+
+TEST_CASE("door_that_asks_for_more", "[words]") {
+	const std::string more = "the door in front of it asks for more, see the quest file";
+	const Walked walked(
+		withFile(questFile(
+			"{ name = \"Chest\", chest = { item = 5, at = { 3, 1, 7 } }, once = \"b\" }, { name = \"Door\", door = { item = 8, at = { 4, "
+			"1, 7 } }, level = 5 },\n"
+		)),
+		41
+	);
+	const uint32_t chest = walked.step("Chest");
+	CHECK_FALSE(walked.book.steps[chest].isCertain());
+	const StepText text = describe(walked, 41, chest);
+	CHECK(says(text, more));
+	CHECK_FALSE(says(text, "a part of it cannot be read, see script"));
+	QuestPlay play(walked.book, walked.quest(41), {});
+	CHECK(MissingText(play.missingFor(chest), itemName) == more);
+}

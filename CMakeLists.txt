@@ -401,12 +401,18 @@ set(RME_QUEST_SOURCES
 	source/quest/npc_dialogue.cpp
 	source/quest/npc_links.cpp
 	source/quest/quest_checks.cpp
+	source/quest/quest_file.cpp
+	source/quest/quest_file_set.cpp
+	source/quest/quest_file_steps.cpp
+	source/quest/quest_file_words.cpp
 	source/quest/quest_flow.cpp
 	source/quest/quest_graph.cpp
 	source/quest/quest_loader.cpp
 	source/quest/quest_moves.cpp
+	source/quest/quest_place_checks.cpp
 	source/quest/quest_play.cpp
 	source/quest/quest_scripts.cpp
+	source/quest/quest_talk.cpp
 	source/quest/quest_values.cpp
 	source/quest/quest_walk.cpp
 	source/quest/quest_words.cpp
@@ -421,12 +427,16 @@ endfunction()
 rme_add_quest_test(test_npc_answer)
 rme_add_quest_test(test_npc_dialogue)
 rme_add_quest_test(test_quest_checks)
+rme_add_quest_test(test_quest_file)
+rme_add_quest_test(test_quest_file_set)
+rme_add_quest_test(test_quest_talk)
 rme_add_quest_test(test_quest_flow)
 rme_add_quest_test(test_quest_graph)
 rme_add_quest_test(test_quest_loader)
 rme_add_quest_test(test_quest_names)
 target_sources(test_quest_names PRIVATE source/quest/quest_names.cpp source/editor/persistence/save_guard.cpp)
 target_link_libraries(test_quest_names PRIVATE nlohmann_json::nlohmann_json)
+rme_add_quest_test(test_quest_place_checks)
 rme_add_quest_test(test_quest_play)
 rme_add_quest_test(test_quest_scripts)
 rme_add_quest_test(test_quest_values)

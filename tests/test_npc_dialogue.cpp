@@ -340,6 +340,25 @@ TEST_CASE("spelling", "[npc]") {
 	CHECK(rule.unreadable() == 0);
 }
 
+TEST_CASE("knows_who_has_a_dialogue", "[npc]") {
+	Server server;
+	server.npc("Rules", "").npcFile("made.lua", "local npc = NpcType(\"Made\")\nnpc:dialogue(make())\n");
+	server.npcFile("silent.lua", "local npc = NpcType(\"Silent\")\nnpc:register()\n");
+	const NpcSet set = server.npcs();
+	REQUIRE(set.npcs.size() == 3);
+	CHECK(set.npcs[0].has_dialogue);
+	CHECK(set.npcs[1].has_dialogue);
+	CHECK_FALSE(set.npcs[2].has_dialogue);
+}
+
+TEST_CASE("finds_an_npc_by_name", "[npc]") {
+	Server server;
+	server.npcFile("a.lua", "local npc = NpcType(\"Kevin\")\n").npcFile("b.lua", "local npc = NpcType(\"KEVIN\")\n");
+	const NpcSet set = server.npcs();
+	CHECK(FindNpc(set, "kevin") == 1U);
+	CHECK_FALSE(FindNpc(set, "Kevi"));
+}
+
 TEST_CASE("reading_stops_on_request", "[npc]") {
 	ServerFiles files;
 	files.npcs.push_back({.path = "a.lua", .relative = "npc/scripts/a.lua", .layer = 0});

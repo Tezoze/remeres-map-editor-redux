@@ -1,3 +1,4 @@
+#include "quest/quest_play.h"
 #include "quest/quest_walk.h"
 #include "support/walked.h"
 
@@ -462,4 +463,143 @@ TEST_CASE("out_of_reach_costs_no_attempts", "[walk]") {
 	CHECK(walked.walks.complete);
 	CHECK(walked.walks.not_reached.size() == 40);
 	CHECK(walked.walks.out_of_reach.size() == 40);
+}
+
+namespace {
+
+	bool isIn(const Walk& walk, uint32_t step) {
+		return std::ranges::contains(walk.moves, step, &WalkedMove::step);
+	}
+
+	std::vector<uint32_t> keysOf(const std::map<uint32_t, Move>& moves) {
+		std::vector<uint32_t> keys;
+		for (const auto& [step, move] : moves) {
+			keys.push_back(step);
+		}
+		return keys;
+	}
+
+	bool startsWith(const Walked& walked, uint32_t number, int64_t value) {
+		return std::ranges::any_of(StartsOf(walked.walks), [&](const Given& given) {
+			return given.numbers.contains(number) && given.numbers.at(number) == value;
+		});
+	}
+
+} // namespace
+
+TEST_CASE("walks_through_a_quest_file", "[walk]") {
+	const Walked walked(
+		withFile(questFile(
+			talkStep("Ask", "{ words = \"a\", needs = { a = 0 }, sets = { a = 1 } }")
+			+ useStep("Dig", "needs = { a = 1 }, gives = { { id = 5 } }, sets = { a = 2 }")
+			+ talkStep(
+				"Bring",
+				"{ words = \"b\", needs = { a = 2 }, asks = \"q\" }, { words = \"yes\", after = \"q\", takes = { { id = 5 } }, sets = { a "
+				"= 3 } }"
+			)
+			+ "{ name = \"Rake\", script = \"x.lua\", needs = { a = 3 }, sets = { b = 1 } },"
+		)),
+		40
+	);
+	CHECK(walked.steps() == std::vector<uint32_t>{walked.step("Ask"), walked.step("Dig"), walked.step("Bring"), walked.step("Rake")});
+	CHECK(walked.walks.not_reached.empty());
+	CHECK(walked.walks.complete);
+	CHECK(walked.walks.walks.at(0).moves.back().after.items.empty());
+}
+
+TEST_CASE("steps_without_a_change_are_reached", "[walk]") {
+	const Walked walked(
+		withFile(questFile(
+			talkStep("Start", "{ words = \"a\", needs = { a = 0 }, sets = { a = 1 } }")
+			+ talkStep("Chat", "{ words = \"b\", needs = { a = 1 } }")
+			+ "{ name = \"Door\", door = { item = 5, at = { 3, 1, 7 } }, needs = { a = 1 } },\n"
+			+ useStep("Reward", "gives = { { id = 77 } }")
+			+ talkStep("Sail", "{ words = \"sail\", needs = { a = 1 }, takes_money = 5, teleport = { 1, 1, 7 } }")
+		)),
+		40
+	);
+	CHECK(walked.steps() == std::vector<uint32_t>{walked.step("Start")});
+	CHECK(walked.walks.not_reached.empty());
+	CHECK(
+		keysOf(walked.walks.also_possible)
+		== std::vector<uint32_t>{walked.step("Chat"), walked.step("Door"), walked.step("Reward"), walked.step("Sail")}
+	);
+	CHECK(walked.walks.walks.size() == 1);
+}
+
+TEST_CASE("barriers_with_numbers_from_outside", "[walk]") {
+	const Walked walked(
+		withFile(questFile(
+			walkStep("One", 1, "needs = { x = 3 }, teleport = { 9, 9, 7 }")
+			+ walkStep("Two", 2, "needs = { y = { min = 4 } }, teleport = { 9, 9, 7 }")
+		)),
+		40
+	);
+	CHECK(walked.walks.not_reached.empty());
+	CHECK(keysOf(walked.walks.also_possible) == std::vector<uint32_t>{walked.step("One"), walked.step("Two")});
+	CHECK(startsWith(walked, 60, 3));
+	CHECK(startsWith(walked, 61, 4));
+}
+
+TEST_CASE("both_sides_get_a_walk", "[walk]") {
+	const Walked walked(
+		withFile(questFile(talkStep(
+			"Choose",
+			"{ words = \"good\", needs = { a = 0 }, sets = { a = 1 } }, { words = \"bad\", needs = { a = 0 }, sets = { a = 2 } }"
+		))),
+		40
+	);
+	REQUIRE(walked.walks.walks.size() == 2);
+	CHECK(isIn(walked.walks.walks[0], walked.step("Choose", 0)) != isIn(walked.walks.walks[0], walked.step("Choose", 1)));
+	CHECK(walked.walks.also_possible.empty());
+	CHECK(walked.walks.not_reached.empty());
+}
+
+TEST_CASE("many_such_steps_do_not_stop_the_search", "[walk]") {
+	std::string steps = talkStep("Start", "{ words = \"a\", needs = { a = 0 }, sets = { a = 1 } }");
+	for (int i = 0; i < 20; ++i) {
+		steps += walkStep(std::format("Tile {}", i), i + 1, "needs = { a = 1 }, says = \"Hello\"");
+	}
+	const Walked walked(withFile(questFile(steps)), 40);
+	CHECK(walked.walks.complete);
+	CHECK(walked.walks.also_possible.size() == 20);
+	CHECK(walked.walks.not_reached.empty());
+	CHECK(walked.walks.walks.size() == 1);
+}
+
+TEST_CASE("no_start_with_zero", "[walk]") {
+	const Walked walked(
+		withFile(questFile(
+			walkStep("New", 1, "needs = { x = 0, y = { max = 4 } }, sets = { a = 1 }") + walkStep("Never", 2, "needs = { a = 7 }")
+		)),
+		40
+	);
+	CHECK(walked.steps() == std::vector<uint32_t>{walked.step("New")});
+	CHECK(StartsOf(walked.walks) == std::vector<Given>{Given()});
+	const MoveFinder finder(walked.book, walked.quest(40));
+	CHECK(finder.givenFor(walked.step("New")).empty());
+}
+
+TEST_CASE("question_and_step_in_one_answer", "[walk]") {
+	const Walked walked(
+		withFile(questFile(talkStep(
+			"Talk",
+			"{ words = \"gold\", takes_money = 5, asks = \"more\" }, { words = \"yes\", after = \"more\", needs = { a = 0 }, sets = { a = "
+			"1 }, asks = \"next\" }, "
+			"{ words = \"yes\", after = \"next\", sets = { b = 1 } }"
+		))),
+		40
+	);
+	const std::vector<uint32_t> two{walked.step("Talk", 1), walked.step("Talk", 2)};
+	CHECK(walked.steps() == two);
+	CHECK(walked.walks.walks.at(0).moves[0].said == std::vector<std::string>{"hi", "gold", "yes"});
+	CHECK(walked.walks.walks.at(0).moves[1].said == std::vector<std::string>{"yes"});
+	CHECK(walked.walks.walks.at(0).moves[1].goes_on);
+	CHECK(keysOf(walked.walks.also_possible) == std::vector<uint32_t>{walked.step("Talk", 0)});
+}
+
+TEST_CASE("setting_an_unset_number_to_zero_changes_nothing", "[walk]") {
+	const Walked walked(withFile(questFile(talkStep("Reset", "{ words = \"a\", sets = { a = 0 } }"))), 40);
+	CHECK(walked.walks.walks.at(0).moves.empty());
+	CHECK(keysOf(walked.walks.also_possible) == std::vector<uint32_t>{walked.step("Reset")});
 }

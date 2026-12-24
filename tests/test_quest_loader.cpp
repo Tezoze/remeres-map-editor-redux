@@ -97,6 +97,25 @@ TEST_CASE("groups_again_without_reading_again", "[loader]") {
 	CHECK(loader.book()->quests.empty());
 }
 
+TEST_CASE("talks_are_joined_once", "[loader]") {
+	const DataFolder folder;
+	folder.npc("Kevin", TWO_QUESTS);
+	fs::create_directories(folder.data / "quests");
+	std::ofstream(folder.data / "quests" / "q.lua") << "return { name = \"Q\", numbers = { a = 70 }, steps = { { name = \"S\", npc = "
+													   "\"Kevin\", answers = { { words = \"x\", sets = { a = 1 } } } } } }";
+	QuestLoader loader([] {});
+	loader.read(folder.source(), {});
+	REQUIRE(waitFor(loader));
+	REQUIRE(loader.book());
+	REQUIRE(loader.book()->npcs.npcs.at(0).rules.size() == 4);
+	REQUIRE(loader.book()->quest_files.quests.size() == 1);
+	loader.rebuild({});
+	REQUIRE(waitFor(loader));
+	REQUIRE(loader.book());
+	CHECK(loader.book()->npcs.npcs.at(0).rules.size() == 4);
+	CHECK(loader.book()->quest_files.quests.size() == 1);
+}
+
 TEST_CASE("correction_while_still_reading_is_not_lost", "[loader]") {
 	const DataFolder folder;
 	folder.npc("Kevin", TWO_QUESTS);

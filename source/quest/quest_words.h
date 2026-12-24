@@ -61,6 +61,8 @@ namespace rme::quest {
 	};
 	/// `files` is the list the place belongs to.
 	[[nodiscard]] StepSource SourceIn(std::span<const ServerFile> files, const SourceRef& where);
+	/// `quest` is an index into QuestFileSet::quests.
+	[[nodiscard]] StepSource SourceInQuestFile(const QuestBook& book, uint32_t quest, uint32_t line);
 	[[nodiscard]] StepSource SourceOf(const QuestBook& book, uint32_t step);
 
 	/// Something the reader could not read, and why.

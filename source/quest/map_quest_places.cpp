@@ -41,4 +41,24 @@ namespace rme::quest {
 		return places;
 	}
 
+	TileThings LookAtTile(const Map& map, const Position& at) {
+		TileThings things;
+		const Tile* tile = at.isValid() ? map.getTile(at) : nullptr;
+		if (!tile) {
+			return things;
+		}
+		const auto add = [&](const Item& item) {
+			things.items.push_back(item.getID());
+			things.blocked |= item.isBlocking();
+		};
+		if (tile->ground) {
+			things.ground = true;
+			add(*tile->ground);
+		}
+		for (const auto& item : tile->items) {
+			add(*item);
+		}
+		return things;
+	}
+
 } // namespace rme::quest

@@ -4,8 +4,10 @@
 #include "item_definitions/core/item_definition_store.h"
 #include "map/map.h"
 #include "quest/map_quest_places.h"
+#include "quest/npc_answer.h"
 #include "quest/quest_checks.h"
 #include "quest/quest_play.h"
+#include "quest/quest_talk.h"
 #include "quest/quest_walk.h"
 #include "quest/server_files.h"
 #include "support/quest_report.h"
@@ -83,10 +85,15 @@ namespace {
 			}
 			return known->second;
 		}
+		[[nodiscard]] NpcSet npcs(uint32_t version) const {
+			return ReadNpcs(ListServerFiles(folder_, version), READ, {});
+		}
 		[[nodiscard]] QuestBook bookWith(uint32_t version, const Corrections& corrections) const {
 			const ServerFiles files = ListServerFiles(folder_, version);
-			const ReadFile read = [](const fs::path& path) { return std::optional(contentOf(path)); };
-			return BuildQuestBook(ReadNpcs(files, read, {}), ReadScripts(files, read, {}), places_, corrections);
+			NpcSet npcs = ReadNpcs(files, READ, {});
+			QuestFileSet quest_files = ReadQuestFiles(files, READ, npcs, {});
+			JoinTalks(npcs, quest_files);
+			return BuildQuestBook(std::move(npcs), ReadScripts(files, READ, {}), std::move(quest_files), places_, corrections);
 		}
 		[[nodiscard]] double secondsToRead(uint32_t version) const {
 			return seconds_.at(version);
@@ -109,6 +116,8 @@ namespace {
 	private:
 		using Stamp = std::pair<uintmax_t, fs::file_time_type>;
 
+		static inline const ReadFile READ = [](const fs::path& path) { return std::optional(contentOf(path)); };
+
 		fs::path data_;
 		fs::path folder_ = fs::temp_directory_path() / std::format("rme-real-quests-{}", CrashMarker::CurrentProcessId());
 		std::map<fs::path, Stamp> originals_;
@@ -119,9 +128,12 @@ namespace {
 
 		RealServer(const fs::path& data, const fs::path& client_files) : data_(data) {
 			fs::remove_all(folder_);
-			for (const char* part : {"npc", "scripts", "versions"}) {
-				for (const auto& entry : fs::recursive_directory_iterator(data / part)) {
-					copy(entry);
+			for (const char* part : {"npc", "scripts", "versions", "quests"}) {
+				// A server without quest files has no folder for them.
+				if (fs::exists(data / part)) {
+					for (const auto& entry : fs::recursive_directory_iterator(data / part)) {
+						copy(entry);
+					}
 				}
 			}
 			for (const auto& entry : fs::directory_iterator(data / "world")) {
@@ -166,6 +178,21 @@ namespace {
 			SKIP("RME_TFS_DATA and RME_TFS_CLIENT_772 are not set");
 		}
 		return *server;
+	}
+
+	/// The quest of the file with The Shattered Isles.
+	const Quest& isles() {
+		const QuestBook& book = realServer().book(860);
+		const std::vector<ServerFile>& files = book.quest_files.files;
+		if (std::ranges::none_of(files, [](const ServerFile& file) { return file.relative.ends_with("the_shattered_isles.lua"); })) {
+			SKIP("this server has no quest file for The Shattered Isles");
+		}
+		for (const FileProblem& problem : book.quest_files.problems) {
+			FAIL(files[problem.file].relative << ":" << problem.error.line << ": " << problem.error.message);
+		}
+		const Quest* quest = QuestOf(book, 12184);
+		REQUIRE(quest);
+		return *quest;
 	}
 
 	/// The step of the answer that stood on this line of the original .npc file.
@@ -360,6 +387,99 @@ TEST_CASE("postman_can_be_played", "[.][real]") {
 		play.make(static_cast<size_t>(move - play.possible().begin()));
 	}
 	CHECK(play.state().numbers.at(250) == 5);
+}
+
+TEST_CASE("isles_are_one_quest", "[.][real]") {
+	const Quest& quest = isles();
+	CHECK(quest.name == "The Shattered Isles");
+	CHECK(quest.file);
+	for (const uint32_t number : {12175U, 12177U, 12181U, 12184U, 12185U}) {
+		INFO(number);
+		CHECK(std::ranges::contains(quest.numbers, number));
+	}
+	// The Ice Islands ask for one of its numbers.
+	CHECK_FALSE(std::ranges::contains(quest.numbers, 85018U));
+}
+
+TEST_CASE("way_to_meriana_can_be_played", "[.][real]") {
+	const Quest& quest = isles();
+	const QuestBook& book = realServer().book(860);
+	const auto start = Clock::now();
+	const QuestWalks walks = WalkQuest(book, quest, {});
+	WARN(std::format("The Shattered Isles: walked in {:.2f} s", secondsSince(start)));
+	const auto way = std::ranges::find_if(walks.walks, [](const Walk& walk) {
+		return walk.given == Given() && lastValue(walk, 12184) == 3 && lastValue(walk, 12185) == 4 && lastValue(walk, 12181) == 1;
+	});
+	REQUIRE(way != walks.walks.end());
+	QuestPlay play(book, quest, {});
+	for (const WalkedMove& wanted : way->moves) {
+		const auto move
+			= std::ranges::find_if(play.possible(), [&](const Move& one) { return one.step == wanted.step && one.after == wanted.after; });
+		REQUIRE(move != play.possible().end());
+		play.make(static_cast<size_t>(move - play.possible().begin()));
+	}
+	CHECK(std::ranges::any_of(play.possible(), [&](const Move& move) { return book.steps[move.step].title == "Sail to Meriana"; }));
+
+	std::vector<uint32_t> not_reached = walks.not_reached;
+	std::erase_if(not_reached, [&](uint32_t step) { return book.steps[step].title.empty(); });
+	// The player of a walk never loses the ring.
+	REQUIRE(not_reached.size() == 1);
+	CHECK(book.steps[not_reached.front()].title == "Bring the ring back");
+	CHECK(book.steps[not_reached.front()].lacks_items == std::vector<uint32_t>{6093});
+}
+
+TEST_CASE("no_talk_changes", "[.][real]") {
+	const uint32_t version = GENERATE(772U, 860U);
+	INFO(version);
+	const NpcSet before = realServer().npcs(version);
+	QuestFileSet quests;
+	quests.files.push_back({.path = "never.lua", .relative = "quests/never.lua", .layer = 0});
+	QuestFile& quest = quests.quests.emplace_back();
+	std::vector<std::vector<std::string>> words(before.npcs.size());
+	for (size_t i = 0; i < before.npcs.size(); ++i) {
+		QuestTalk talk{.npc = before.npcs[i].name, .answers = {}};
+		for (const NpcRule& rule : before.npcs[i].rules) {
+			for (const Condition& condition : rule.when) {
+				if (condition.kind == Condition::Kind::Words) {
+					words[i].append_range(condition.texts);
+				}
+			}
+		}
+		// Nobody has this level.
+		QuestAnswer& answer = talk.answers.emplace_back();
+		answer.words = words[i];
+		answer.asks.level = 100'000;
+		quest.steps.push_back({.line = 1, .name = "Never", .what = std::move(talk)});
+	}
+	NpcSet after = before;
+	JoinTalks(after, quests);
+
+	const PlayState state;
+	const std::set<uint32_t> quest_items;
+	const PlayerFacts facts;
+	const Unknowns unknowns{.chance = [](int64_t low, int64_t) { return low; }, .outside_number = [](uint32_t) { return 0; }};
+	const TalkWorld world{.state = state, .quest_items = quest_items, .facts = facts, .unknowns = unknowns};
+	size_t compared = 0;
+	size_t changed = 0;
+	for (size_t i = 0; i < before.npcs.size(); ++i) {
+		const size_t added = after.npcs[i].rules.size() - before.npcs[i].rules.size();
+		for (const std::string& pattern : words[i]) {
+			const std::string text = pattern.ends_with('$') ? pattern.substr(0, pattern.size() - 1) : pattern;
+			for (const Situation situation : {Situation::Address, Situation::Default}) {
+				for (int64_t topic = 0; topic <= 10; ++topic) {
+					const Session session{.topic = topic};
+					const auto own = ChooseAnswer(before.npcs[i], situation, text, session, world);
+					const auto with = ChooseAnswer(after.npcs[i], situation, text, session, world);
+					const bool same = own.has_value() == with.has_value()
+						&& (!own || (own->rule + added == with->rule && own->captures == with->captures && own->certain == with->certain));
+					++compared;
+					changed += same ? 0 : 1;
+				}
+			}
+		}
+	}
+	CHECK(compared > 1000);
+	CHECK(changed == 0);
 }
 
 TEST_CASE("writes_the_quest_report", "[.][real]") {

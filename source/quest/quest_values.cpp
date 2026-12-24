@@ -86,21 +86,19 @@ namespace rme::quest {
 		return values == numbers_.end() ? std::set<int64_t>() : values->second.known;
 	}
 
-	std::vector<Need> NeedsOf(const QuestBook& book, const Step& step) {
-		const int64_t not_set = std::holds_alternative<AnswerRef>(step.from) ? NOT_SET_FOR_NPCS : NOT_SET_FOR_SCRIPTS;
+	std::vector<Need> NeedsOf(const Step& step) {
+		const bool by_script = std::holds_alternative<BranchRef>(step.from) || std::holds_alternative<ChestRef>(step.from);
+		const int64_t not_set = by_script ? NOT_SET_FOR_SCRIPTS : NOT_SET_FOR_NPCS;
 		std::vector<Need> needs;
 		for (const std::vector<NumberTest>* tests : {&step.needs, &step.needs_before}) {
 			for (const NumberTest& test : *tests) {
-				needs.push_back({.test = test, .not_set = not_set, .door = std::nullopt});
+				needs.push_back({.test = test, .not_set = not_set, .door = false});
 			}
 		}
 		if (step.door) {
-			const QuestPlaces::Door& door = book.places.doors[*step.door];
-			needs.push_back({
-				.test = {.number = door.number, .compare = Compare::Equal, .value = door.value},
-				.not_set = NOT_SET_FOR_NPCS,
-				.door = step.door,
-			});
+			for (const NumberTest& test : step.door->needs) {
+				needs.push_back({.test = test, .not_set = NOT_SET_FOR_NPCS, .door = true});
+			}
 		}
 		return needs;
 	}
@@ -116,7 +114,7 @@ namespace rme::quest {
 			allSteps(book) | std::views::filter([&](uint32_t step) { return !open.contains(step); }) | std::ranges::to<std::vector>()
 		);
 		const auto isPossible = [&](uint32_t step) {
-			return std::ranges::all_of(NeedsOf(book, book.steps[step]), [&](const Need& need) {
+			return std::ranges::all_of(NeedsOf(book.steps[step]), [&](const Need& need) {
 				// A number from outside can be given first.
 				return !set_here.contains(need.test.number) || values.canHold(need.test, need.not_set) != Possible::No;
 			});

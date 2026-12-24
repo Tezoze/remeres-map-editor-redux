@@ -8,9 +8,12 @@
 #include "quest/compare.h"
 #include "quest/server_files.h"
 
+#include <compare>
 #include <cstdint>
+#include <optional>
 #include <stop_token>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // What the NPCs of a TFS-RUST server say, as the rules in their files. The names are those of its npc_dialogue.rs.
@@ -108,17 +111,34 @@ namespace rme::quest {
 	[[nodiscard]] bool IsReadable(const Condition& condition);
 	[[nodiscard]] bool IsReadable(const NpcAction& action);
 
+	/// A step of a quest file, by its index in QuestFileSet::quests and QuestFile::steps.
+	struct QuestStepRef {
+		uint32_t quest = 0;
+		uint32_t step = 0;
+		auto operator<=>(const QuestStepRef&) const = default;
+	};
+
+	/// One answer of such a step, by its index in QuestTalk::answers.
+	struct QuestAnswerRef {
+		QuestStepRef at;
+		uint32_t answer = 0;
+	};
+
 	struct NpcRule {
 		SourceRef where;
 		/// The shared answers it comes from, or empty.
 		std::string catalog;
 		std::vector<Condition> when;
 		std::vector<NpcAction> actions;
+		/// Set for an answer that a quest file put there.
+		std::optional<QuestAnswerRef> of_file;
 	};
 
 	struct NpcScript {
 		std::string name;
 		uint32_t file = 0;
+		/// Its file gives it a talk, even one without rules.
+		bool has_dialogue = false;
 		/// In the order in which the server puts them together.
 		std::vector<NpcRule> rules;
 		std::vector<std::string> catalogs;
@@ -133,6 +153,11 @@ namespace rme::quest {
 		/// By code around the answers, or by answers that cannot be read.
 		std::vector<UnreadSet> unread_sets;
 	};
+
+	/// Whether two names of NPCs are the same for the server.
+	[[nodiscard]] bool SameName(std::string_view a, std::string_view b);
+	/// Index into NpcSet::npcs. Of two with the same name the server knows the last.
+	[[nodiscard]] std::optional<uint32_t> FindNpc(const NpcSet& set, std::string_view name);
 
 	[[nodiscard]] NpcSet ReadNpcs(const ServerFiles& files, const ReadFile& read, std::stop_token stop);
 

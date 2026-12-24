@@ -17,7 +17,7 @@
 // Which values a quest number can ever have, whatever a player does, and which steps that rules out.
 namespace rme::quest {
 
-	/// A quest value that was never set. Doors count like NPCs, and chests like scripts.
+	/// A quest value that was never set. Doors and quest files count like NPCs, and chests like scripts.
 	inline constexpr int64_t NOT_SET_FOR_NPCS = 0;
 	inline constexpr int64_t NOT_SET_FOR_SCRIPTS = -1;
 
@@ -54,11 +54,11 @@ namespace rme::quest {
 		NumberTest test;
 		/// What the number counts as while nothing has set it.
 		int64_t not_set = NOT_SET_FOR_NPCS;
-		/// Index into QuestPlaces::doors, when the test is that of a door.
-		std::optional<uint32_t> door;
+		/// The test is that of the door in front of it.
+		bool door = false;
 	};
 	/// What a step asks of quest numbers: its own tests, those before it in the talk, and that of the door in front of it.
-	[[nodiscard]] std::vector<Need> NeedsOf(const QuestBook& book, const Step& step);
+	[[nodiscard]] std::vector<Need> NeedsOf(const Step& step);
 
 	/// Steps of the quest that no player can do, because a number of this quest never gets the value they need.
 	[[nodiscard]] std::set<uint32_t> StepsOutOfReach(const QuestBook& book, const Quest& quest);

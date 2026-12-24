@@ -28,6 +28,7 @@ namespace rme::quest {
 		};
 
 		constexpr Folder NPC_FOLDER = {.name = "npc/scripts", .subfolders = true};
+		constexpr Folder QUEST_FOLDER = {.name = "quests", .subfolders = true};
 		constexpr Folder CATALOG_FOLDER = {.name = "npc/catalogs", .subfolders = false};
 		constexpr Folder SCRIPT_FOLDERS[] = {
 			{.name = "scripts/actions", .subfolders = true},
@@ -166,6 +167,9 @@ namespace rme::quest {
 		files.version = version;
 		files.npcs = listOf(filesIn(layers, std::span(&NPC_FOLDER, 1)));
 		files.scripts = listOf(filesIn(layers, SCRIPT_FOLDERS));
+		files.quests = listOf(filesIn(layers, std::span(&QUEST_FOLDER, 1)));
+		// Folder by folder: "own/key.lua" comes before "own.lua".
+		std::ranges::sort(files.quests, {}, [](const ServerFile& file) { return fs::path(file.relative); });
 		for (ServerFile& file : listOf(filesIn(layers, std::span(&CATALOG_FOLDER, 1)))) {
 			std::string name = utf8(file.path.stem());
 			std::ranges::replace(name, '_', '-');

@@ -151,6 +151,27 @@ TEST_CASE("sorted_by_path", "[quest]") {
 	CHECK(ListServerFiles(tree.data / "nowhere", 860).npcs.empty());
 }
 
+TEST_CASE("quest_files_follow_the_versions", "[quest]") {
+	const ServerTree tree;
+	for (const char* name :
+		 {"quests/own.lua",
+		  "quests/own/key.lua",
+		  "quests/README.lua",
+		  "quests/old.lua",
+		  "quests/isles.lua",
+		  "versions/860/quests/new.lua",
+		  "versions/860/quests/isles.lua"}) {
+		tree.write(name);
+	}
+	tree.write("versions/860/removed.txt", "quests/old.lua\n");
+	CHECK(
+		names(ListServerFiles(tree.data, 772).quests) == Names{"quests/isles.lua", "quests/old.lua", "quests/own/key.lua", "quests/own.lua"}
+	);
+	const std::vector<ServerFile> newest = ListServerFiles(tree.data, 860).quests;
+	CHECK(names(newest) == Names{"quests/isles.lua", "quests/new.lua", "quests/own/key.lua", "quests/own.lua"});
+	CHECK(layerOf(newest, "quests/isles.lua") == 860);
+}
+
 TEST_CASE("config_version", "[quest]") {
 	CHECK(ConfiguredVersion("clientVersion = 860") == 860);
 	CHECK(ConfiguredVersion("mechanicsVersion = 740\nclientVersion = 772") == 740);

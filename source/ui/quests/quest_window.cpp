@@ -338,6 +338,7 @@ void QuestWindow::onNews() {
 void QuestWindow::check() {
 	const QuestBook& book = *loader_.book();
 	std::vector<Finding> findings = loader_.findings();
+	findings.append_range(CheckPlaces(book, [this](const Position& at) { return LookAtTile(editor_->map, at); }, itemName));
 	all_checked_ = !loader_.isBusy();
 	for (size_t quest = 0; all_checked_ && quest < book.quests.size(); ++quest) {
 		if (auto finding = CheckWalks(book, book.quests[quest], *loader_.walksOf(quest))) {
@@ -645,15 +646,19 @@ void QuestWindow::showQuestMenu(const wxPoint& at) {
 	}
 	const std::vector<uint32_t> numbers = quest->numbers;
 	const bool hidden = quest->hidden;
+	// The file says what the quest is called and what belongs to it.
+	const bool open = !quest->file;
 	wxMenu menu;
 	const auto add = [&](const wxString& label, bool enabled, const std::function<void()>& action) {
 		wxMenuItem* item = menu.Append(wxID_ANY, label);
 		item->Enable(names_ && enabled);
 		menu.Bind(wxEVT_MENU, [action](wxCommandEvent&) { action(); }, item->GetId());
 	};
-	add("Rename...\tF2", true, [this] { renameQuest(); });
-	add("Join with...", loader_.book()->quests.size() > 1, [this] { joinQuest(); });
-	add("Take numbers apart...", numbers.size() > 1, [this] { takeQuestApart(); });
+	add("Rename...\tF2", open, [this] { renameQuest(); });
+	add("Join with...", open && std::ranges::count_if(loader_.book()->quests, [](const Quest& one) { return !one.file; }) > 1, [this] {
+		joinQuest();
+	});
+	add("Take numbers apart...", open && numbers.size() > 1, [this] { takeQuestApart(); });
 	menu.AppendSeparator();
 	add(hidden ? "Show again" : "Hide", true, [this, numbers, hidden] {
 		correct([&](QuestNames& names) { names.hideQuest(numbers, !hidden); });
@@ -663,7 +668,7 @@ void QuestWindow::showQuestMenu(const wxPoint& at) {
 
 void QuestWindow::renameQuest() {
 	const Quest* quest = selectedQuest();
-	if (!quest || !names_) {
+	if (!quest || quest->file || !names_) {
 		return;
 	}
 	const std::vector<uint32_t> numbers = quest->numbers;
@@ -681,7 +686,7 @@ void QuestWindow::joinQuest() {
 	std::vector<std::string> titles;
 	std::vector<uint32_t> numbers;
 	for (const Quest& other : loader_.book()->quests) {
-		if (&other != quest && (!other.hidden || show_hidden_->GetValue())) {
+		if (&other != quest && !other.file && (!other.hidden || show_hidden_->GetValue())) {
 			titles.push_back(QuestTitle(other));
 			numbers.push_back(other.numbers.front());
 		}
@@ -723,19 +728,20 @@ void QuestWindow::showRowMenu(uint32_t index, const wxPoint& at) {
 		return;
 	}
 	const QuestRow row = quest->rows[index];
+	const bool open = !quest->file;
 	wxMenu menu;
 	const auto add = [&](const wxString& label, bool enabled, const std::function<void()>& action) {
 		wxMenuItem* item = menu.Append(wxID_ANY, label);
 		item->Enable(names_ && enabled);
 		menu.Bind(wxEVT_MENU, [action](wxCommandEvent&) { action(); }, item->GetId());
 	};
-	add("Rename row...", true, [this, &row] {
+	add("Rename row...", open, [this, &row] {
 		if (const auto name = askName(this, "Rename row", row.name)) {
 			correct([&](QuestNames& names) { names.nameRow(row.numbers, *name); });
 		}
 	});
-	add("Join with row...", quest->rows.size() > 1, [this, index] { joinRow(index); });
-	add("Split row", row.numbers.size() > 1, [this, &row] { correct([&](QuestNames& names) { names.splitRow(row.numbers); }); });
+	add("Join with row...", open && quest->rows.size() > 1, [this, index] { joinRow(index); });
+	add("Split row", open && row.numbers.size() > 1, [this, &row] { correct([&](QuestNames& names) { names.splitRow(row.numbers); }); });
 	flow_->PopupMenu(&menu, at);
 }
 
@@ -771,15 +777,16 @@ void QuestWindow::chooseDoor() {
 		return;
 	}
 	const Position chest = book->steps[*step_].places.front();
+	const std::optional<StepDoor>& guard = book->steps[*step_].door;
 	const std::vector<uint32_t> order = DoorsByDistance(book->places, chest);
 	std::vector<std::string> labels{"No door"};
 	size_t now = 0;
 	for (const uint32_t index : order) {
 		const QuestPlaces::Door& door = book->places.doors[index];
-		if (book->steps[*step_].door == index) {
+		if (guard && guard->on_map == index) {
 			now = labels.size();
 		}
-		labels.push_back(std::format("{} = {}, at {}, {}, {}", door.number, door.value, door.at.x, door.at.y, door.at.z));
+		labels.push_back(std::format("{} = {}, at {}", door.number, door.value, PositionText(door.at)));
 	}
 	const auto choice
 		= DialogUtil::ChoiceDialog(this, "Behind this door", "The chest is behind (the nearest door comes first):", labels, now);

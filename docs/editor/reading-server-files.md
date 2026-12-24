@@ -8,6 +8,7 @@ All in `source/quest/`, without wxWidgets. Nothing runs Lua: files are read as t
 - `quest_scripts.h`, `script_condition.h`: quest chests, and every arm of a script that reads or sets a quest value.
 - `quest_words.h`, `quest_flow.h`: every text about quests and steps, and the boxes with their places. The window and the text report share them.
 - `quest_moves.h`, `quest_play.h`: which steps a player can do in a given state, and a game made of them.
+- `quest_file.h` and others: quest files, see [quest files](quest-files.md).
 - `quest_loader.h`: all of this in the background. See `docs/ui/quest-window.md`.
 - `quest_places.h`, `map_quest_places.h`: NPCs, items with an action id and quest doors of the open map.
 
@@ -31,7 +32,7 @@ const QuestPlaces places = FindQuestPlaces(editor.map);
 ```
 
 ## 4. Invariants & Pitfalls
-- A quest value that was never set is 0 for NPCs and doors, but -1 for scripts.
+- A quest value that was never set is 0 for NPCs, doors and quest files, but -1 for scripts.
 - A script branch has the conditions of every arm around it, and the opposite of earlier arms and of an early `return` before it.
 - `QuestWalks::complete` is false when a conversation or a search was cut short. Say so instead of "not reachable".
 - An answer from a shared file such as `guards-thais` belongs to every NPC that uses that file.
