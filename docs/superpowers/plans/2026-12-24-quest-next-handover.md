@@ -17,7 +17,7 @@ This section wins where the text below says something else.
 - **The design of quest files is written:** [quest files](../specs/2026-12-24-quest-files-design.md). The owner approved it. It replaces part 4 below. A plain Lua table is decided. Its [part 1](2026-12-24-quest-files-part-1.md) is built, see "Quest files: where they stand".
 - **The map exists.** `/home/jessec/ausera-map-860/ausera.otbm` is converted to the ids of 8.60 and has Liberty Bay, the islands and all eight NPCs. Nobody has seen it in the game yet. 3289 of its 8440 item types are unknown to 8.0, so 8.0 needs a map of its own.
 - **Another thread builds the Isles as ordinary scripts for 8.60** ("Handover next steps", in the server folder). Leave those files alone until it is finished. Its result is what the quest file is compared with.
-- **The step 12184 = 2** is a rake (item 3452) used on a thread tree (item 6094). Models are `rake.lua` in `/mnt/storage2/AuseraServer-1.4`, also in its `canary-main`.
+- **The step 12184 = 2** is a rake (item 3452) used on a thread tree. On the converted map the tree is item 26094 at 32421, 32770, 1. Models are `rake.lua` in `/mnt/storage2/AuseraServer-1.4`, also in its `canary-main`.
 
 ## Quest files: where they stand
 
@@ -28,7 +28,7 @@ Part 1, reading, checks, talks and reload, is finished: commit `26f9c9fb` on `fe
 | 1 | Reading, checks, talks, `/reload quests`, `--check-data` | server | done, not yet tried in the game |
 | 2 | Quest log for 8.0 and 8.60 | server | done, `30ec0fd4`, not yet tried in the game |
 | 3 | Use, chest, door, walk | server | done after [its plan](2026-12-24-quest-files-part-3.md), `95f25802`, not yet tried in the game |
-| 4 | "The Governor's Daughter", the errand and "peg leg", for 8.60 | server | needs 2 and 3 |
+| 4 | "The Governor's Daughter", the errand and "peg leg", for 8.60 | server | built after [its plan](2026-12-24-quest-files-part-4.md) with option B: merge `9c7666ed` and `48aa57f2`, not yet tried in the game |
 | 5 | The window shows, checks and plays quest files | editor | |
 | 6 | The window writes them, with undo | editor | |
 | 7 | The rest of the Isles, and 8.0 when it has the NPCs and a map | server | |
@@ -59,10 +59,20 @@ Decided while building:
 
 Known and left: a teleporter that leads straight onto a barrier can leave a player standing on it. The guide says so.
 
-**Before part 4:**
+**Part 4, the way to Meriana** is in the same worktree. The merge `9c7666ed` brings `private/860` up to `42b57660`, so **this branch now holds private 8.60 work and must not go to `origin`**, which is the public repository there. The move itself is `48aa57f2`. Neither is pushed.
+The quest file is `data/versions/860/quests/the_shattered_isles.lua`. The old rules are deleted.
+Checked: 3549 server tests, clippy, fmt. `--check-data` finds nothing for 7.72, 8.0 and 8.60 on the converted map, and on `forgotten.otbm` with 8.60 only that the tree is missing. 517 recorded talks are the same as with the scripts, except the 10 at Charlotta that the plan names. A fresh reviewer found one important gap, the second point below; it is repaired and the reviewer has approved. Not checked: a real client.
+Found while building:
 
-1. The owner tries parts 1 to 3 together. `data/quests/own/key.lua` in the worktree is the example of the guide, left out of the commit on purpose. It works on 8.60 only, where Eleonore is. The worktree has no `config.lua`; it needs one with a test database.
-2. When the Isles thread has committed, bring `feature/quest-files` up to date with it.
+- The NPC libraries of 8.60 now need the script libraries. The tests of quest talks load them first, as the server does.
+- The test world of 8.60 talked as before 8.2, one player at a time. `scripts_world` sets the codec now, and the old scripts were recorded again in that mode.
+- `--check-data` on the converted map needs `useHouseAreaPrices = false`, because it has no `house-prices.ron` beside it.
+- A release build warns about an unused import in `core/src/map_point.rs`. It was there before.
+
+**Next:**
+
+1. The owner tries parts 1 to 4 together with an 8.60 client on the converted map: from Eleonore to Meriana, and the log at each step. The worktree has no `config.lua`; it needs one with a test database. `data/quests/own/key.lua` there is the example of the guide, left out of every commit on purpose.
+2. Then part 5, which needs a plan of its own. Until then the quest window does not see this stretch.
 
 The page for people who write quests is `docs/QUEST_FILES.md` in the server. `.gitignore` there hides new files in `docs/` unless they are named in it.
 
