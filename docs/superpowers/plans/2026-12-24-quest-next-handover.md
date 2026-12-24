@@ -1,6 +1,6 @@
 # Quests: what comes next
 
-Written on 24 December 2026, after steps 1 and 2. The next goal is The Shattered Isles for 8.0 and 8.60, with a quest log. For whoever starts the next piece of work.
+Written on 24 December 2026, after steps 1 and 2; last updated on 25 December, after part 4 of the quest files. **Start at "Next" under "Quest files: where they stand".** The next goal is The Shattered Isles for 8.0 and 8.60, with a quest log. For whoever starts the next piece of work.
 How the finished parts were built, and every ruling, is in [the handover of steps 1 and 2](2026-12-24-quest-window-handover.md).
 
 ## Where things stand
@@ -10,14 +10,14 @@ How the finished parts were built, and every ruling, is in [the handover of step
 - The editor writes one file in the server folder, `data/editor/quests.json`: names and corrections. Playing and checking write nothing.
 - All tests pass on Linux, with and without the real server files.
 
-## Update, later on 24 December 2026
+## Update, 24 and 25 December 2026
 
 This section wins where the text below says something else.
 
-- **The design of quest files is written:** [quest files](../specs/2026-12-24-quest-files-design.md). The owner approved it. It replaces part 4 below. A plain Lua table is decided. Its [part 1](2026-12-24-quest-files-part-1.md) is built, see "Quest files: where they stand".
+- **The design of quest files is written:** [quest files](../specs/2026-12-24-quest-files-design.md). The owner approved it. It replaces part 4 below. A plain Lua table is decided. Parts 1 to 4 are built, see "Quest files: where they stand".
 - **The map exists.** `/home/jessec/ausera-map-860/ausera.otbm` is converted to the ids of 8.60 and has Liberty Bay, the islands and all eight NPCs. Nobody has seen it in the game yet. 3289 of its 8440 item types are unknown to 8.0, so 8.0 needs a map of its own.
-- **Another thread builds the Isles as ordinary scripts for 8.60** ("Handover next steps", in the server folder). Leave those files alone until it is finished. Its result is what the quest file is compared with.
-- **The step 12184 = 2** is a rake (item 3452) used on a thread tree. On the converted map the tree is item 26094 at 32421, 32770, 1. Models are `rake.lua` in `/mnt/storage2/AuseraServer-1.4`, also in its `canary-main`.
+- **The Isles are finished as ordinary scripts for 8.60**, by another thread, on `private/860` in `/home/jessec/TFS-RUST-private` (`6beffb0e`). That thread goes on with other quests there: leave that folder alone, and take only its commits. Part 4 moved the first stretch, up to Meriana, into a quest file; the rest are still scripts.
+- **The step 12184 = 2** is a rake (item 3452) used on a thread tree. It is in the quest file now. On the converted map the tree is item 26094 at 32421, 32770, 1. Models are `rake.lua` in `/mnt/storage2/AuseraServer-1.4`, also in its `canary-main`.
 
 ## Quest files: where they stand
 
@@ -29,7 +29,7 @@ Part 1, reading, checks, talks and reload, is finished: commit `26f9c9fb` on `fe
 | 2 | Quest log for 8.0 and 8.60 | server | done, `30ec0fd4`, not yet tried in the game |
 | 3 | Use, chest, door, walk | server | done after [its plan](2026-12-24-quest-files-part-3.md), `95f25802`, not yet tried in the game |
 | 4 | "The Governor's Daughter", the errand and "peg leg", for 8.60 | server | built after [its plan](2026-12-24-quest-files-part-4.md) with option B: merge `9c7666ed` and `48aa57f2`, not yet tried in the game |
-| 5 | The window shows, checks and plays quest files | editor | |
+| 5 | The window shows, checks and plays quest files | editor | built after [its plan](2026-12-25-quest-files-part-5.md) with option B, `7f0da9b0` on `feature/quest-files-window`; not yet tried on a normal desktop |
 | 6 | The window writes them, with undo | editor | |
 | 7 | The rest of the Isles, and 8.0 when it has the NPCs and a map | server | |
 
@@ -69,10 +69,16 @@ Found while building:
 - `--check-data` on the converted map needs `useHouseAreaPrices = false`, because it has no `house-prices.ron` beside it.
 - A release build warns about an unused import in `core/src/map_point.rs`. It was there before.
 
+**Part 5, the quest window** is in this repository, on `feature/quest-files-window`, cut from `ef2efbac`.
+Checked: all tests on Linux. With the live data, which has no quest files, both reports are as before. With the worktree's data the way to Meriana can be played to its end. On Xvfb with a copy: playing, the locked menus, Hide and Show again, a file with a mistake and "Read again", the finding that the tree is not on the 7.72 map. Not checked: a normal desktop, the light theme, "Open file", and Windows.
+`test_npc_dialogue_real` fails on the worktree's data, before this work too: 25 NPCs there cannot be read in full, and the list in the test names 9.
+
 **Next:**
 
-1. The owner tries parts 1 to 4 together with an 8.60 client on the converted map: from Eleonore to Meriana, and the log at each step. The worktree has no `config.lua`; it needs one with a test database. `data/quests/own/key.lua` there is the example of the guide, left out of every commit on purpose.
-2. Then part 5, which needs a plan of its own. Until then the quest window does not see this stretch.
+1. The owner tries parts 1 to 4 together with an 8.60 client on the converted map: from Eleonore to Meriana, and the log at each step. The worktree has no `config.lua`. It needs one, made from `config.lua.dist`, with `clientVersion = 860`, a test database (never the live one) and `useHouseAreaPrices = false`. Start with `TFS_MAP_OTBM=/home/jessec/ausera-map-860/ausera.otbm`.
+   `data/quests/own/key.lua` there is the example of the guide, left out of every commit on purpose. Move it away for a full test run.
+2. The owner tries part 5 in the window, on a **copy** of the worktree's `data/` with a `config.lua` that holds only the version 8.60. What to try is at the end of [its plan](2026-12-25-quest-files-part-5.md).
+3. Part 6, the window writes quest files, with undo. It needs a plan of its own, approved before any code. How the editor reads them is in [quest files](../../editor/quest-files.md).
 
 The page for people who write quests is `docs/QUEST_FILES.md` in the server. `.gitignore` there hides new files in `docs/` unless they are named in it.
 
@@ -187,6 +193,8 @@ Mission by mission, for 8.0 first where it is the same in both. Each one is done
 5. Is a plain Lua table fine as the format of quest files? Recommended: the editor can already read those.
 6. Which branch of the server is the work based on? It is on `private/860` now.
 
+Answered since: 2 (the converted map), 5 (yes), 6 (`feature/quest-files`, which contains `private/860` up to `42b57660`).
+
 ## Known small faults
 
 None of them shows in the real files as of today, except the last two. Details are in "The review of step 2" of the other handover.
@@ -213,6 +221,7 @@ RME_TFS_DATA=/home/jessec/TFS-RUST/data RME_TFS_CLIENT_772=/home/jessec/Download
 
 ## Pitfalls
 
+- `feature/quest-files` holds private 8.60 work since the merge. Never push it to `origin` of that worktree, which is public.
 - `/home/jessec/TFS-RUST` is the live server. `/mnt/storage2/TFS_RUST` is an older copy with other quest doors and chest ids.
 - `config.lua` holds the database password. Read only the version numbers from it, and never print it.
 - Try the window on a copy of `data/` with a `config.lua` that holds only the version, never on the real folder.
