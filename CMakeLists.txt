@@ -398,6 +398,8 @@ set(RME_QUEST_SOURCES
 	source/quest/lua_statements.cpp
 	source/quest/npc_answer.cpp
 	source/quest/npc_dialogue.cpp
+	source/quest/npc_links.cpp
+	source/quest/quest_graph.cpp
 	source/quest/quest_scripts.cpp
 	source/quest/script_condition.cpp
 	source/quest/server_files.cpp
@@ -409,6 +411,7 @@ function(rme_add_quest_test target)
 endfunction()
 rme_add_quest_test(test_npc_answer)
 rme_add_quest_test(test_npc_dialogue)
+rme_add_quest_test(test_quest_graph)
 rme_add_quest_test(test_quest_scripts)
 foreach(target test_npc_dialogue test_quest_scripts)
 	add_test(NAME ${target}_real COMMAND ${target} "[real]")

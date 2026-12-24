@@ -698,7 +698,36 @@ namespace rme::quest {
 			}
 		};
 
+		bool isReadable(const Expr& expr) {
+			return expr.kind != Expr::Kind::Unknown && std::ranges::all_of(expr.parts, isReadable);
+		}
+
 	} // namespace
+
+	bool IsReadable(const Condition& condition) {
+		return condition.kind != Condition::Kind::Unknown && condition.kind != Condition::Kind::Custom
+			&& (condition.kind != Condition::Kind::Test || (isReadable(condition.left) && isReadable(condition.right)));
+	}
+
+	bool IsReadable(const NpcAction& action) {
+		using Kind = NpcAction::Kind;
+		switch (action.kind) {
+			case Kind::Unknown:
+				return false;
+			case Kind::Other:
+				return action.name != "custom";
+			case Kind::Set:
+			case Kind::CreateMoney:
+			case Kind::DeleteMoney:
+				return isReadable(action.value);
+			case Kind::Create:
+			case Kind::Delete:
+			case Kind::SetQuestValue:
+				return isReadable(action.target) && isReadable(action.value);
+			default:
+				return true;
+		}
+	}
 
 	NpcSet ReadNpcs(const ServerFiles& files, const ReadFile& read, std::stop_token stop) {
 		NpcReader reader(files, read);

@@ -1,0 +1,116 @@
+//////////////////////////////////////////////////////////////////////
+// This file is part of Remere's Map Editor
+//////////////////////////////////////////////////////////////////////
+
+#ifndef RME_QUEST_QUEST_GRAPH_H_
+#define RME_QUEST_QUEST_GRAPH_H_
+
+#include "quest/npc_dialogue.h"
+#include "quest/quest_places.h"
+#include "quest/quest_scripts.h"
+
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
+// Joins what NPCs, chests and scripts do to steps, steps to quests, and the steps of a quest to rows.
+namespace rme::quest {
+
+	/// NPC and rule; several NPCs for a shared answer.
+	struct AnswerRef {
+		std::vector<std::pair<uint32_t, uint32_t>> at;
+	};
+	struct ChestRef {
+		uint32_t chest = 0;
+	};
+	struct BranchRef {
+		uint32_t branch = 0;
+	};
+
+	struct Step {
+		std::variant<AnswerRef, ChestRef, BranchRef> from;
+		/// NPC names, or empty.
+		std::vector<std::string> who;
+		std::vector<NumberTest> needs;
+		/// Asked earlier in the conversation, whichever way it went.
+		std::vector<NumberTest> needs_before;
+		std::vector<ChestItem> needs_items;
+		std::vector<NumberAssignment> sets;
+		std::vector<ChestItem> gives;
+		std::vector<ChestItem> takes;
+		std::vector<Position> places;
+		/// Index into QuestPlaces::doors: must be open first.
+		std::optional<uint32_t> door;
+		/// Doors of this quest that stand at no chest.
+		std::vector<uint32_t> maybe_doors;
+		bool certain = true;
+	};
+
+	struct QuestRow {
+		std::vector<uint32_t> numbers;
+		std::vector<uint32_t> steps;
+		std::string name;
+	};
+
+	struct Quest {
+		std::vector<uint32_t> numbers;
+		std::vector<QuestRow> rows;
+		std::vector<uint32_t> steps;
+		/// Doors that ask for one of its numbers.
+		std::vector<uint32_t> doors;
+		/// Items one step gives and another takes, asks for or uses.
+		std::set<uint32_t> items;
+		std::string name;
+		bool hidden = false;
+	};
+
+	/// What the user changed by hand.
+	struct Corrections {
+		/// For the quest that holds this number.
+		struct QuestName {
+			uint32_t number = 0;
+			std::string name;
+			bool hidden = false;
+		};
+		struct Row {
+			std::vector<uint32_t> numbers;
+			std::string name;
+		};
+		struct DoorLink {
+			Position door;
+			Position chest;
+		};
+		std::vector<QuestName> quests;
+		std::vector<Row> rows;
+		std::vector<std::vector<uint32_t>> together;
+		/// Each list becomes a group of its own, before anything is put together.
+		std::vector<std::vector<uint32_t>> apart;
+		/// Of the open map.
+		std::vector<DoorLink> doors;
+	};
+
+	struct QuestBook {
+		NpcSet npcs;
+		ScriptSet scripts;
+		QuestPlaces places;
+		std::vector<Step> steps;
+		/// By their lowest number.
+		std::vector<Quest> quests;
+		/// Steps that belong to no quest, because nothing else has to do with the number of the chest.
+		std::vector<uint32_t> single_chests;
+		/// The NPCs that use a file of shared answers.
+		std::map<std::string, std::vector<std::string>> catalog_users;
+	};
+
+	[[nodiscard]] QuestBook BuildQuestBook(NpcSet npcs, ScriptSet scripts, QuestPlaces places, const Corrections& corrections);
+	/// The quest that holds the number, or nullptr.
+	[[nodiscard]] const Quest* QuestOf(const QuestBook& book, uint32_t number);
+
+} // namespace rme::quest
+
+#endif // RME_QUEST_QUEST_GRAPH_H_

@@ -94,6 +94,44 @@ namespace rme::quest::samples {
 		);
 	}
 
+	/// Conditions and actions of a rule.
+	inline std::string words(const std::string& word) {
+		return std::format("{{ words = {{ \"{}\" }} }},", word);
+	}
+	inline std::string topic(int number) {
+		return std::format("{{ expr = {{ session = \"topic\" }}, op = \"=\", rhs = {} }},", number);
+	}
+	inline std::string asks(int number, const std::string& op, int value) {
+		return std::format("{{ expr = {{ questValue = {} }}, op = \"{}\", rhs = {} }},", number, op, value);
+	}
+	inline std::string has(int item) {
+		return std::format("{{ expr = {{ count = {} }}, op = \">=\", rhs = 1 }},", item);
+	}
+	inline std::string sets(int number, int value) {
+		return std::format("{{ setQuestValue = {{ id = {}, value = {} }} }},", number, value);
+	}
+	inline std::string setsTopic(int number) {
+		return std::format("{{ set = {{ var = \"topic\", value = {} }} }},", number);
+	}
+	inline std::string setsType(int item) {
+		return std::format("{{ set = {{ var = \"type\", value = {} }} }},", item);
+	}
+	inline std::string gives(const std::string& item) {
+		return std::format("{{ create = {{ item = {}, count = 1 }} }},", item);
+	}
+	inline std::string takes(const std::string& item) {
+		return std::format("{{ delete = {{ item = {}, count = 1 }} }},", item);
+	}
+	inline const std::string OF_TYPE = "{ session = \"type\" }";
+
+	/// One entry of a chest table, inside "local chests = { … }".
+	inline std::string chest(int action_id, int number, int item) {
+		return std::format("[{}] = {{ storageValue = {}, item = {{ id = {}, count = 1 }} }},\n", action_id, number, item);
+	}
+	inline std::string chestTable(const std::string& chests) {
+		return "local chests = {\n" + chests + "}\n";
+	}
+
 	/// One entry of a list of rules.
 	inline std::string rule(const std::string& when, const std::string& actions) {
 		return std::format("{{ when = {{ {} }}, actions = {{ {} }} }},\n", when, actions);

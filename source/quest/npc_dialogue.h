@@ -94,6 +94,10 @@ namespace rme::quest {
 		Expr value;
 	};
 
+	/// False when it, or a part of it, cannot be read or runs code.
+	[[nodiscard]] bool IsReadable(const Condition& condition);
+	[[nodiscard]] bool IsReadable(const NpcAction& action);
+
 	struct NpcRule {
 		SourceRef where;
 		/// The shared answers it comes from, or empty.

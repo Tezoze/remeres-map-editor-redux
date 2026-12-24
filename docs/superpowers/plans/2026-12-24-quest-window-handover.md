@@ -25,8 +25,8 @@ Branch `feature/quest-window`, cut from `feature/tfs-rust-maps` at `5ee696ae`.
 | 3 What NPCs say | done: `test_lua_statements`, `test_npc_dialogue`, real files read without a problem (0.2 s) |
 | 4 Which answer an NPC picks | done: `test_npc_answer` |
 | 5 Chests, scripts and places | done: `test_quest_scripts`, `test_map_quest_places`; every quest value in the real scripts is accounted for |
-| 6 Steps, quests and rows | next |
-| 7 The pretend player, and the first look | open |
+| 6 Steps, quests and rows | done: `test_quest_graph` |
+| 7 The pretend player, and the first look | next |
 | 8 Names and corrections | open |
 | 9 Boxes, words and places | open |
 | 10 The window | open |
@@ -56,6 +56,11 @@ The Python prototype of the plan's rules, made by the plan reviewer, is in `.sup
 - Task 5: a quest value read outside a condition makes its branch uncertain. An `else` turns round every arm before it when each is one test, and an early `return` behind one readable test counts as the opposite test for what follows. Cost if wrong: a branch shown with a condition too many.
 - Task 5: `FindQuestPlaces` takes `Map&`, because a map cannot be walked through as const. It changes nothing.
 - Task 5: tests on real files are tagged `[.][real]`, so they do not run by default, and are registered as `<test>_real`.
+- Task 6: new file `npc_links`: what each rule asks and does, and which rule leads to which by topic. Task 7 needs it too.
+- Task 6: no type `NumberSet`; `NumberAssignment` of the scripts says the same. `Step` also has `needs_items`.
+- Task 6: `single_chests` holds steps, so a single chest can be shown like any other step. A chest whose number something else changes as well is part of a quest, even when the quest has only that number.
+- Task 6: a door that asks for the number of the chest itself does not guard it: it can only open afterwards.
+- Task 6: a number that is only asked for, and belongs to no quest that changes something, makes no quest. The checks of step 2 will list such numbers.
 
 ## Notes for the next task
 

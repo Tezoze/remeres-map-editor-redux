@@ -274,30 +274,6 @@ namespace rme::quest {
 			}
 		};
 
-		bool isReadable(const Expr& expr) {
-			return expr.kind != Expr::Kind::Unknown && std::ranges::all_of(expr.parts, isReadable);
-		}
-
-		bool isReadable(const NpcAction& action) {
-			using Kind = NpcAction::Kind;
-			switch (action.kind) {
-				case Kind::Unknown:
-					return false;
-				case Kind::Other:
-					return action.name != "custom";
-				case Kind::Set:
-				case Kind::CreateMoney:
-				case Kind::DeleteMoney:
-					return isReadable(action.value);
-				case Kind::Create:
-				case Kind::Delete:
-				case Kind::SetQuestValue:
-					return isReadable(action.target) && isReadable(action.value);
-				default:
-					return true;
-			}
-		}
-
 		void changeItem(AnswerEffect& effect, const NpcAction& action, const Evaluator& evaluator, const std::set<uint32_t>& quest_items) {
 			const auto item = evaluator.value(action.target);
 			const auto amount = evaluator.value(action.value);
@@ -419,7 +395,7 @@ namespace rme::quest {
 		}
 		if (sure.best) {
 			sure.best->certain = guess.best->rule == sure.best->rule
-				&& std::ranges::all_of(EffectiveActions(npc, sure.best->rule), [](const NpcAction* action) { return isReadable(*action); });
+				&& std::ranges::all_of(EffectiveActions(npc, sure.best->rule), [](const NpcAction* action) { return IsReadable(*action); });
 		}
 		return sure.best;
 	}
