@@ -21,7 +21,7 @@ For whoever continues this work. Updated in the commit of every task.
 
 Step 1 of the design, the quest window, is finished: ten tasks, reviewed, approved, committed locally, nothing pushed.
 
-1. **The user tries the window** (Map > Quests...) on the real map and says what to change. Naming quests there creates `data/editor/quests.json` in the server folder.
+1. **The user tries the window** (Map > Quests...) on the real map and says what to change. The 34 quests of 7.72 have names in `data/editor/quests.json` of the server folder since 24 December 2026, and four of them were put together from parts, which leaves 25. The 8.60 ones from newer NPCs still have numbers.
    Still open: Windows, a normal desktop, scaling above 100 %, "Open file" with a real program.
 2. **The user decides about the branch**: keep it, merge it into `feature/tfs-rust-maps`, or push it and open a pull request. Not answered yet. Do none of these unasked.
 3. **Write the plan for step 2, playing and checks.** No plan exists yet, and AGENTS.md wants it approved before any code. The design is approved: rules 4 to 6 in [the design](../specs/2026-12-24-quest-flow-design.md). Its parts:
@@ -32,6 +32,8 @@ Step 1 of the design, the quest window, is finished: ten tasks, reviewed, approv
      and lines that hide no quest value come last: the blessing prices of Edala, Eremo, Humphrey, Norf and Pydar, the trades of Ruprecht, `ceremonial_mask.lua`.
      Henricus hides quest values (his reward list and a named number), so he stays on top.
    - *Teleporters* (same request). `teleporters_772.lua` takes the quest number from its table: `quest = {259, 0}` at 33178, 32664, 15. Read such entries, so that this step appears in quest 259.
+   - *Talks that go on after a step.* A move ends at the first answer that changes a quest value. The Riddler sets 212 = 1 and asks on in the same talk, so 33 steps of the Paradox Tower are shown as not reached although a player can do them.
+     The pretend player must be able to keep talking. Joined with its rewards, the quest also says "search stopped".
    To settle in the plan: where the buttons and the list of findings go in the window, and which part comes first.
 4. **Later: step 3, quest files.** One file per quest that the server reads too. It changes the server, so it needs its own approved plan. See "Step 3 in outline" in the design.
 
