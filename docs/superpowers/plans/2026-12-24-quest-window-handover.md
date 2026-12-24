@@ -21,8 +21,8 @@ Branch `feature/quest-window`, cut from `feature/tfs-rust-maps` at `5ee696ae`.
 | Task | State |
 |---|---|
 | 1 Read Lua as text | done: `test_lua_reader` |
-| 2 The files the server reads | next |
-| 3 What NPCs say | open |
+| 2 The files the server reads | done: `test_server_files` |
+| 3 What NPCs say | next |
 | 4 Which answer an NPC picks | open |
 | 5 Chests, scripts and places | open |
 | 6 Steps, quests and rows | open |

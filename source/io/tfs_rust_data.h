@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -52,6 +53,9 @@ namespace rme::tfs_rust {
 		std::string_view header_name,
 		const std::function<bool(const std::string&)>& exists
 	);
+
+	/// The folders below versions/ that a version reads, the most specific last. The same chains as in the server (data_paths.rs).
+	[[nodiscard]] std::span<const uint32_t> VersionChain(uint32_t rules_version);
 
 	/// The item changes on top of items.ron that exist, in the order they are applied.
 	[[nodiscard]] std::vector<std::filesystem::path> ItemOverlays(const DataRoot& data, uint32_t rules_version);

@@ -5,7 +5,6 @@
 #include "io/tfs_rust_data.h"
 
 #include <algorithm>
-#include <span>
 #include <string>
 #include <system_error>
 
@@ -18,8 +17,11 @@ namespace {
 		return fs::is_regular_file(folder / "items" / "items.ron", ec);
 	}
 
-	/// The same chains as in the server (data_paths.rs), with the most specific last.
-	std::span<const uint32_t> versionChain(uint32_t rules_version) {
+} // namespace
+
+namespace rme::tfs_rust {
+
+	std::span<const uint32_t> VersionChain(uint32_t rules_version) {
 		static constexpr uint32_t V740[] = {740};
 		static constexpr uint32_t V800[] = {800};
 		static constexpr uint32_t V860[] = {800, 860};
@@ -34,10 +36,6 @@ namespace {
 				return {};
 		}
 	}
-
-} // namespace
-
-namespace rme::tfs_rust {
 
 	std::optional<DataRoot> FindDataRoot(const fs::path& map_file) {
 		if (map_file.empty()) {
@@ -101,7 +99,7 @@ namespace rme::tfs_rust {
 				overlays.push_back(std::move(file));
 			}
 		};
-		for (const uint32_t version : versionChain(rules_version)) {
+		for (const uint32_t version : VersionChain(rules_version)) {
 			add(data.root / "versions" / std::to_string(version));
 		}
 		if (data.own) {

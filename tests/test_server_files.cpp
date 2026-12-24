@@ -1,0 +1,185 @@
+#include "quest/server_files.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <vector>
+
+namespace fs = std::filesystem;
+using namespace rme::quest;
+
+namespace {
+
+	class ServerTree {
+	public:
+		fs::path data = fs::temp_directory_path()
+			/ std::format("rme-server-files-{}", std::chrono::steady_clock::now().time_since_epoch().count()) / "data";
+
+		ServerTree() {
+			fs::create_directories(data);
+		}
+		~ServerTree() {
+			std::error_code ec;
+			fs::remove_all(data.parent_path(), ec);
+		}
+		ServerTree(const ServerTree&) = delete;
+		ServerTree& operator=(const ServerTree&) = delete;
+
+		void write(const std::string& relative, std::string_view text = "") const {
+			fs::create_directories((data / relative).parent_path());
+			std::ofstream(data / relative, std::ios::binary) << text;
+		}
+	};
+
+	std::vector<std::string> names(const std::vector<ServerFile>& files) {
+		std::vector<std::string> all;
+		for (const ServerFile& file : files) {
+			all.push_back(file.relative);
+		}
+		return all;
+	}
+
+	std::optional<uint32_t> layerOf(const std::vector<ServerFile>& files, std::string_view relative) {
+		const auto found = std::ranges::find(files, relative, &ServerFile::relative);
+		return found == files.end() ? std::nullopt : std::optional(found->layer);
+	}
+
+	using Names = std::vector<std::string>;
+
+} // namespace
+
+TEST_CASE("newer_layer_wins", "[quest]") {
+	const ServerTree tree;
+	for (const char* layer : {"", "versions/800/", "versions/860/"}) {
+		tree.write(std::string(layer) + "npc/scripts/kroox.lua");
+	}
+	tree.write("npc/scripts/lokur.lua");
+	tree.write("versions/800/npc/scripts/lokur.lua");
+	tree.write("npc/scripts/kevin.lua");
+
+	const ServerFiles newest = ListServerFiles(tree.data, 860);
+	CHECK(newest.version == 860);
+	CHECK(layerOf(newest.npcs, "npc/scripts/kroox.lua") == 860);
+	CHECK(layerOf(newest.npcs, "npc/scripts/lokur.lua") == 800);
+	CHECK(layerOf(newest.npcs, "npc/scripts/kevin.lua") == 0);
+	REQUIRE(newest.npcs.size() == 3);
+	CHECK(newest.npcs[1].path == tree.data / "versions/860/npc/scripts/kroox.lua");
+
+	for (const uint32_t version : {772U, 740U}) {
+		const ServerFiles base = ListServerFiles(tree.data, version);
+		CHECK(base.npcs.size() == 3);
+		CHECK(layerOf(base.npcs, "npc/scripts/kroox.lua") == 0);
+	}
+}
+
+TEST_CASE("removed_file_is_gone", "[quest]") {
+	const ServerTree tree;
+	for (const char* name :
+		 {"scripts/spells/a.lua", "scripts/spells/old/b.lua", "scripts/spells/older.lua", "scripts/spells/c.lua", "npc/catalogs/x.lua"}) {
+		tree.write(name);
+	}
+	tree.write(
+		"versions/800/removed.txt",
+		"\xEF\xBB\xBF# scripts/spells/older.lua\r\n./scripts/spells/a.lua # 8.0\r\nscripts/spells/old/\n "
+		"scripts/spells/c.lua\nnpc/catalogs/x.lua\n"
+	);
+	tree.write("versions/860/scripts/spells/c.lua");
+
+	const ServerFiles files = ListServerFiles(tree.data, 860);
+	CHECK(names(files.scripts) == Names{"scripts/spells/c.lua", "scripts/spells/older.lua"});
+	CHECK(layerOf(files.scripts, "scripts/spells/c.lua") == 860);
+	CHECK(files.catalogs.empty());
+	CHECK(ListServerFiles(tree.data, 800).scripts.size() == 1);
+	CHECK(ListServerFiles(tree.data, 772).scripts.size() == 4);
+}
+
+TEST_CASE("switched_off_and_subfolders", "[quest]") {
+	const ServerTree tree;
+	for (const char* name :
+		 {"npc/scripts/#old.lua",
+		  "npc/scripts/a/b.lua",
+		  "npc/scripts/notes.txt",
+		  "npc/scripts/.git/x.lua",
+		  "npc/catalogs/a/b.lua",
+		  "npc/lib/npc.lua",
+		  "scripts/functions.lua",
+		  "scripts/other/x.lua",
+		  "scripts/weapons/wands.lua",
+		  "scripts/weapons/a/x.lua",
+		  "scripts/actions/map/quests.lua",
+		  "scripts/lib/a/x.lua"}) {
+		tree.write(name);
+	}
+	const ServerFiles files = ListServerFiles(tree.data, 772);
+	CHECK(names(files.npcs) == Names{"npc/scripts/a/b.lua"});
+	CHECK(files.catalogs.empty());
+	CHECK(
+		names(files.scripts)
+		== Names{"scripts/actions/map/quests.lua", "scripts/functions.lua", "scripts/lib/a/x.lua", "scripts/weapons/wands.lua"}
+	);
+}
+
+TEST_CASE("catalog_names", "[quest]") {
+	const ServerTree tree;
+	tree.write("npc/catalogs/gen_bank.lua");
+	tree.write("versions/860/npc/catalogs/gen_bank.lua");
+	const ServerFiles files = ListServerFiles(tree.data, 860);
+	REQUIRE(files.catalogs.size() == 1);
+	REQUIRE(files.catalogs.contains("gen-bank"));
+	CHECK(files.catalogs.at("gen-bank").layer == 860);
+	CHECK(files.catalogs.at("gen-bank").relative == "npc/catalogs/gen_bank.lua");
+}
+
+TEST_CASE("sorted_by_path", "[quest]") {
+	const ServerTree tree;
+	tree.write("versions/860/npc/scripts/a.lua");
+	tree.write("npc/scripts/b.lua");
+	tree.write("versions/800/npc/scripts/c.lua");
+	tree.write("npc/scripts/d.lua");
+	CHECK(
+		names(ListServerFiles(tree.data, 860).npcs)
+		== Names{"npc/scripts/a.lua", "npc/scripts/b.lua", "npc/scripts/c.lua", "npc/scripts/d.lua"}
+	);
+	CHECK(ListServerFiles(tree.data / "nowhere", 860).npcs.empty());
+}
+
+TEST_CASE("config_version", "[quest]") {
+	CHECK(ConfiguredVersion("clientVersion = 860") == 860);
+	CHECK(ConfiguredVersion("mechanicsVersion = 740\nclientVersion = 772") == 740);
+	CHECK(ConfiguredVersion("clientVersion = 860\n-- mechanicsVersion = 740\n") == 860);
+	CHECK(ConfiguredVersion("clientVersion = 860\n--[[ \nmechanicsVersion = 740 ]]\n") == 860);
+	CHECK(ConfiguredVersion("clientVersion = 772\nclientVersion = 860") == 860);
+	CHECK(ConfiguredVersion("text = \"clientVersion = 860\"") == 1098);
+	CHECK(ConfiguredVersion("") == 1098);
+	CHECK(ConfiguredVersion("clientVersion = 860\nx = \"open") == 1098);
+}
+
+TEST_CASE("start_version", "[quest]") {
+	const ServerTree tree;
+	CHECK(StartVersion(tree.data) == 772);
+	tree.write("../config.lua", "clientVersion = 860\n");
+	CHECK(StartVersion(tree.data) == 860);
+	tree.write("../config.lua", "clientVersion = 1098\n");
+	CHECK(StartVersion(tree.data) == 772);
+}
+
+TEST_CASE("version_choices", "[quest]") {
+	std::vector<uint32_t> all;
+	std::vector<uint32_t> exact;
+	for (const VersionChoice& choice : VersionChoices()) {
+		all.push_back(choice.version);
+		if (choice.exact) {
+			exact.push_back(choice.version);
+		}
+	}
+	CHECK(all == std::vector<uint32_t>{740, 772, 800, 860});
+	CHECK(exact == std::vector<uint32_t>{772, 860});
+}

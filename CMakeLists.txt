@@ -382,6 +382,15 @@ rme_add_catch2_test(test_tfs_rust_data tests/test_tfs_rust_data.cpp source/io/tf
 # --- Unit tests for reading the Lua files of a TFS-RUST server as text ---
 rme_add_catch2_test(test_lua_reader tests/test_lua_reader.cpp source/quest/lua_reader.cpp)
 
+# --- Unit tests for the list of files a TFS-RUST server reads ---
+rme_add_catch2_test(
+	test_server_files
+	tests/test_server_files.cpp
+	source/quest/server_files.cpp
+	source/quest/lua_reader.cpp
+	source/io/tfs_rust_data.cpp
+)
+
 # --- Unit tests for the size of a house in the file of a TFS-RUST map ---
 rme_add_catch2_test(test_house_size tests/test_house_size.cpp)
 
