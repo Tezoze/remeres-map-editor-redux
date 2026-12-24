@@ -158,6 +158,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/io/tfs_rust_data.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/lua_reader.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/lua_statements.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/npc_answer.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_dialogue.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/server_files.h
     ${CMAKE_CURRENT_LIST_DIR}/io/xml_file_loader.h
@@ -715,6 +716,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/io/tfs_rust_data.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/lua_reader.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/lua_statements.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/npc_answer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_dialogue.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/server_files.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/xml_file_loader.cpp

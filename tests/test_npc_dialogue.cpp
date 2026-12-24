@@ -1,4 +1,5 @@
 #include "quest/npc_dialogue.h"
+#include "support/quest_samples.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -10,7 +11,6 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
-#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -19,39 +19,9 @@
 
 namespace fs = std::filesystem;
 using namespace rme::quest;
+using rme::quest::samples::Server;
 
 namespace {
-
-	/// A server folder that exists only in memory.
-	class Server {
-	public:
-		void npc(const std::string& name, std::string text) {
-			files_.npcs.push_back({.path = name, .relative = "npc/scripts/" + name, .layer = 0});
-			texts_[name] = std::move(text);
-		}
-		void catalog(const std::string& key, std::string text) {
-			files_.catalogs[key] = {.path = key, .relative = "npc/catalogs/" + key + ".lua", .layer = 0};
-			texts_[key] = std::move(text);
-		}
-		[[nodiscard]] NpcSet read() const {
-			return ReadNpcs(
-				files_,
-				[this](const fs::path& path) {
-					const auto found = texts_.find(path.string());
-					return found == texts_.end() ? std::nullopt : std::optional(found->second);
-				},
-				{}
-			);
-		}
-		[[nodiscard]] std::string cut(const NpcSet& set, const SourceRef& where) const {
-			const std::string& text = texts_.at(set.files.at(where.file).path.string());
-			return text.substr(where.place.begin, where.place.end - where.place.begin);
-		}
-
-	private:
-		ServerFiles files_;
-		std::map<std::string, std::string> texts_;
-	};
 
 	std::string dialogue(const std::string& rules) {
 		return "local npc = NpcType(\"Kevin\")\nnpc:health(100)\nnpc:dialogue(NpcDialogue({ policy = \"per_player\", rules = {\n" + rules
@@ -63,8 +33,8 @@ namespace {
 		NpcSet set;
 		explicit OneRule(const std::string& when, const std::string& actions) {
 			Server server;
-			server.npc("kevin.lua", dialogue("{ line = 5, when = { " + when + " }, actions = { " + actions + " } },"));
-			set = server.read();
+			server.npcFile("kevin.lua", dialogue("{ line = 5, when = { " + when + " }, actions = { " + actions + " } },"));
+			set = ReadNpcs(server.files(), server.reader(), {});
 			REQUIRE(set.problems.empty());
 			REQUIRE(set.npcs.size() == 1);
 			REQUIRE(set.npcs[0].rules.size() == 1);
@@ -97,7 +67,7 @@ namespace {
 
 TEST_CASE("reads_a_whole_dialogue", "[npc]") {
 	Server server;
-	server.npc(
+	server.npcFile(
 		"kevin.lua",
 		dialogue(
 			"{ when = { { situation = \"address\" }, { words = { \"hi$\" } }, { select = true } },\n"
@@ -110,7 +80,7 @@ TEST_CASE("reads_a_whole_dialogue", "[npc]") {
 			"    { teleport = { x = 1, y = 2, z = 3 } }, { effectMe = 13 }, { idle = true }, { nop = true } } },"
 		)
 	);
-	const NpcSet set = server.read();
+	const NpcSet set = ReadNpcs(server.files(), server.reader(), {});
 	REQUIRE(set.problems.empty());
 	REQUIRE(set.npcs.size() == 1);
 	const NpcScript& npc = set.npcs[0];
@@ -219,14 +189,14 @@ TEST_CASE("reads_every_expression", "[npc]") {
 TEST_CASE("puts_shared_answers_in_place", "[npc]") {
 	Server server;
 	const auto rule = [](const std::string& word) { return "{ when = { { words = { \"" + word + "\" } } }, actions = {} },\n"; };
-	server.catalog("gen-bank", "return {\n" + rule("balance") + rule("deposit") + "}\n");
-	server.npc(
+	server.catalogFile("gen-bank", "return {\n" + rule("balance") + rule("deposit") + "}\n");
+	server.npcFile(
 		"suzy.lua",
 		"local npc = NpcType(\"Suzy\")\nlocal rules = {}\nNpcAppendRules(rules, {\n" + rule("name")
 			+ "})\nNpcAppendRules(rules, NpcCatalogs[\"gen-bank\"])\nNpcAppendRules(rules, {\n" + rule("bye")
 			+ "})\nnpc:dialogue(NpcDialogue({ policy = \"per_player\", rules = rules }))\n"
 	);
-	const NpcSet set = server.read();
+	const NpcSet set = ReadNpcs(server.files(), server.reader(), {});
 	REQUIRE(set.problems.empty());
 	REQUIRE(set.npcs.size() == 1);
 	const NpcScript& suzy = set.npcs[0];
@@ -277,7 +247,7 @@ TEST_CASE("function_in_a_value", "[npc]") {
 
 TEST_CASE("code_in_a_rule_is_listed", "[npc]") {
 	Server server;
-	server.npc(
+	server.npcFile(
 		"henricus.lua",
 		"local DONE = 8200\nlocal npc = NpcType(\"Henricus\")\nlocal give = { { say = \"x\" } }\n"
 		"for _, id in ipairs({ 101 }) do give[#give + 1] = { setQuestValue = { id = id, value = 1 } } end\n"
@@ -287,7 +257,7 @@ TEST_CASE("code_in_a_rule_is_listed", "[npc]") {
 		"{ when = { { expr = { questValue = 5 }, op = \">\", rhs = DONE } }, actions = give },\n"
 		"} }))\n"
 	);
-	const NpcSet set = server.read();
+	const NpcSet set = ReadNpcs(server.files(), server.reader(), {});
 	REQUIRE(set.npcs.size() == 1);
 	const NpcScript& npc = set.npcs[0];
 	REQUIRE(npc.rules.size() == 3);
@@ -301,12 +271,12 @@ TEST_CASE("code_in_a_rule_is_listed", "[npc]") {
 		lines.push_back(where.place.line);
 	}
 	CHECK(lines == std::vector<uint32_t>{7, 8, 8});
-	CHECK(server.cut(set, npc.unreadable[2]) == "give");
+	CHECK(server.cut(set.files[npc.unreadable[2].file], npc.unreadable[2].place) == "give");
 }
 
 TEST_CASE("rules_from_a_loop_are_listed", "[npc]") {
 	Server server;
-	server.npc(
+	server.npcFile(
 		"eremo.lua",
 		"local npc = NpcType(\"Eremo\")\nlocal rules = { { when = {}, actions = {} } }\n"
 		"for i = 1, 2 do\n\tNpcAppendRules(rules, { { when = {}, actions = {} } })\nend\n"
@@ -314,7 +284,7 @@ TEST_CASE("rules_from_a_loop_are_listed", "[npc]") {
 		"NpcAppendRules(rules, { { when = {}, actions = {} }, extra })\nNpcAppendRules(rules, makeRules())\n"
 		"npc:dialogue(NpcDialogue({ rules = rules }))\n"
 	);
-	const NpcSet set = server.read();
+	const NpcSet set = ReadNpcs(server.files(), server.reader(), {});
 	REQUIRE(set.npcs.size() == 1);
 	CHECK(set.npcs[0].rules.size() == 2);
 	std::vector<uint32_t> lines;
@@ -326,13 +296,13 @@ TEST_CASE("rules_from_a_loop_are_listed", "[npc]") {
 
 TEST_CASE("missing_catalog_is_listed", "[npc]") {
 	Server server;
-	server.npc(
+	server.npcFile(
 		"suzy.lua",
 		"local npc = NpcType(\"Suzy\")\nlocal rules = {}\nNpcAppendRules(rules, NpcCatalogs[\"nowhere\"])\n"
 		"npc:dialogue(NpcDialogue({ rules = rules }))\n"
 	);
-	server.npc("tom.lua", "local npc = NpcType(\"Tom\")\nnpc:dialogue(NpcDialogue({ rules = makeRules() }))\n");
-	const NpcSet set = server.read();
+	server.npcFile("tom.lua", "local npc = NpcType(\"Tom\")\nnpc:dialogue(NpcDialogue({ rules = makeRules() }))\n");
+	const NpcSet set = ReadNpcs(server.files(), server.reader(), {});
 	REQUIRE(set.npcs.size() == 2);
 	REQUIRE(set.npcs[0].unreadable.size() == 1);
 	CHECK(set.npcs[0].unreadable[0].place.line == 3);
@@ -342,11 +312,11 @@ TEST_CASE("missing_catalog_is_listed", "[npc]") {
 
 TEST_CASE("broken_file_is_named_and_others_stay", "[npc]") {
 	Server server;
-	server.npc("a.lua", dialogue(""));
-	server.npc("b.lua", "local npc = NpcType(\"Broken\")\nnpc:dialogue(NpcDialogue({\n\trules = {\n\t\t{ when = {");
-	server.npc("c.lua", dialogue(""));
-	server.npc("d.lua", "local x = 1\n");
-	const NpcSet set = server.read();
+	server.npcFile("a.lua", dialogue(""));
+	server.npcFile("b.lua", "local npc = NpcType(\"Broken\")\nnpc:dialogue(NpcDialogue({\n\trules = {\n\t\t{ when = {");
+	server.npcFile("c.lua", dialogue(""));
+	server.npcFile("d.lua", "local x = 1\n");
+	const NpcSet set = ReadNpcs(server.files(), server.reader(), {});
 	CHECK(set.npcs.size() == 2);
 	REQUIRE(set.problems.size() == 2);
 	CHECK(set.files[set.problems[0].file].relative == "npc/scripts/b.lua");

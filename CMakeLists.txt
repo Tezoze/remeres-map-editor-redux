@@ -401,11 +401,19 @@ set(RME_QUEST_FILE_SOURCES
 )
 add_executable(test_npc_dialogue tests/test_npc_dialogue.cpp source/quest/npc_dialogue.cpp ${RME_QUEST_FILE_SOURCES})
 target_link_libraries(test_npc_dialogue PRIVATE Catch2::Catch2WithMain)
-target_include_directories(test_npc_dialogue PRIVATE source)
+target_include_directories(test_npc_dialogue PRIVATE source tests)
 set_target_properties(test_npc_dialogue PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
 add_test(NAME test_npc_dialogue COMMAND test_npc_dialogue "~[real]")
 add_test(NAME test_npc_dialogue_real COMMAND test_npc_dialogue "[real]")
 set_tests_properties(test_npc_dialogue_real PROPERTIES SKIP_RETURN_CODE 4)
+rme_add_catch2_test(
+	test_npc_answer
+	tests/test_npc_answer.cpp
+	source/quest/npc_answer.cpp
+	source/quest/npc_dialogue.cpp
+	${RME_QUEST_FILE_SOURCES}
+)
+target_include_directories(test_npc_answer PRIVATE tests)
 
 # --- Unit tests for the size of a house in the file of a TFS-RUST map ---
 rme_add_catch2_test(test_house_size tests/test_house_size.cpp)
