@@ -47,10 +47,10 @@ namespace {
 		return set.branches[0];
 	}
 
-	std::vector<uint32_t> lines(const std::vector<SourceRef>& places) {
+	std::vector<uint32_t> lines(const std::vector<Unread>& unreadable) {
 		std::vector<uint32_t> all;
-		for (const SourceRef& where : places) {
-			all.push_back(where.place.line);
+		for (const Unread& unread : unreadable) {
+			all.push_back(unread.where.place.line);
 		}
 		return all;
 	}
@@ -414,7 +414,7 @@ TEST_CASE("scripts_are_accounted_for", "[.][real]") {
 					setters += entry ? 0 : branch.sets.size();
 				}
 			}
-			for (const SourceRef& where : set.unreadable) {
+			for (const auto& [where, kind, hides_quest] : set.unreadable) {
 				if (where.file == file) {
 					covered.push_back(where.place);
 				}
@@ -453,7 +453,7 @@ TEST_CASE("scripts_are_accounted_for", "[.][real]") {
 				std::cout << std::format("  uncertain {}:{}\n", set.files[branch.where.file].relative, branch.where.place.line);
 			}
 		}
-		for (const SourceRef& where : set.unreadable) {
+		for (const auto& [where, kind, hides_quest] : set.unreadable) {
 			std::cout << std::format("  unreadable {}:{}\n", set.files[where.file].relative, where.place.line);
 		}
 	}
@@ -627,4 +627,32 @@ TEST_CASE("field_in_two_tables_is_unreadable", "[script]") {
 	const ScriptSet set = scriptsOf(teleporters(TWO_TELEPORTERS + "local others = {\n [key(1, 2, 3)] = {quest = {260, 1}},\n}\n"));
 	CHECK(set.branches.empty());
 	CHECK(set.unreadable.size() == 1);
+}
+
+TEST_CASE("number_is_calculated", "[script]") {
+	const auto unread = [](const std::string& body) {
+		const ScriptSet set = scriptsOf("local ids = { 7, 8 }\n" + onUse("id(1)", body));
+		REQUIRE(set.unreadable.size() == 1);
+		return set.unreadable[0];
+	};
+	const Unread sets = unread("player:setStorageValue(ids[1], 1)");
+	CHECK(sets.kind == Unread::Kind::Number);
+	CHECK(sets.hides_quest);
+	for (const std::string ask : {"local a = player:getStorageValue(ids[1])", "if player:getStorageValue(ids[1]) == 1 then x() end"}) {
+		CHECK(unread(ask).kind == Unread::Kind::Number);
+		CHECK_FALSE(unread(ask).hides_quest);
+	}
+	const Unread after = unread("if os.time() > x then\n return true\nend\nplayer:setStorageValue(5, 1)");
+	CHECK(after.kind == Unread::Kind::AfterCondition);
+	CHECK(after.hides_quest);
+
+	// Any number of the file may be the one.
+	const ScriptSet set = scriptsOf("local ids = { 7, 8, 8, 0 }\n" + onUse("id(1)", "player:setStorageValue(ids[1], 1)"));
+	std::set<uint32_t> numbers;
+	for (const UnreadSet& one : set.unread_sets) {
+		CHECK_FALSE(one.value);
+		CHECK(numbers.insert(one.number).second);
+	}
+	CHECK(numbers == std::set<uint32_t>{1, 7, 8});
+	CHECK(scriptsOf(onUse("id(1)", "local a = player:getStorageValue(ids[1])")).unread_sets.empty());
 }

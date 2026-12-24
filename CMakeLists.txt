@@ -394,6 +394,7 @@ rme_add_catch2_test(
 
 # --- Unit tests for the parts of the quest window; "[real]" needs a server folder in RME_TFS_DATA (docs/editor/reading-server-files.md) ---
 set(RME_QUEST_SOURCES
+	source/quest/lua_code.cpp
 	source/quest/lua_reader.cpp
 	source/quest/lua_statements.cpp
 	source/quest/npc_answer.cpp

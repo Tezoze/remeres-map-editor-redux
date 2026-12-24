@@ -61,6 +61,7 @@ Branch `feature/quest-window`, cut from `feature/tfs-rust-maps` at `5ee696ae`. A
 |---|---|
 | 1 Talks that go on after a step | done: `test_quest_walk`, `test_quest_flow`, `test_quest_words`, `riddler_talks_on` |
 | 2 Named numbers and teleporter tables | done: `test_npc_dialogue`, `test_quest_scripts`, `teleporter_belongs_to_its_quest` |
+| 3 Why something cannot be read | done: `test_npc_dialogue`, `test_quest_scripts`, `test_quest_words`; the lists of both versions are in the report |
 
 ## How to run it
 
@@ -132,6 +133,10 @@ The Python prototype of the plan's rules, made by the plan reviewer, is in `.sup
 - Task 1, differences in the reports: the boxes of the four quests in them are the same. The fourth walk of the Djinns has two moves more, because Baa'leal can be asked on. The third walk of the Explorer Society is another one with the same new steps, because steps nobody was ever offered come first in the search. The quest of 1 says "search stopped".
 - Task 2: names in the shared answers are read as well as in NPC files. A name counts as changed when it stands before a "=" as the key of a table, because the tokens look the same. Cost if wrong: a number shown as unreadable.
 - Task 2: the step of a teleporter keeps the conditions around `setStorageValue`. The one at 33178, 32664, 15 is therefore "see script": only players, not items, set the number. An entry whose numbers cannot be read is listed when others can.
+- Task 3: new file `lua_code` holds what can be said about Lua code without running it. It took the names of numbers from Task 2 out of `npc_dialogue.cpp`, and NPCs and scripts share it.
+- Task 3: missing shared answers always count as hiding a quest value, because nobody can look into them.
+- Task 3: a computed number that is only asked for says "but nothing is set" instead of "no quest value in it", which would be wrong: `ceremonial_mask.lua` asks for one.
+- Task 3: a call that mentions a name counts as changing it, such as `table.insert(give, ...)`, or `on({...}, {...})` for the function `on` of Ruprecht. Cost if wrong: a line stands higher in the list than it has to.
 
 ## What was tried by hand (step 7)
 

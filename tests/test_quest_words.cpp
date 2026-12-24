@@ -251,6 +251,18 @@ TEST_CASE("file_of_a_version_is_named_in_full", "[words]") {
 	CHECK(SourceOf(walked.book, walked.step(1)).name == "versions/860/npc/scripts/Kevin.lua");
 }
 
+namespace {
+
+	std::vector<std::string> gapsOf(const QuestBook& book) {
+		std::vector<std::string> gaps;
+		for (const ReadingGap& gap : ReadingGaps(book)) {
+			gaps.push_back(std::format("{}, line {}: {}", gap.source.name, gap.source.line, gap.text));
+		}
+		return gaps;
+	}
+
+} // namespace
+
 TEST_CASE("gaps_name_file_and_line", "[words]") {
 	QuestBook book;
 	CHECK(ReadingGaps(book).empty());
@@ -258,18 +270,19 @@ TEST_CASE("gaps_name_file_and_line", "[words]") {
 		= {{.path = {}, .relative = "npc/scripts/a.lua", .layer = 0}, {.path = {}, .relative = "npc/scripts/b.lua", .layer = 860}};
 	book.npcs.problems = {{.file = 1, .error = {.message = "a table is not closed", .line = 7}}};
 	NpcScript npc;
-	npc.unreadable = {{.file = 0, .place = {.begin = 0, .end = 1, .line = 3}}};
+	npc.unreadable = {{.where = {.file = 0, .place = {.begin = 0, .end = 1, .line = 3}}, .kind = Unread::Kind::Price}};
 	book.npcs.npcs = {npc};
 	book.scripts.files = {{.path = {}, .relative = "scripts/c.lua", .layer = 0}};
 	book.scripts.problems = {{.file = 0, .error = {.message = "a block is not closed", .line = 2}}};
-	book.scripts.unreadable = {{.file = 0, .place = {.begin = 0, .end = 1, .line = 9}}};
+	book.scripts.unreadable
+		= {{.where = {.file = 0, .place = {.begin = 0, .end = 1, .line = 9}}, .kind = Unread::Kind::Number, .hides_quest = true}};
 	CHECK(
-		ReadingGaps(book)
+		gapsOf(book)
 		== std::vector<std::string>{
-			"versions/860/npc/scripts/b.lua, line 7: a table is not closed",
 			"scripts/c.lua, line 2: a block is not closed",
-			"npc/scripts/a.lua, line 3: cannot be read, see script",
-			"scripts/c.lua, line 9: cannot be read, see script",
+			"versions/860/npc/scripts/b.lua, line 7: a table is not closed",
+			"scripts/c.lua, line 9: the quest number is calculated",
+			"npc/scripts/a.lua, line 3: the price is calculated, no quest value in it",
 		}
 	);
 }
@@ -303,4 +316,39 @@ TEST_CASE("going_on_is_said", "[words]") {
 	CHECK(says(blue, "go on: blue"));
 	CHECK(says(blue, "also possible"));
 	CHECK_FALSE(says(blue, "not reached"));
+}
+
+TEST_CASE("gaps_say_why_and_come_in_order", "[words]") {
+	QuestBook book;
+	book.npcs.files = {{.path = {}, .relative = "b.lua", .layer = 0}, {.path = {}, .relative = "a.lua", .layer = 0}};
+	using Kind = Unread::Kind;
+	const auto unread = [](uint32_t file, uint32_t line, Kind kind, bool hides_quest) {
+		return Unread{.where = {.file = file, .place = {.begin = 0, .end = 1, .line = line}}, .kind = kind, .hides_quest = hides_quest};
+	};
+	NpcScript npc;
+	npc.unreadable = {
+		unread(0, 9, Kind::Answers, true),
+		unread(0, 1, Kind::Price, false),
+		unread(1, 5, Kind::Condition, true),
+		unread(1, 3, Kind::Action, true),
+		unread(1, 7, Kind::Value, false),
+		unread(1, 8, Kind::Number, false),
+		unread(0, 10, Kind::SharedAnswers, true),
+		unread(0, 11, Kind::AfterCondition, true),
+	};
+	// Two NPCs share the same answers.
+	book.npcs.npcs = {npc, npc};
+	CHECK(
+		gapsOf(book)
+		== std::vector<std::string>{
+			"a.lua, line 3: what the answer does cannot be read",
+			"a.lua, line 5: a condition cannot be read",
+			"b.lua, line 9: answers are made by a function",
+			"b.lua, line 10: the shared answers are missing",
+			"b.lua, line 11: it depends on a condition that cannot be read",
+			"a.lua, line 7: a value is calculated, no quest value in it",
+			"a.lua, line 8: the quest number is calculated, but nothing is set",
+			"b.lua, line 1: the price is calculated, no quest value in it",
+		}
+	);
 }

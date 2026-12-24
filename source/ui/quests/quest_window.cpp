@@ -281,7 +281,9 @@ void QuestWindow::onNews() {
 		for (const Quest& quest : book->quests) {
 			search_texts_.push_back(SearchText(*book, quest, itemName));
 		}
-		gaps_ = ReadingGaps(*book);
+		for (const ReadingGap& gap : ReadingGaps(*book)) {
+			gaps_.push_back(std::format("{}, line {}: {}", gap.source.name, gap.source.line, gap.text));
+		}
 		gaps_button_->SetLabel(wxstr(std::format("{} {} cannot be read...", gaps_.size(), gaps_.size() == 1 ? "place" : "places")));
 		gaps_button_->Show(!gaps_.empty());
 		gaps_button_->Enable();

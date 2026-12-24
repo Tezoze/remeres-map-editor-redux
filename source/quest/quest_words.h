@@ -49,8 +49,15 @@ namespace rme::quest {
 	};
 	[[nodiscard]] StepSource SourceOf(const QuestBook& book, uint32_t step);
 
-	/// What the reader could not read, one line for each file or place in it.
-	[[nodiscard]] std::vector<std::string> ReadingGaps(const QuestBook& book);
+	/// Something the reader could not read, and why.
+	struct ReadingGap {
+		StepSource source;
+		std::string text;
+		/// A quest value is part of it, or may be.
+		bool hides_quest = false;
+	};
+	/// Files with a mistake first, then what hides a quest value, then the rest.
+	[[nodiscard]] std::vector<ReadingGap> ReadingGaps(const QuestBook& book);
 
 	struct StepText {
 		std::string title;

@@ -55,6 +55,15 @@ namespace rme::quest::samples {
 			return text + (uncertain == 0 ? "  none\n" : "");
 		}
 
+		/// What could not be read, as the window lists it.
+		[[nodiscard]] std::string gaps() const {
+			std::string text = "\nCannot be read\n";
+			for (const ReadingGap& gap : ReadingGaps(book_)) {
+				text += std::format("  {}:{}: {}\n", gap.source.name, gap.source.line, gap.text);
+			}
+			return text;
+		}
+
 		/// How often each kind of step stands in all quests.
 		[[nodiscard]] std::string kinds() const {
 			std::map<std::string, size_t> counts;

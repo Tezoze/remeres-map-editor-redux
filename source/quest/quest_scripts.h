@@ -75,8 +75,10 @@ namespace rme::quest {
 		std::vector<ScriptChest> chests;
 		std::vector<ScriptBranch> branches;
 		/// Quest values whose number is computed, and code after a condition nobody can read.
-		std::vector<SourceRef> unreadable;
+		std::vector<Unread> unreadable;
 		std::vector<FileProblem> problems;
+		/// Numbers that a script with a computed number may set.
+		std::vector<UnreadSet> unread_sets;
 	};
 
 	[[nodiscard]] ScriptSet ReadScripts(const ServerFiles& files, const ReadFile& read, std::stop_token stop);

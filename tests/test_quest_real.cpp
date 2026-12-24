@@ -335,7 +335,7 @@ TEST_CASE("writes_the_quest_report", "[.][real]") {
 			server.secondsToRead(version),
 			seconds,
 			times
-		) << quests << reporter.kinds();
+		) << quests << reporter.gaps() << reporter.kinds();
 		WARN(std::format("{}: read in {:.1f} s, walked in {:.1f} s\n{}", version, server.secondsToRead(version), seconds, times));
 	}
 }

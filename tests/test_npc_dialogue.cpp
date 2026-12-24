@@ -268,11 +268,11 @@ TEST_CASE("code_in_a_rule_is_listed", "[npc]") {
 	CHECK(npc.rules[2].actions[0].kind == NpcAction::Kind::Unknown);
 	CHECK(npc.rules[2].actions[0].text == "give");
 	std::vector<uint32_t> lines;
-	for (const SourceRef& where : npc.unreadable) {
-		lines.push_back(where.place.line);
+	for (const Unread& unread : npc.unreadable) {
+		lines.push_back(unread.where.place.line);
 	}
 	CHECK(lines == std::vector<uint32_t>{8});
-	CHECK(server.cut(set.files[npc.unreadable[0].file], npc.unreadable[0].place) == "give");
+	CHECK(server.cut(set.files[npc.unreadable[0].where.file], npc.unreadable[0].where.place) == "give");
 }
 
 TEST_CASE("rules_from_a_loop_are_listed", "[npc]") {
@@ -289,8 +289,8 @@ TEST_CASE("rules_from_a_loop_are_listed", "[npc]") {
 	REQUIRE(set.npcs.size() == 1);
 	CHECK(set.npcs[0].rules.size() == 2);
 	std::vector<uint32_t> lines;
-	for (const SourceRef& where : set.npcs[0].unreadable) {
-		lines.push_back(where.place.line);
+	for (const Unread& unread : set.npcs[0].unreadable) {
+		lines.push_back(unread.where.place.line);
 	}
 	CHECK(lines == std::vector<uint32_t>{3, 6, 7, 8, 9});
 }
@@ -306,9 +306,9 @@ TEST_CASE("missing_catalog_is_listed", "[npc]") {
 	const NpcSet set = ReadNpcs(server.files(), server.reader(), {});
 	REQUIRE(set.npcs.size() == 2);
 	REQUIRE(set.npcs[0].unreadable.size() == 1);
-	CHECK(set.npcs[0].unreadable[0].place.line == 3);
+	CHECK(set.npcs[0].unreadable[0].where.place.line == 3);
 	REQUIRE(set.npcs[1].unreadable.size() == 1);
-	CHECK(set.npcs[1].unreadable[0].place.line == 2);
+	CHECK(set.npcs[1].unreadable[0].where.place.line == 2);
 }
 
 TEST_CASE("broken_file_is_named_and_others_stay", "[npc]") {
@@ -371,7 +371,7 @@ TEST_CASE("every_npc_file_is_read", "[.][real]") {
 		}
 		const std::set<std::string> expected = version == 772
 			? std::set<std::string>{}
-			: std::set<std::string>{"Edala", "Eremo", "Henricus", "Humphrey", "Norf", "Pydar", "Ruprecht"};
+			: std::set<std::string>{"Curos", "Edala", "Eremo", "Henricus", "Humphrey", "Norf", "Pydar", "Ruprecht", "Tereban"};
 		CHECK(unreadable == expected);
 	}
 }
@@ -465,4 +465,143 @@ TEST_CASE("changed_name_is_not_a_number", "[npc]") {
 	CHECK(asksDone(done, "local a\nlocal DONE = 8201\n").unreadable.size() == 2);
 	CHECK(asksDone("local DONE = 8200 + 1\n").unreadable.size() == 2);
 	CHECK(asksDone("DONE = 8200\n").unreadable.size() == 2);
+}
+
+namespace {
+
+	const std::string PRICE = "local function blessingPrice(a, b, c)\n return { binary = { op = \"+\", lhs = a, rhs = b } }\nend\n";
+	const std::string SETS_PRICE = "{ set = { var = \"price\", value = blessingPrice(200, 2000, 20000) } }";
+
+	/// The only thing that cannot be read in this file.
+	Unread onlyUnread(const Server& server) {
+		const NpcSet set = server.npcs();
+		REQUIRE(set.npcs.size() == 1);
+		REQUIRE(set.npcs[0].unreadable.size() == 1);
+		return set.npcs[0].unreadable[0];
+	}
+
+	Unread onlyUnread(const std::string& text) {
+		Server server;
+		server.npcFile("kevin.lua", text);
+		return onlyUnread(server);
+	}
+
+	std::string answers(const std::string& actions) {
+		return dialogue("{ when = {}, actions = " + actions + " },");
+	}
+
+	std::set<uint32_t> numbersOf(const std::vector<UnreadSet>& sets) {
+		std::set<uint32_t> numbers;
+		for (const UnreadSet& set : sets) {
+			CHECK_FALSE(set.value);
+			numbers.insert(set.number);
+		}
+		return numbers;
+	}
+
+} // namespace
+
+TEST_CASE("price_is_calculated", "[npc]") {
+	const Unread price = onlyUnread(PRICE + answers("{ " + SETS_PRICE + " }"));
+	CHECK(price.kind == Unread::Kind::Price);
+	CHECK_FALSE(price.hides_quest);
+	CHECK(onlyUnread(answers("{ { deleteMoney = cost() } }")).kind == Unread::Kind::Price);
+	CHECK(onlyUnread(answers("{ { set = { var = \"amount\", value = cost() } } }")).kind == Unread::Kind::Value);
+}
+
+TEST_CASE("price_beside_quest_answers_hides_nothing", "[npc]") {
+	const std::string actions = "{ " + SETS_PRICE + ", { setQuestValue = { id = 101, value = 1 } } }";
+	CHECK_FALSE(onlyUnread(PRICE + answers(actions)).hides_quest);
+	const std::string appended = PRICE + "local npc = NpcType(\"Norf\")\nlocal rules = {}\nNpcAppendRules(rules, { { when = {}, actions = "
+		+ actions + " } })\nnpc:dialogue(NpcDialogue({ rules = rules }))\n";
+	CHECK_FALSE(onlyUnread(appended).hides_quest);
+	// The price itself depends on a quest.
+	CHECK(
+		onlyUnread("local function blessingPrice() return player:getStorageValue(5) end\n" + answers("{ " + SETS_PRICE + " }")).hides_quest
+	);
+}
+
+TEST_CASE("reward_list_filled_by_a_loop", "[npc]") {
+	Server server;
+	server.npcFile(
+		"henricus.lua",
+		"local blessings = { 101, 102, 103, 104, 105 }\nlocal give = { { say = \"x\" } }\n"
+		"for _, id in ipairs(blessings) do give[#give + 1] = { setQuestValue = { id = id, value = 1 } } end\n"
+			+ answers("give")
+	);
+	const Unread give = onlyUnread(server);
+	CHECK(give.kind == Unread::Kind::Action);
+	CHECK(give.hides_quest);
+	const std::set<uint32_t> numbers = numbersOf(server.npcs().unread_sets);
+	for (uint32_t number = 101; number <= 105; ++number) {
+		CHECK(numbers.contains(number));
+	}
+}
+
+TEST_CASE("answers_made_by_a_function", "[npc]") {
+	const auto ruprecht = [](const std::string& actions) {
+		return "local npc = NpcType(\"Ruprecht\")\nlocal rules = {}\nlocal function on(when, actions)\n when[#when + 1] = { select = true "
+			   "}\n"
+			   " NpcAppendRules(rules, { { when = when, actions = actions } })\nend\n"
+			   "on({ { words = { \"yes\" } } }, { "
+			+ actions + " })\nnpc:dialogue(NpcDialogue({ rules = rules }))\n";
+	};
+	const Unread trade = onlyUnread(ruprecht("{ delete = { item = 6526, count = 1 } }"));
+	CHECK(trade.kind == Unread::Kind::Answers);
+	CHECK_FALSE(trade.hides_quest);
+	CHECK(onlyUnread(ruprecht("{ setQuestValue = { id = 5, value = 1 } }")).hides_quest);
+	const Unread inside
+		= onlyUnread("local function make() return { { setQuestValue = { id = 5, value = 1 } } } end\n" + dialogue("make()"));
+	CHECK(inside.kind == Unread::Kind::Answers);
+	CHECK(inside.hides_quest);
+}
+
+TEST_CASE("missing_shared_answers", "[npc]") {
+	const Unread missing = onlyUnread(
+		"local npc = NpcType(\"Suzy\")\nlocal rules = {}\nNpcAppendRules(rules, NpcCatalogs[\"nowhere\"])\n"
+		"npc:dialogue(NpcDialogue({ rules = rules }))\n"
+	);
+	CHECK(missing.kind == Unread::Kind::SharedAnswers);
+	// Nobody can say that there is none.
+	CHECK(missing.hides_quest);
+}
+
+TEST_CASE("number_of_a_quest_value_is_calculated", "[npc]") {
+	const Unread sets = onlyUnread(answers("{ { setQuestValue = { id = pick(), value = 1 } } }"));
+	CHECK(sets.kind == Unread::Kind::Number);
+	CHECK(sets.hides_quest);
+	const Unread asks = onlyUnread(dialogue("{ when = { { expr = { questValue = pick() }, op = \"=\", rhs = 1 } }, actions = {} },"));
+	CHECK(asks.kind == Unread::Kind::Number);
+	CHECK_FALSE(asks.hides_quest);
+}
+
+TEST_CASE("code_in_an_npc_file_sets_a_number", "[npc]") {
+	const auto custom = [](const std::string& code) {
+		Server server;
+		server.npcFile(
+			"barry.lua",
+			"local WAIT = 45\nlocal ids = { 7, 8 }\n" + dialogue("{ when = {}, actions = { { custom = \"setStorageValue\" } } },")
+				+ "npc:onCustomAction(\"setStorageValue\", function(npcRef, player)\n player:setStorageValue(" + code + ")\nend)\n"
+		);
+		return server.npcs();
+	};
+	const NpcSet plain = custom("30224, 6");
+	REQUIRE(plain.unread_sets.size() == 1);
+	CHECK(plain.unread_sets[0].number == 30224);
+	CHECK(plain.unread_sets[0].value == 6);
+	CHECK(plain.unread_sets[0].where.place.line == 10);
+	CHECK(plain.npcs.at(0).unreadable.empty());
+	const NpcSet counter = custom("30224, player:getStorageValue(30224) + 1");
+	REQUIRE(counter.unread_sets.size() == 1);
+	CHECK_FALSE(counter.unread_sets[0].value);
+	CHECK(custom("WAIT, -1").unread_sets.at(0).number == 45);
+	CHECK(custom("WAIT, -1").unread_sets.at(0).value == -1);
+
+	const NpcSet computed = custom("ids[1], 1");
+	REQUIRE(computed.npcs.at(0).unreadable.size() == 1);
+	CHECK(computed.npcs[0].unreadable[0].kind == Unread::Kind::Number);
+	CHECK(computed.npcs[0].unreadable[0].hides_quest);
+	const std::set<uint32_t> numbers = numbersOf(computed.unread_sets);
+	CHECK(numbers.contains(7));
+	CHECK(numbers.contains(8));
 }

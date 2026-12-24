@@ -43,6 +43,36 @@ namespace rme::quest {
 		SourcePlace place;
 	};
 
+	/// Something in a file that cannot be read without running it.
+	struct Unread {
+		enum class Kind : uint8_t {
+			Price,
+			/// Any other value.
+			Value,
+			Condition,
+			/// What an answer does.
+			Action,
+			/// Code instead of a list of answers, or around one.
+			Answers,
+			SharedAnswers,
+			/// The number of a quest value.
+			Number,
+			/// A quest value that is set after a condition nobody can read.
+			AfterCondition,
+		};
+		SourceRef where;
+		Kind kind = Kind::Value;
+		/// A quest value is part of it, or may be.
+		bool hides_quest = false;
+	};
+
+	/// Code outside the answers and arms that sets a quest number. Without a value: it is computed.
+	struct UnreadSet {
+		uint32_t number = 0;
+		std::optional<int64_t> value;
+		SourceRef where;
+	};
+
 	struct FileProblem {
 		uint32_t file = 0;
 		ReadError error;

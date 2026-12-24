@@ -123,13 +123,15 @@ namespace rme::quest {
 		std::vector<NpcRule> rules;
 		std::vector<std::string> catalogs;
 		/// Everything that could not be read, inside a rule or around them.
-		std::vector<SourceRef> unreadable;
+		std::vector<Unread> unreadable;
 	};
 
 	struct NpcSet {
 		std::vector<ServerFile> files;
 		std::vector<NpcScript> npcs;
 		std::vector<FileProblem> problems;
+		/// By code around the answers, or by answers that cannot be read.
+		std::vector<UnreadSet> unread_sets;
 	};
 
 	[[nodiscard]] NpcSet ReadNpcs(const ServerFiles& files, const ReadFile& read, std::stop_token stop);

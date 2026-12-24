@@ -4,7 +4,7 @@
 
 #include "quest/quest_scripts.h"
 
-#include "quest/lua_statements.h"
+#include "quest/lua_code.h"
 #include "quest/script_condition.h"
 
 #include <algorithm>
@@ -177,6 +177,10 @@ namespace rme::quest {
 					finish(top);
 				}
 				chests_.addUnused();
+				const auto here = [&](const Unread& unread) { return unread.where.file == file_ && MaySetAnyNumber(unread); };
+				if (const auto any = std::ranges::find_if(set_.unreadable, here); any != set_.unreadable.end()) {
+					AddPossibleSets(tokens_, any->where, set_.unread_sets);
+				}
 			}
 
 		private:
@@ -275,7 +279,7 @@ namespace rme::quest {
 					return false;
 				}
 				std::vector<ScriptBranch> branches;
-				std::vector<SourceRef> unread;
+				std::vector<Unread> unread;
 				size_t tables = 0;
 				for (const auto& [name, entries] : places_) {
 					tables += std::ranges::any_of(entries, [&](const LuaField& entry) { return entry.value.find(field); }) ? 1 : 0;
@@ -287,7 +291,9 @@ namespace rme::quest {
 						if (const auto numbers = twoNumbers(*set)) {
 							branches.push_back(branchAt(entry, *numbers, arm));
 						} else {
-							unread.push_back({.file = file_, .place = set->place});
+							unread.push_back(
+								{.where = {.file = file_, .place = set->place}, .kind = Unread::Kind::Number, .hides_quest = true}
+							);
 						}
 					}
 				}
@@ -461,19 +467,20 @@ namespace rme::quest {
 			ScriptCondition readCondition(const TokenRange& range) {
 				const ScriptCondition condition = ReadScriptCondition(tokens_.subspan(range.begin, range.end - range.begin));
 				if (condition.computed_number) {
-					note(range);
+					note(range, Unread::Kind::Number, false);
 				}
 				return condition;
 			}
 
-			void note(const TokenRange& range) {
-				set_.unreadable.push_back({.file = file_, .place = PlaceOf(tokens_, range)});
+			void note(const TokenRange& range, Unread::Kind kind, bool sets) {
+				set_.unreadable.push_back({.where = {.file = file_, .place = PlaceOf(tokens_, range)}, .kind = kind, .hides_quest = sets});
 			}
 
 			/// A statement or value without arms of its own.
 			void readCode(const TokenRange& range, Arm& arm) {
 				bool inside_function = false;
 				bool computed = false;
+				bool sets_computed = false;
 				for (size_t i = range.begin; i + 2 < range.end; ++i) {
 					inside_function |= IsCode(tokens_[i], "function");
 					if (tokens_[i].kind != LuaToken::Kind::Name || !IsCode(tokens_[i + 1], "(") || i == 0) {
@@ -484,7 +491,9 @@ namespace rme::quest {
 					const auto first = IntegerOf(tokens_[i + 2]);
 					if (method && (name == "setStorageValue" || name == "getStorageValue")) {
 						if (!first) {
-							computed |= name != "setStorageValue" || !readFromPlaces(i + 2, arm);
+							const bool unread_set = name == "setStorageValue" && !readFromPlaces(i + 2, arm);
+							computed |= unread_set || name == "getStorageValue";
+							sets_computed |= unread_set;
 							continue;
 						}
 						if (name == "getStorageValue") {
@@ -492,31 +501,19 @@ namespace rme::quest {
 							arm.certain = false;
 							continue;
 						}
-						arm.sets.emplace_back(static_cast<uint32_t>(*first), valueAt(i + 3));
+						arm.sets.emplace_back(static_cast<uint32_t>(*first), LastArgument(tokens_, i + 3));
 						arm.at_last_set = arm.condition;
 						arm.certain &= !inside_function;
 						if (arm.after_unread) {
-							note(range);
+							note(range, Unread::Kind::AfterCondition, true);
 						}
 					} else {
 						readItems(i, method, first, arm);
 					}
 				}
 				if (computed) {
-					note(range);
+					note(range, Unread::Kind::Number, sets_computed);
 				}
-			}
-
-			/// The value in `, V)` at `at`, when it is a plain number.
-			[[nodiscard]] std::optional<int64_t> valueAt(size_t at) const {
-				if (!Follows(tokens_, at, {","})) {
-					return std::nullopt;
-				}
-				const bool negative = IsCode(tokens_[at + 1], "-");
-				const size_t digits = at + (negative ? 2 : 1);
-				const auto number
-					= digits + 1 < tokens_.size() && IsCode(tokens_[digits + 1], ")") ? IntegerOf(tokens_[digits]) : std::nullopt;
-				return number ? std::optional(negative ? -*number : *number) : std::nullopt;
 			}
 
 			/// A call at `at` that gives or takes an item, or opens a chest.
@@ -644,7 +641,7 @@ namespace rme::quest {
 		}
 		std::ranges::sort(set.branches, standsBefore, &ScriptBranch::where);
 		std::ranges::stable_sort(set.chests, standsBefore, &ScriptChest::where);
-		std::ranges::sort(set.unreadable, standsBefore);
+		std::ranges::sort(set.unreadable, standsBefore, &Unread::where);
 		return set;
 	}
 

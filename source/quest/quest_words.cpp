@@ -12,6 +12,7 @@
 #include <map>
 #include <set>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <variant>
 
@@ -120,6 +121,48 @@ namespace rme::quest {
 
 		std::string nameOf(const ServerFile& file) {
 			return file.layer == 0 ? file.relative : std::format("versions/{}/{}", file.layer, file.relative);
+		}
+
+		StepSource sourceIn(const ServerFile& file, uint32_t line) {
+			return {.path = file.path, .name = nameOf(file), .line = line};
+		}
+
+		std::string unreadText(const Unread& unread) {
+			const auto text = [&]() -> std::string {
+				switch (unread.kind) {
+					case Unread::Kind::Price:
+						return "the price is calculated";
+					case Unread::Kind::Value:
+						return "a value is calculated";
+					case Unread::Kind::Condition:
+						return "a condition cannot be read";
+					case Unread::Kind::Action:
+						return "what the answer does cannot be read";
+					case Unread::Kind::Answers:
+						return "answers are made by a function";
+					case Unread::Kind::SharedAnswers:
+						return "the shared answers are missing";
+					case Unread::Kind::Number:
+						return "the quest number is calculated";
+					case Unread::Kind::AfterCondition:
+						return "it depends on a condition that cannot be read";
+				}
+				return "";
+			}();
+			if (unread.hides_quest) {
+				return text;
+			}
+			return text + (unread.kind == Unread::Kind::Number ? ", but nothing is set" : ", no quest value in it");
+		}
+
+		/// Several NPCs share the same answers, so each place counts once.
+		void sortOnce(std::vector<ReadingGap>& gaps) {
+			const auto key = [](const ReadingGap& gap) { return std::tie(gap.source.name, gap.source.line, gap.text); };
+			std::ranges::sort(gaps, [&](const ReadingGap& a, const ReadingGap& b) {
+				return a.hides_quest != b.hides_quest ? a.hides_quest : key(a) < key(b);
+			});
+			const auto same = std::ranges::unique(gaps, [&](const ReadingGap& a, const ReadingGap& b) { return key(a) == key(b); });
+			gaps.erase(same.begin(), same.end());
 		}
 
 		/// What moves change together.
@@ -375,51 +418,46 @@ namespace rme::quest {
 
 	StepSource SourceOf(const QuestBook& book, uint32_t index) {
 		const Step& step = book.steps[index];
-		const auto sourceIn = [](const std::vector<ServerFile>& files, const SourceRef& where) {
-			const ServerFile& file = files[where.file];
-			return StepSource{
-				.path = file.path,
-				.name = nameOf(file),
-				.line = where.place.line,
-			};
-		};
 		if (const auto* answer = std::get_if<AnswerRef>(&step.from)) {
 			const auto& [npc, rule] = answer->at.front();
-			return sourceIn(book.npcs.files, book.npcs.npcs[npc].rules[rule].where);
+			const SourceRef& where = book.npcs.npcs[npc].rules[rule].where;
+			return sourceIn(book.npcs.files[where.file], where.place.line);
 		}
 		const auto* branch = std::get_if<BranchRef>(&step.from);
-		return sourceIn(
-			book.scripts.files,
-			branch ? book.scripts.branches[branch->branch].where : book.scripts.chests[std::get<ChestRef>(step.from).chest].where
-		);
+		const SourceRef& where
+			= branch ? book.scripts.branches[branch->branch].where : book.scripts.chests[std::get<ChestRef>(step.from).chest].where;
+		return sourceIn(book.scripts.files[where.file], where.place.line);
 	}
 
-	std::vector<std::string> ReadingGaps(const QuestBook& book) {
-		std::vector<std::string> gaps;
-		const auto add = [&](const ServerFile& file, uint32_t line, std::string_view what) {
-			std::string gap = std::format("{}, line {}: {}", nameOf(file), line, what);
-			// Several NPCs share the same answers.
-			if (!std::ranges::contains(gaps, gap)) {
-				gaps.push_back(std::move(gap));
-			}
-		};
-		const auto addProblems = [&](const std::vector<ServerFile>& files, const std::vector<FileProblem>& problems) {
+	std::vector<ReadingGap> ReadingGaps(const QuestBook& book) {
+		std::vector<ReadingGap> mistakes;
+		std::vector<ReadingGap> gaps;
+		const auto addFrom = [&](const std::vector<ServerFile>& files, const std::vector<FileProblem>& problems) {
 			for (const FileProblem& problem : problems) {
-				add(files[problem.file], problem.error.line, problem.error.message);
+				mistakes.push_back(
+					{.source = sourceIn(files[problem.file], problem.error.line), .text = problem.error.message, .hides_quest = true}
+				);
 			}
 		};
-		const auto addUnreadable = [&](const std::vector<ServerFile>& files, const std::vector<SourceRef>& places) {
-			for (const SourceRef& where : places) {
-				add(files[where.file], where.place.line, "cannot be read, see script");
+		const auto addUnreadable = [&](const std::vector<ServerFile>& files, const std::vector<Unread>& unreadable) {
+			for (const Unread& unread : unreadable) {
+				gaps.push_back({
+					.source = sourceIn(files[unread.where.file], unread.where.place.line),
+					.text = unreadText(unread),
+					.hides_quest = unread.hides_quest,
+				});
 			}
 		};
-		addProblems(book.npcs.files, book.npcs.problems);
-		addProblems(book.scripts.files, book.scripts.problems);
+		addFrom(book.npcs.files, book.npcs.problems);
+		addFrom(book.scripts.files, book.scripts.problems);
 		for (const NpcScript& npc : book.npcs.npcs) {
 			addUnreadable(book.npcs.files, npc.unreadable);
 		}
 		addUnreadable(book.scripts.files, book.scripts.unreadable);
-		return gaps;
+		sortOnce(mistakes);
+		sortOnce(gaps);
+		mistakes.append_range(std::move(gaps));
+		return mistakes;
 	}
 
 	StepText DescribeStep(const QuestBook& book, const Quest& quest, const QuestWalks& walks, uint32_t step, const ItemName& item_name) {

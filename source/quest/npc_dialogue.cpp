@@ -4,7 +4,7 @@
 
 #include "quest/npc_dialogue.h"
 
-#include "quest/lua_statements.h"
+#include "quest/lua_code.h"
 
 #include <algorithm>
 #include <array>
@@ -106,118 +106,8 @@ namespace rme::quest {
 		struct RuleList {
 			std::vector<NpcRule> rules;
 			std::vector<std::string> catalogs;
-			std::vector<SourceRef> unreadable;
+			std::vector<Unread> unreadable;
 		};
-
-		/// Finds every name a file gives a value to. Fields such as "a.NAME" do not count.
-		class BoundNames {
-		public:
-			explicit BoundNames(std::span<const LuaToken> tokens) : tokens_(tokens) {
-				for (size_t i = 0; i < tokens.size(); ++i) {
-					if (IsCode(tokens[i], "function")) {
-						addFunction(i + 1);
-					} else if (IsCode(tokens[i], "for")) {
-						addList(i + 1);
-					} else if (IsCode(tokens[i], "local") && !IsCode(tokens[i + 1], "function")) {
-						// The "=" behind them is no second time.
-						const size_t behind = addList(i + 1);
-						i = IsCode(tokens[behind], "=") ? behind : behind - 1;
-					} else if (IsCode(tokens[i], "=")) {
-						addTargets(i);
-					}
-				}
-			}
-
-			/// The key of a table counts too, and an entry right before one: it is hard to tell them from an assignment.
-			[[nodiscard]] size_t times(std::string_view name) const {
-				const auto known = times_.find(name);
-				return known == times_.end() ? 0 : known->second;
-			}
-
-		private:
-			std::span<const LuaToken> tokens_;
-			std::map<std::string, size_t, std::less<>> times_;
-
-			[[nodiscard]] bool isName(size_t at) const {
-				return at < tokens_.size() && tokens_[at].kind == LuaToken::Kind::Name;
-			}
-
-			/// `a, b <const>, c` at `at`. Returns the place behind it.
-			size_t addList(size_t at) {
-				while (isName(at)) {
-					++times_[tokens_[at++].text];
-					if (IsCode(tokens_[at], "<")) {
-						at += 3;
-					}
-					if (at >= tokens_.size() || !IsCode(tokens_[at], ",")) {
-						break;
-					}
-					++at;
-				}
-				return at;
-			}
-
-			/// `NAME.field(a, b)` at `at`, or no name.
-			void addFunction(size_t at) {
-				if (isName(at) && IsCode(tokens_[at + 1], "(")) {
-					++times_[tokens_[at].text];
-				}
-				while (at < tokens_.size() && !IsCode(tokens_[at], "(")) {
-					++at;
-				}
-				addList(at + 1);
-			}
-
-			/// `a, b[1].c` before the "=" at `at`.
-			void addTargets(size_t at) {
-				while (at > 0) {
-					size_t begin = at - 1;
-					while (begin > 0) {
-						if (IsCode(tokens_[begin], "]")) {
-							while (begin > 0 && !IsCode(tokens_[begin], "[")) {
-								--begin;
-							}
-							begin -= begin > 0 ? 1 : 0;
-						} else if (begin > 1 && (IsCode(tokens_[begin - 1], ".") || IsCode(tokens_[begin - 1], ":"))) {
-							begin -= 2;
-						} else {
-							break;
-						}
-					}
-					// Behind another "=" it is a value.
-					if (!isName(begin) || (begin > 0 && IsCode(tokens_[begin - 1], "="))) {
-						return;
-					}
-					if (begin + 1 == at) {
-						++times_[tokens_[begin].text];
-					}
-					if (begin == 0 || !IsCode(tokens_[begin - 1], ",")) {
-						return;
-					}
-					at = begin - 1;
-				}
-			}
-		};
-
-		/// The names that stand for one plain number in the whole file: `local NAME = 8200` at the top, and nothing changes it.
-		using NamedNumbers = std::map<std::string, int64_t, std::less<>>;
-
-		NamedNumbers namedNumbers(const LuaFile& lua) {
-			const BoundNames bound(lua.tokens);
-			NamedNumbers numbers;
-			for (const LuaStatement& statement : lua.statements) {
-				if (statement.kind != LuaStatement::Kind::Local || statement.names.size() != 1 || statement.values.size() != 1) {
-					continue;
-				}
-				const std::string& name = lua.tokens[statement.names.front().begin].text;
-				const TokenRange& value = statement.values.front();
-				const auto number = value.end - value.begin == 1 ? IntegerOf(lua.tokens[value.begin]) : std::nullopt;
-				if (number && bound.times(name) == 1) {
-					numbers.emplace(name, *number);
-				}
-			}
-			return numbers;
-		}
 
 		/// Turns tables of one file into rules, and notes what it cannot read.
 		class RuleReader {
@@ -229,14 +119,14 @@ namespace rme::quest {
 			void readList(const LuaValue& list) {
 				const auto* fields = fieldsOf(&list);
 				if (!fields) {
-					note(list);
+					note(list, Unread::Kind::Answers);
 					return;
 				}
 				for (const LuaField& field : *fields) {
 					if (fieldsOf(&field.value)) {
 						readRule(field.value);
 					} else {
-						note(field.value);
+						note(field.value, Unread::Kind::Answers);
 					}
 				}
 			}
@@ -257,8 +147,8 @@ namespace rme::quest {
 				return known == names_.end() ? std::nullopt : std::optional<int64_t>(static_cast<int32_t>(known->second));
 			}
 
-			void note(const LuaValue& value) {
-				to_.unreadable.push_back({.file = file_, .place = value.place});
+			void note(const LuaValue& value, Unread::Kind kind) {
+				to_.unreadable.push_back({.where = {.file = file_, .place = value.place}, .kind = kind});
 			}
 
 			[[nodiscard]] std::string cut(const LuaValue& value) const {
@@ -289,7 +179,7 @@ namespace rme::quest {
 				if (auto condition = knownCondition(entry)) {
 					return std::move(*condition);
 				}
-				note(entry);
+				note(entry, Unread::Kind::Condition);
 				Condition unknown;
 				unknown.texts.push_back(cut(entry));
 				return unknown;
@@ -378,7 +268,7 @@ namespace rme::quest {
 						return action;
 					}
 				}
-				note(entry);
+				note(entry, Unread::Kind::Action);
 				NpcAction unknown;
 				unknown.name = name ? *name : std::string();
 				unknown.text = cut(entry);
@@ -423,7 +313,7 @@ namespace rme::quest {
 					}
 					action.kind = Kind::Set;
 					action.var = *known;
-					action.value = readExpr(*to);
+					action.value = readExpr(*to, *known == SessionVar::Price ? Unread::Kind::Price : Unread::Kind::Value);
 					return true;
 				}
 				if (name == "idle" || name == "repeatPrevious" || name == "repeat") {
@@ -443,7 +333,7 @@ namespace rme::quest {
 				}
 				if (name == "createMoney" || name == "deleteMoney") {
 					action.kind = name == "createMoney" ? Kind::CreateMoney : Kind::DeleteMoney;
-					action.value = isTrue(&value) ? session(SessionVar::Price) : readExpr(value);
+					action.value = isTrue(&value) ? session(SessionVar::Price) : readExpr(value, Unread::Kind::Price);
 					return true;
 				}
 				if (name == "setQuestValue") {
@@ -453,7 +343,7 @@ namespace rme::quest {
 						return false;
 					}
 					action.kind = Kind::SetQuestValue;
-					action.target = readExpr(*id);
+					action.target = readExpr(*id, Unread::Kind::Number);
 					action.value = readExpr(*to);
 					return true;
 				}
@@ -465,17 +355,21 @@ namespace rme::quest {
 				return isOneOf(OTHERS, name) && !std::holds_alternative<LuaCode>(value.data);
 			}
 
-			Expr readExpr(const LuaValue& value) {
-				if (auto expr = knownExpr(value)) {
+			/// `kind` is what it is called when it, or a part of it, cannot be read.
+			Expr readExpr(const LuaValue& value, Unread::Kind kind = Unread::Kind::Value) {
+				if (auto expr = knownExpr(value, kind)) {
 					return std::move(*expr);
 				}
-				note(value);
+				const bool asks_number = value.find("questValue") != nullptr;
+				note(value, asks_number ? Unread::Kind::Number : kind);
+				// What is only asked for sets nothing.
+				to_.unreadable.back().hides_quest = kind == Unread::Kind::Number && !asks_number;
 				Expr unknown;
 				unknown.source = cut(value);
 				return unknown;
 			}
 
-			std::optional<Expr> knownExpr(const LuaValue& value) {
+			std::optional<Expr> knownExpr(const LuaValue& value, Unread::Kind kind) {
 				if (const auto number = numberOf(&value)) {
 					return literal(*number);
 				}
@@ -488,7 +382,7 @@ namespace rme::quest {
 				if (const auto* name = textOf(&value)) {
 					return exprNamed(lower(*name));
 				}
-				return fieldsOf(&value) ? exprFromTable(value) : std::nullopt;
+				return fieldsOf(&value) ? exprFromTable(value, kind) : std::nullopt;
 			}
 
 			static std::optional<Expr> exprNamed(std::string_view name) {
@@ -507,7 +401,7 @@ namespace rme::quest {
 				return std::nullopt;
 			}
 
-			std::optional<Expr> exprFromTable(const LuaValue& table) {
+			std::optional<Expr> exprFromTable(const LuaValue& table, Unread::Kind unread) {
 				static constexpr std::string_view FLAGS[] = {"hp", "burning", "poison", "countMoney", "level", "magicLevel"};
 				static constexpr Names<Expr::Kind, 3> NUMBERS{
 					{{"lit", Expr::Kind::Literal}, {"capture", Expr::Kind::Capture}, {"questValue", Expr::Kind::QuestValue}}
@@ -539,7 +433,7 @@ namespace rme::quest {
 				for (const auto& [name, kind] : OF_SOMETHING) {
 					if (const LuaValue* of = table.find(name)) {
 						expr.kind = kind;
-						expr.parts.push_back(readExpr(*of));
+						expr.parts.push_back(readExpr(*of, unread));
 						return expr;
 					}
 				}
@@ -558,12 +452,12 @@ namespace rme::quest {
 					return price ? std::optional(expr) : std::nullopt;
 				}
 				if (const LuaValue* binary = table.find("binary")) {
-					return binaryExpr(*binary);
+					return binaryExpr(*binary, unread);
 				}
 				return std::nullopt;
 			}
 
-			std::optional<Expr> binaryExpr(const LuaValue& binary) {
+			std::optional<Expr> binaryExpr(const LuaValue& binary, Unread::Kind unread) {
 				static constexpr Names<Operator, 3> SYMBOLS{{{"+", Operator::Plus}, {"-", Operator::Minus}, {"*", Operator::Times}}};
 				const auto* symbol = textOf(binary.find("op"));
 				const LuaValue* left = binary.find("lhs");
@@ -581,8 +475,8 @@ namespace rme::quest {
 				} else {
 					return std::nullopt;
 				}
-				expr.parts.push_back(readExpr(*left));
-				expr.parts.push_back(readExpr(*right));
+				expr.parts.push_back(readExpr(*left, unread));
+				expr.parts.push_back(readExpr(*right, unread));
 				return expr;
 			}
 		};
@@ -649,7 +543,8 @@ namespace rme::quest {
 			/// Follows the statements of one NPC file.
 			class NpcFile {
 			public:
-				NpcFile(NpcReader& reader, const Source& source) : reader_(reader), source_(source) {}
+				NpcFile(NpcReader& reader, const Source& source) :
+					reader_(reader), source_(source), npcs_before_(reader.set_.npcs.size()) {}
 
 				/// Returns the mistake that ended it, if any.
 				std::optional<ReadError> read() {
@@ -658,15 +553,19 @@ namespace rme::quest {
 							noteCode(statement);
 						}
 						if (error_) {
-							break;
+							return std::move(error_);
 						}
 					}
-					return std::move(error_);
+					if (reader_.set_.npcs.size() > npcs_before_) {
+						reader_.readCode(source_, reader_.set_.npcs.back().unreadable);
+					}
+					return std::nullopt;
 				}
 
 			private:
 				NpcReader& reader_;
 				const Source& source_;
+				size_t npcs_before_;
 				/// Tables that may turn out to hold rules, by the name of their variable.
 				std::map<std::string, RuleList, std::less<>> lists_;
 				std::optional<ReadError> error_;
@@ -746,7 +645,8 @@ namespace rme::quest {
 					const std::string* name = cursor.take(LuaToken::Kind::Text);
 					const RuleList* shared = name ? reader_.catalog(*name) : nullptr;
 					if (!shared) {
-						list.unreadable.push_back({.file = source_.file, .place = PlaceOf(source_.tokens, statement.range)});
+						// Nobody can say that no quest value is in it.
+						list.unreadable.push_back({.where = whereIs(statement), .kind = Unread::Kind::SharedAnswers, .hides_quest = true});
 						return;
 					}
 					list.rules.append_range(shared->rules);
@@ -770,6 +670,10 @@ namespace rme::quest {
 					npc.unreadable = std::move(list.unreadable);
 				}
 
+				[[nodiscard]] SourceRef whereIs(const LuaStatement& statement) const {
+					return {.file = source_.file, .place = PlaceOf(source_.tokens, statement.range)};
+				}
+
 				/// Code that mentions a list may change it.
 				void noteCode(const LuaStatement& statement) {
 					const auto range
@@ -778,7 +682,7 @@ namespace rme::quest {
 						const auto mentions
 							= [&](const LuaToken& token) { return token.kind == LuaToken::Kind::Name && token.text == name; };
 						if (std::ranges::any_of(range, mentions)) {
-							list.unreadable.push_back({.file = source_.file, .place = PlaceOf(source_.tokens, statement.range)});
+							list.unreadable.push_back({.where = whereIs(statement), .kind = Unread::Kind::Answers});
 						}
 					}
 				}
@@ -808,8 +712,33 @@ namespace rme::quest {
 				if (!lua) {
 					return fail(lua.error());
 				}
-				NamedNumbers names = namedNumbers(*lua);
+				NamedNumbers names = FindNamedNumbers(*lua);
 				return Source{std::move(*lua), file, std::move(names)};
+			}
+
+			/// What the code of a file sets by itself, and what may be behind the places that cannot be read.
+			void readCode(const Source& source, std::vector<Unread>& unreadable) {
+				for (const StoredValue& stored : FindStoredValues(source, source.names)) {
+					const SourceRef where{.file = source.file, .place = stored.place};
+					if (stored.number) {
+						set_.unread_sets.push_back({.number = *stored.number, .value = stored.value, .where = where});
+					} else {
+						unreadable.push_back({.where = where, .kind = Unread::Kind::Number, .hides_quest = true});
+					}
+				}
+				const Unread* any = nullptr;
+				for (Unread& unread : unreadable) {
+					if (unread.where.file != source.file) {
+						continue;
+					}
+					if (unread.kind != Unread::Kind::Number && unread.kind != Unread::Kind::SharedAnswers) {
+						unread.hides_quest = HidesQuestValue(source, unread.where.place);
+					}
+					any = !any && MaySetAnyNumber(unread) ? &unread : any;
+				}
+				if (any) {
+					AddPossibleSets(source.tokens, any->where, set_.unread_sets);
+				}
 			}
 
 			/// The shared answers of that name, or nullptr when there are none.
@@ -843,6 +772,7 @@ namespace rme::quest {
 				for (NpcRule& rule : list.rules) {
 					rule.catalog = name;
 				}
+				readCode(*source, list.unreadable);
 				return list;
 			}
 		};
