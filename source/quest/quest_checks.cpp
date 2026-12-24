@@ -1,0 +1,316 @@
+//////////////////////////////////////////////////////////////////////
+// This file is part of Remere's Map Editor
+//////////////////////////////////////////////////////////////////////
+
+#include "quest/quest_checks.h"
+
+#include "quest/npc_links.h"
+#include "quest/quest_values.h"
+
+#include <algorithm>
+#include <format>
+#include <iterator>
+#include <map>
+#include <tuple>
+#include <utility>
+#include <variant>
+
+namespace rme::quest {
+
+	namespace {
+
+		/// The server keeps these action ids for quest chests.
+		constexpr uint32_t FIRST_CHEST_ID = 1000;
+		constexpr uint32_t LAST_CHEST_ID = 2000;
+
+		Finding::Place placeOf(const QuestBook& book, uint32_t index) {
+			const Step& step = book.steps[index];
+			std::string what = std::holds_alternative<ChestRef>(step.from) ? "Chest" : "Script";
+			if (!step.who.empty()) {
+				what = step.who.front() + (step.who.size() > 1 ? std::format(" and {} more", step.who.size() - 1) : "");
+			}
+			return {
+				.what = std::move(what),
+				.source = SourceOf(book, index),
+				.at = step.places.empty() ? std::nullopt : std::optional(step.places.front()),
+			};
+		}
+
+		class BookCheck {
+		public:
+			explicit BookCheck(const QuestBook& book) : book_(book), values_(book) {
+				for (const Quest& quest : book.quests) {
+					for (const uint32_t step : quest.steps) {
+						if (const auto* answer = std::get_if<AnswerRef>(&book.steps[step].from)) {
+							for (const auto& at : answer->at) {
+								quest_of_rule_.emplace(at, quest.numbers.front());
+							}
+						} else if (const auto* branch = std::get_if<BranchRef>(&book.steps[step].from)) {
+							quest_of_branch_.emplace(branch->branch, quest.numbers.front());
+						}
+					}
+				}
+			}
+
+			[[nodiscard]] std::vector<Finding> take() {
+				checkAnswers();
+				checkScripts();
+				checkDoors();
+				checkChests();
+				checkItems();
+				for (auto& [key, finding] : tests_) {
+					found_.push_back(std::move(finding));
+				}
+				std::ranges::stable_sort(found_, {}, &Finding::kind);
+				return std::move(found_);
+			}
+
+		private:
+			using QuestNumber = std::optional<uint32_t>;
+
+			const QuestBook& book_;
+			QuestValues values_;
+			std::map<std::pair<uint32_t, uint32_t>, uint32_t> quest_of_rule_;
+			std::map<uint32_t, uint32_t> quest_of_branch_;
+			/// Any NPC, chest or script gives them.
+			std::set<uint32_t> given_;
+			/// Of a number nothing sets there is one finding, whatever value is asked for.
+			std::map<std::tuple<uint32_t, Finding::Kind, Compare, int64_t>, Finding> tests_;
+			std::vector<Finding> found_;
+
+			static QuestNumber valueOf(const auto& map, const auto& key) {
+				const auto found = map.find(key);
+				return found == map.end() ? QuestNumber() : QuestNumber(found->second);
+			}
+
+			void check(const NumberTest& test, int64_t not_set, QuestNumber quest, const Finding::Place& place) {
+				const Possible possible = values_.canHold(test, not_set);
+				if (possible == Possible::Yes) {
+					return;
+				}
+				using Kind = Finding::Kind;
+				const Kind kind = possible == Possible::CannotTell ? Kind::CannotTell
+					: values_.isSet(test.number)                   ? Kind::NeverTrue
+																   : Kind::NeverSet;
+				const auto key = kind == Kind::NeverSet ? std::tuple(test.number, kind, Compare::Equal, int64_t{0})
+														: std::tuple(test.number, kind, test.compare, test.value);
+				const auto [at, is_new] = tests_.try_emplace(key);
+				Finding& finding = at->second;
+				if (is_new) {
+					finding.kind = kind;
+					finding.test = test;
+					finding.known = values_.known(test.number);
+					finding.known.insert(not_set);
+					const Quest* of_number = QuestOf(book_, test.number);
+					finding.quest = of_number ? QuestNumber(of_number->numbers.front()) : quest;
+				}
+				if (!finding.quest) {
+					finding.quest = quest;
+				}
+				addPlace(finding, place);
+			}
+
+			/// A shared answer stands in one file, however many NPCs use it.
+			static void addPlace(Finding& finding, const Finding::Place& place) {
+				const bool known = std::ranges::any_of(finding.places, [&](const Finding::Place& other) {
+					return other.source && place.source && other.source->name == place.source->name
+						&& other.source->line == place.source->line;
+				});
+				if (!known) {
+					finding.places.push_back(place);
+				}
+			}
+
+			/// Not only those that are steps: an answer that asks for a value and changes nothing can wait for it in vain, too.
+			void checkAnswers() {
+				for (uint32_t npc = 0; npc < book_.npcs.npcs.size(); ++npc) {
+					const NpcScript& script = book_.npcs.npcs[npc];
+					const std::vector<RuleFacts> facts = FactsOfRules(script);
+					for (uint32_t rule = 0; rule < facts.size(); ++rule) {
+						addGiven(facts[rule].gives);
+						const Finding::Place place{
+							.what = script.name,
+							.source = SourceIn(book_.npcs.files, script.rules[rule].where),
+							.at = std::nullopt,
+						};
+						for (const NumberTest& test : facts[rule].needs) {
+							check(test, NOT_SET_FOR_NPCS, valueOf(quest_of_rule_, std::pair(npc, rule)), place);
+						}
+					}
+				}
+			}
+
+			void checkScripts() {
+				for (uint32_t index = 0; index < book_.scripts.branches.size(); ++index) {
+					const ScriptBranch& branch = book_.scripts.branches[index];
+					addGiven(branch.gives);
+					const Finding::Place place{.what = "Script", .source = SourceIn(book_.scripts.files, branch.where), .at = branch.at};
+					for (const NumberTest& test : branch.needs) {
+						check(test, NOT_SET_FOR_SCRIPTS, valueOf(quest_of_branch_, index), place);
+					}
+				}
+			}
+
+			void checkDoors() {
+				for (const QuestPlaces::Door& door : book_.places.doors) {
+					check(
+						{.number = door.number, .compare = Compare::Equal, .value = door.value},
+						NOT_SET_FOR_NPCS,
+						std::nullopt,
+						{.what = "Door", .source = std::nullopt, .at = door.at}
+					);
+				}
+			}
+
+			void checkChests() {
+				std::set<uint32_t> known = book_.scripts.action_ids;
+				Finding missing;
+				missing.kind = Finding::Kind::EntryWithoutChest;
+				for (const ScriptChest& chest : book_.scripts.chests) {
+					addGiven(chest.items);
+					// Without an id the entry says so itself: it is a step that cannot be read in full.
+					if (chest.action_id == 0) {
+						continue;
+					}
+					known.insert(chest.action_id);
+					if (!std::ranges::contains(book_.places.marked, chest.action_id, &QuestPlaces::Marked::action_id)) {
+						missing.places.push_back({
+							.what = std::format("Chest {}", chest.action_id),
+							.source = SourceIn(book_.scripts.files, chest.where),
+							.at = chest.at,
+						});
+					}
+				}
+				const bool sure = book_.scripts.problems.empty();
+				Finding strange;
+				strange.kind = sure ? Finding::Kind::ChestWithoutEntry : Finding::Kind::CannotTell;
+				for (const QuestPlaces::Marked& chest : book_.places.marked) {
+					if (chest.action_id >= FIRST_CHEST_ID && chest.action_id <= LAST_CHEST_ID && !known.contains(chest.action_id)) {
+						strange.places.push_back({
+							.what = std::format("Chest {}", chest.action_id),
+							.source = std::nullopt,
+							.at = chest.at,
+						});
+					}
+				}
+				for (Finding* finding : {&strange, &missing}) {
+					if (!finding->places.empty()) {
+						found_.push_back(std::move(*finding));
+					}
+				}
+			}
+
+			void addGiven(const std::vector<ChestItem>& items) {
+				for (const ChestItem& item : items) {
+					given_.insert(item.item);
+				}
+			}
+
+			void checkItems() {
+				for (const Quest& quest : book_.quests) {
+					Finding finding;
+					finding.kind = Finding::Kind::NobodyGives;
+					finding.quest = quest.numbers.front();
+					for (const uint32_t step : quest.steps) {
+						bool asks = false;
+						for (const ChestItem& item : book_.steps[step].needs_items) {
+							if (given_.contains(item.item)) {
+								continue;
+							}
+							asks = true;
+							if (!std::ranges::contains(finding.items, item.item)) {
+								finding.items.push_back(item.item);
+							}
+						}
+						if (asks) {
+							addPlace(finding, placeOf(book_, step));
+						}
+					}
+					if (!finding.items.empty()) {
+						found_.push_back(std::move(finding));
+					}
+				}
+			}
+		};
+
+		/// "0, 2 to 5 and 9"
+		std::string valueList(const std::set<int64_t>& values) {
+			std::vector<std::string> parts;
+			for (auto value = values.begin(); value != values.end();) {
+				auto last = value;
+				while (std::next(last) != values.end() && *std::next(last) == *last + 1) {
+					++last;
+				}
+				// Two in a row are no range.
+				if (*last > *value + 1) {
+					parts.push_back(std::format("{} to {}", *value, *last));
+					value = std::next(last);
+				} else {
+					parts.push_back(std::to_string(*value));
+					++value;
+				}
+			}
+			std::string text;
+			for (size_t i = 0; i < parts.size(); ++i) {
+				text += (i == 0 ? "" : i + 1 == parts.size() ? " and " : ", ") + parts[i];
+			}
+			return text;
+		}
+
+	} // namespace
+
+	std::vector<Finding> CheckBook(const QuestBook& book) {
+		return BookCheck(book).take();
+	}
+
+	std::optional<Finding> CheckWalks(const QuestBook& book, const Quest& quest, const QuestWalks& walks) {
+		Finding finding;
+		finding.kind = Finding::Kind::NoWayFound;
+		finding.stopped = !walks.complete;
+		finding.quest = quest.numbers.front();
+		for (const uint32_t step : walks.not_reached) {
+			// The number that never gets its value is a finding of its own.
+			if (!walks.out_of_reach.contains(step)) {
+				finding.places.push_back(placeOf(book, step));
+			}
+		}
+		return finding.places.empty() ? std::nullopt : std::optional(std::move(finding));
+	}
+
+	std::string FindingText(const Finding& finding, const ItemName& item_name) {
+		switch (finding.kind) {
+			case Finding::Kind::NeverTrue:
+				return std::format(
+					"{} is never true: {} only gets {}",
+					TestText(finding.test.value()),
+					finding.test->number,
+					valueList(finding.known)
+				);
+			case Finding::Kind::NeverSet:
+				return std::format("{} is asked for, but nothing sets it", finding.test.value().number);
+			case Finding::Kind::ChestWithoutEntry:
+				return "chests on the map without an entry";
+			case Finding::Kind::EntryWithoutChest:
+				return "entries without a chest on the map";
+			case Finding::Kind::CannotTell:
+				return finding.test ? std::format("cannot tell whether {} can be true: code sets the number", TestText(*finding.test))
+									: "cannot tell whether these chests have an entry: a script has a mistake";
+			case Finding::Kind::NoWayFound:
+				return std::format(
+					"no way found to {} {}{}",
+					finding.places.size(),
+					finding.places.size() == 1 ? "step" : "steps",
+					finding.stopped ? ", the search stopped" : ""
+				);
+			case Finding::Kind::NobodyGives: {
+				std::string text = "maybe from monsters or shops: ";
+				for (const uint32_t item : finding.items) {
+					text += (item == finding.items.front() ? "" : ", ") + item_name(item);
+				}
+				return text;
+			}
+		}
+		return "";
+	}
+
+} // namespace rme::quest

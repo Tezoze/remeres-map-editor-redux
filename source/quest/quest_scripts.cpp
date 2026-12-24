@@ -164,6 +164,7 @@ namespace rme::quest {
 			void read() {
 				// The triggers stand behind the function they belong to, so they come first.
 				findHandlers();
+				findActionIds();
 				Arm top;
 				for (const LuaStatement& statement : lua_.statements) {
 					if (statement.kind == LuaStatement::Kind::Function) {
@@ -196,6 +197,34 @@ namespace rme::quest {
 			std::map<std::string, std::vector<LuaField>, std::less<>> places_;
 			/// Triggers of the function that is being read.
 			std::vector<ScriptTrigger> triggers_;
+
+			void findActionIds() {
+				const auto add = [&](size_t at) {
+					if (const auto id = at < tokens_.size() ? IntegerOf(tokens_[at]) : std::nullopt) {
+						set_.action_ids.insert(static_cast<uint32_t>(*id));
+					}
+				};
+				for (size_t i = 0; i < tokens_.size(); ++i) {
+					if (Follows(tokens_, i, {":", "aid", "("})) {
+						for (size_t id = i + 3; !IsCode(tokens_[id], ")") && tokens_[id].kind != LuaToken::Kind::End; ++id) {
+							add(id);
+						}
+					} else if (Follows(tokens_, i, {":", "getActionId", "(", ")"})) {
+						if (i + 4 < tokens_.size() && isComparison(tokens_[i + 4])) {
+							add(i + 5);
+						}
+						// The other way round: 1203 == item:getActionId()
+						if (i >= 3 && isComparison(tokens_[i - 2])) {
+							add(i - 3);
+						}
+					}
+				}
+			}
+
+			static bool isComparison(const LuaToken& token) {
+				static constexpr std::string_view SIGNS[] = {"==", "~=", "<", "<=", ">", ">="};
+				return token.kind == LuaToken::Kind::Symbol && std::ranges::contains(SIGNS, token.text);
+			}
 
 			void findHandlers() {
 				// Many files declare the same name twice. A function and a trigger belong to the latest one.
@@ -632,9 +661,10 @@ namespace rme::quest {
 				set.problems.push_back({.file = index, .error = {.message = "the file cannot be read", .line = 1}});
 				continue;
 			}
-			const auto lua = ReadLuaFile(std::move(*text));
+			const auto lua = ReadLuaFile(*text);
 			if (!lua) {
 				set.problems.push_back({.file = index, .error = lua.error()});
+				AddPossibleSets(set.problems.back(), *text, set.unread_sets);
 				continue;
 			}
 			ScriptReader(index, *lua, set).read();

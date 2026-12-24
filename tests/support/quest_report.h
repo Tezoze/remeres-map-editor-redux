@@ -2,6 +2,7 @@
 #define RME_TESTS_SUPPORT_QUEST_REPORT_H_
 
 #include "quest/npc_answer.h"
+#include "quest/quest_checks.h"
 #include "quest/quest_flow.h"
 #include "quest/quest_walk.h"
 #include "quest/quest_words.h"
@@ -53,6 +54,25 @@ namespace rme::quest::samples {
 				}
 			}
 			return text + (uncertain == 0 ? "  none\n" : "");
+		}
+
+		/// The mistakes and what stands beside them.
+		[[nodiscard]] std::string findings(const std::vector<Finding>& findings) const {
+			std::string text = "\nFindings\n";
+			for (const Finding& finding : findings) {
+				text += std::format(
+					"  {}{}\n",
+					FindingText(finding, item_name_),
+					finding.quest ? std::format("  (quest of {})", *finding.quest) : ""
+				);
+				for (const Finding::Place& place : finding.places) {
+					text += "    " + place.what;
+					text += place.source ? std::format("  {}:{}", place.source->name, place.source->line) : "";
+					text += place.at ? std::format("  {}, {}, {}", place.at->x, place.at->y, place.at->z) : "";
+					text += "\n";
+				}
+			}
+			return text;
 		}
 
 		/// What could not be read, as the window lists it.

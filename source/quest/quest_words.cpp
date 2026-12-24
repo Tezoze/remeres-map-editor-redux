@@ -88,10 +88,6 @@ namespace rme::quest {
 			return "";
 		}
 
-		std::string testText(const NumberTest& test) {
-			return std::format("{} {} {}", test.number, signOf(test.compare), test.value);
-		}
-
 		/// ", from Umar", or empty when nothing sets the number to it.
 		std::string originOf(const QuestBook& book, uint32_t number, int64_t value, const ItemName& item_name) {
 			std::vector<std::string> names;
@@ -259,7 +255,7 @@ namespace rme::quest {
 					origin = originOf(book_, test.number, test.value, item_name_);
 					explained_.insert(test.number);
 				}
-				add(std::format("{}{}{}", before, testText(test), origin));
+				add(std::format("{}{}{}", before, TestText(test), origin));
 			}
 
 			void addDoor(std::string_view before, uint32_t index) {
@@ -430,9 +426,17 @@ namespace rme::quest {
 		return parts.empty() ? std::string() : "needs first: " + join(parts, "; ");
 	}
 
+	std::string TestText(const NumberTest& test) {
+		return std::format("{} {} {}", test.number, signOf(test.compare), test.value);
+	}
+
 	bool IsComputed(const Step& step) {
 		return std::holds_alternative<BranchRef>(step.from)
 			&& std::ranges::any_of(step.sets, [](const NumberAssignment& set) { return !set.second; });
+	}
+
+	StepSource SourceIn(std::span<const ServerFile> files, const SourceRef& where) {
+		return sourceIn(files[where.file], where.place.line);
 	}
 
 	StepSource SourceOf(const QuestBook& book, uint32_t index) {
@@ -440,12 +444,12 @@ namespace rme::quest {
 		if (const auto* answer = std::get_if<AnswerRef>(&step.from)) {
 			const auto& [npc, rule] = answer->at.front();
 			const SourceRef& where = book.npcs.npcs[npc].rules[rule].where;
-			return sourceIn(book.npcs.files[where.file], where.place.line);
+			return SourceIn(book.npcs.files, where);
 		}
 		const auto* branch = std::get_if<BranchRef>(&step.from);
 		const SourceRef& where
 			= branch ? book.scripts.branches[branch->branch].where : book.scripts.chests[std::get<ChestRef>(step.from).chest].where;
-		return sourceIn(book.scripts.files[where.file], where.place.line);
+		return SourceIn(book.scripts.files, where);
 	}
 
 	std::vector<ReadingGap> ReadingGaps(const QuestBook& book) {
@@ -461,7 +465,7 @@ namespace rme::quest {
 		const auto addUnreadable = [&](const std::vector<ServerFile>& files, const std::vector<Unread>& unreadable) {
 			for (const Unread& unread : unreadable) {
 				gaps.push_back({
-					.source = sourceIn(files[unread.where.file], unread.where.place.line),
+					.source = SourceIn(files, unread.where),
 					.text = unreadText(unread),
 					.hides_quest = unread.hides_quest,
 				});

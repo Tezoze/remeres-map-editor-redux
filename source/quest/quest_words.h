@@ -38,6 +38,9 @@ namespace rme::quest {
 	/// "needs first: 278 = 2, from Umar", or empty when nothing is given.
 	[[nodiscard]] std::string GivenText(const QuestBook& book, const Given& given, const ItemName& item_name);
 
+	/// "232 = 6"
+	[[nodiscard]] std::string TestText(const NumberTest& test);
+
 	/// A script sets a number to a value it computes, so no walk can include the step.
 	[[nodiscard]] bool IsComputed(const Step& step);
 
@@ -47,6 +50,8 @@ namespace rme::quest {
 		std::string name;
 		uint32_t line = 0;
 	};
+	/// `files` is the list the place belongs to.
+	[[nodiscard]] StepSource SourceIn(std::span<const ServerFile> files, const SourceRef& where);
 	[[nodiscard]] StepSource SourceOf(const QuestBook& book, uint32_t step);
 
 	/// Something the reader could not read, and why.

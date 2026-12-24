@@ -164,6 +164,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_answer.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_dialogue.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_links.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_checks.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_flow.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_graph.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_loader.h
@@ -739,6 +740,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_answer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_dialogue.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_links.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_checks.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_flow.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_graph.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_loader.cpp

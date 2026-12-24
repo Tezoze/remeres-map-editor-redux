@@ -4,6 +4,7 @@
 #include "item_definitions/core/item_definition_store.h"
 #include "map/map.h"
 #include "quest/map_quest_places.h"
+#include "quest/quest_checks.h"
 #include "quest/quest_walk.h"
 #include "quest/server_files.h"
 #include "support/quest_report.h"
@@ -298,6 +299,32 @@ TEST_CASE("teleporter_belongs_to_its_quest", "[.][real]") {
 	}));
 }
 
+TEST_CASE("finds_the_known_mistakes", "[.][real]") {
+	const std::vector<Finding> findings = CheckBook(realServer().book(772));
+	const auto find = [&](Finding::Kind kind, uint32_t number) -> const Finding* {
+		const auto found = std::ranges::find_if(findings, [&](const Finding& finding) {
+			return finding.kind == kind && finding.test && finding.test->number == number;
+		});
+		return found == findings.end() ? nullptr : &*found;
+	};
+	const Finding* kevin = find(Finding::Kind::NeverTrue, 232);
+	REQUIRE(kevin);
+	CHECK(kevin->test == NumberTest{.number = 232, .compare = Compare::Equal, .value = 6});
+	CHECK(std::ranges::any_of(kevin->places, [](const Finding::Place& place) {
+		return place.source && place.source->name == "npc/scripts/kevin.lua";
+	}));
+	const std::pair<uint32_t, Position> doors[]
+		= {{256, {32644, 31615, 6}}, {252, {32411, 32170, 6}}, {252, {32408, 32172, 6}}, {47, {32542, 32143, 7}}};
+	for (const auto& [number, at] : doors) {
+		INFO(number);
+		const Finding* finding = find(Finding::Kind::NeverSet, number);
+		REQUIRE(finding);
+		CHECK(std::ranges::contains(finding->places, std::optional(at), &Finding::Place::at));
+	}
+	CHECK_FALSE(std::ranges::contains(findings, Finding::Kind::ChestWithoutEntry, &Finding::kind));
+	CHECK_FALSE(std::ranges::contains(findings, Finding::Kind::EntryWithoutChest, &Finding::kind));
+}
+
 TEST_CASE("writes_the_quest_report", "[.][real]") {
 	const RealServer& server = realServer();
 	for (const uint32_t version : {772U, 860U}) {
@@ -305,10 +332,14 @@ TEST_CASE("writes_the_quest_report", "[.][real]") {
 		const QuestReporter reporter(book, [&](uint32_t item) { return server.itemName(item); });
 		std::string quests;
 		std::string times;
+		std::vector<Finding> findings = CheckBook(book);
 		const auto start = Clock::now();
 		for (const Quest& quest : book.quests) {
 			const auto quest_start = Clock::now();
 			const QuestWalks walks = WalkQuest(book, quest, {});
+			if (auto finding = CheckWalks(book, quest, walks)) {
+				findings.push_back(std::move(*finding));
+			}
 			for (const uint32_t number : {227U, 280U, 293U, 300U}) {
 				if (std::ranges::contains(quest.numbers, number)) {
 					quests += reporter.quest(quest, walks);
@@ -335,7 +366,8 @@ TEST_CASE("writes_the_quest_report", "[.][real]") {
 			server.secondsToRead(version),
 			seconds,
 			times
-		) << quests << reporter.gaps() << reporter.kinds();
+		) << quests << reporter.findings(findings) << reporter.gaps()
+															   << reporter.kinds();
 		WARN(std::format("{}: read in {:.1f} s, walked in {:.1f} s\n{}", version, server.secondsToRead(version), seconds, times));
 	}
 }

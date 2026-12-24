@@ -400,6 +400,7 @@ set(RME_QUEST_SOURCES
 	source/quest/npc_answer.cpp
 	source/quest/npc_dialogue.cpp
 	source/quest/npc_links.cpp
+	source/quest/quest_checks.cpp
 	source/quest/quest_flow.cpp
 	source/quest/quest_graph.cpp
 	source/quest/quest_loader.cpp
@@ -418,6 +419,7 @@ function(rme_add_quest_test target)
 endfunction()
 rme_add_quest_test(test_npc_answer)
 rme_add_quest_test(test_npc_dialogue)
+rme_add_quest_test(test_quest_checks)
 rme_add_quest_test(test_quest_flow)
 rme_add_quest_test(test_quest_graph)
 rme_add_quest_test(test_quest_loader)

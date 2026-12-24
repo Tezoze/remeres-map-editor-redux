@@ -63,6 +63,7 @@ Branch `feature/quest-window`, cut from `feature/tfs-rust-maps` at `5ee696ae`. A
 | 2 Named numbers and teleporter tables | done: `test_npc_dialogue`, `test_quest_scripts`, `teleporter_belongs_to_its_quest` |
 | 3 Why something cannot be read | done: `test_npc_dialogue`, `test_quest_scripts`, `test_quest_words`; the lists of both versions are in the report |
 | 4 Which values a number can have | done: `test_quest_values`, `test_quest_walk`, `test_quest_flow`, `test_quest_words`; the reports are the same as before |
+| 5 The checks | done: `test_quest_checks`, `finds_the_known_mistakes`; both reports have a chapter "Findings" |
 
 ## How to run it
 
@@ -141,6 +142,10 @@ The Python prototype of the plan's rules, made by the plan reviewer, is in `.sup
 - Task 4: the door in front of a chest counts as one of the tests of its step. A chest behind a door that never opens is therefore out of reach.
 - Task 4: the search for 12130 still stops, unlike in the plan. A piece of code in `curos.lua` sets a number that comes out of a list, and 12130 stands in that file, so nobody can say that 12130 never becomes 26. The search of 12160 does skip its steps out of reach, but others use up the attempts.
 - Task 4: steps where the search stopped have a lane of their own, "search stopped", before "not reached".
+- Task 5: five findings of 8.60 were compared by hand with the files, and all are right. 12184 = 2 (`eleonore.lua`: only 1 and 3 are set), 45251 >= 10 (`luciuslight.lua`; code in `maris.lua` sets 1), 85002 >= 4 (`hjaern.lua`: only 1 is set) and 45300 = 6 (the guides set 1) are never true. For 30224 = 9 (`barry.lua`) nobody can tell, because code in the same file adds 1 to it.
+- Task 5: a file with a mistake that has to do with quest values may set each number that stands in it, so such a number is "cannot tell" and never "nothing sets it".
+- Task 5: `Finding::stopped` is new, because the text of NoWayFound needs it. The texts name the values a number gets in short, such as "0, 2 to 5 and 9".
+- Task 5: a chest entry whose action id cannot be read is in neither list of chests. It is a step that says "see script".
 
 ## What was tried by hand (step 7)
 

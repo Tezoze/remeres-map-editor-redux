@@ -521,8 +521,10 @@ namespace rme::quest {
 					// The server does not load such a file either.
 					set_.npcs.resize(npcs_before);
 					set_.problems.push_back({.file = index, .error = std::move(*error)});
+					AddPossibleSets(set_.problems.back(), source->text, set_.unread_sets);
 				} else if (set_.npcs.size() == npcs_before) {
 					set_.problems.push_back({.file = index, .error = {.message = "no NpcType(\"name\") in this file", .line = 1}});
+					AddPossibleSets(set_.problems.back(), source->text, set_.unread_sets);
 				}
 			}
 
@@ -708,9 +710,11 @@ namespace rme::quest {
 				if (!text) {
 					return fail({.message = "the file cannot be read", .line = 1});
 				}
-				auto lua = ReadLuaFile(std::move(*text));
+				auto lua = ReadLuaFile(*text);
 				if (!lua) {
-					return fail(lua.error());
+					fail(lua.error());
+					AddPossibleSets(set_.problems.back(), *text, set_.unread_sets);
+					return std::nullopt;
 				}
 				NamedNumbers names = FindNamedNumbers(*lua);
 				return Source{std::move(*lua), file, std::move(names)};

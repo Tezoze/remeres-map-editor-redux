@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <set>
 #include <stop_token>
 #include <utility>
 #include <vector>
@@ -79,6 +80,8 @@ namespace rme::quest {
 		std::vector<FileProblem> problems;
 		/// Numbers that a script with a computed number may set.
 		std::vector<UnreadSet> unread_sets;
+		/// Every action id a script names with a plain number, whether it has to do with a quest value or not.
+		std::set<uint32_t> action_ids;
 	};
 
 	[[nodiscard]] ScriptSet ReadScripts(const ServerFiles& files, const ReadFile& read, std::stop_token stop);

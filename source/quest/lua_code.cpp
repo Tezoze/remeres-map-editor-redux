@@ -6,9 +6,12 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
+#include <charconv>
 #include <limits>
 #include <set>
 #include <string_view>
+#include <system_error>
 
 namespace rme::quest {
 
@@ -103,6 +106,12 @@ namespace rme::quest {
 				}
 			}
 		};
+
+		void addSets(const std::set<uint32_t>& numbers, const SourceRef& where, std::vector<UnreadSet>& to) {
+			for (const uint32_t number : numbers) {
+				to.push_back({.number = number, .value = std::nullopt, .where = where});
+			}
+		}
 
 		bool isQuestWord(const LuaToken& token) {
 			static constexpr std::array WORDS{"questValue", "setQuestValue", "getStorageValue", "setStorageValue"};
@@ -245,9 +254,28 @@ namespace rme::quest {
 				numbers.insert(static_cast<uint32_t>(*number));
 			}
 		}
-		for (const uint32_t number : numbers) {
-			to.push_back({.number = number, .value = std::nullopt, .where = where});
+		addSets(numbers, where, to);
+	}
+
+	void AddPossibleSets(const FileProblem& problem, std::string_view source, std::vector<UnreadSet>& to) {
+		static constexpr std::array WORDS{"questValue", "QuestValue", "storageValue", "StorageValue"};
+		if (std::ranges::none_of(WORDS, [&](const char* word) { return source.contains(word); })) {
+			return;
 		}
+		// Such a file may have no tokens, so this looks at the text.
+		std::set<uint32_t> numbers;
+		const auto isPart = [](char letter) { return std::isalnum(static_cast<unsigned char>(letter)) || letter == '_'; };
+		for (auto at = source.begin(); at != source.end();) {
+			const auto begin = std::find_if(at, source.end(), isPart);
+			at = std::find_if_not(begin, source.end(), isPart);
+			const std::string_view word(begin, at);
+			uint32_t number = 0;
+			const auto [end, error] = std::from_chars(word.data(), word.data() + word.size(), number);
+			if (error == std::errc() && end == word.data() + word.size() && number >= 1) {
+				numbers.insert(number);
+			}
+		}
+		addSets(numbers, {.file = problem.file, .place = {.line = problem.error.line}}, to);
 	}
 
 } // namespace rme::quest
