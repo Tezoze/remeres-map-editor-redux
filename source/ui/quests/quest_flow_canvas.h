@@ -22,12 +22,15 @@ public:
 
 	/// Nothing is selected afterwards.
 	void ShowFlow(std::vector<rme::quest::FlowRow> rows);
+	/// The same boxes with other marks. What is selected stays so, and nothing moves.
+	void UpdateFlow(std::vector<rme::quest::FlowRow> rows);
 	/// One sentence instead of boxes.
 	void ShowMessage(std::string message);
 	/// Selects the first box of the step and scrolls to it. Calls nothing.
 	void SelectStep(std::optional<uint32_t> step);
 
-	std::function<void(uint32_t step)> on_select;
+	/// Without a step after a click beside the boxes.
+	std::function<void(std::optional<uint32_t> step)> on_select;
 	/// Enter or a double click.
 	std::function<void(uint32_t step)> on_jump;
 	/// The index into Quest::rows, and a point in this window.
@@ -63,6 +66,7 @@ private:
 
 	[[nodiscard]] BoxText fitText(NVGcontext* vg, const rme::quest::FlowBox& box, float width) const;
 	void drawBox(NVGcontext* vg, size_t index);
+	void drawMark(NVGcontext* vg, const rme::quest::FlowBox& box, float x, float y) const;
 	void drawPicture(NVGcontext* vg, const rme::quest::QuestPicture& picture, float x, float y);
 	void drawLink(NVGcontext* vg, const rme::quest::FlowArea& area, bool beside) const;
 	void drawHeadings(NVGcontext* vg, const rme::quest::FlowArea& area) const;

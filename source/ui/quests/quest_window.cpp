@@ -15,12 +15,12 @@
 #include "ui/map_window.h"
 #include "ui/quests/quest_findings_dialog.h"
 #include "ui/quests/quest_flow_canvas.h"
+#include "ui/quests/quest_play_bar.h"
 #include "ui/quests/quest_step_panel.h"
 #include "ui/theme.h"
 #include "util/file_system.h"
 #include "util/nanovg_table_ctrl.h"
 #include "quest/map_quest_places.h"
-#include "quest/quest_flow.h"
 #include "quest/server_files.h"
 
 #include <wx/choicdlg.h>
@@ -42,6 +42,7 @@ namespace {
 	constexpr uint64_t CHESTS = std::numeric_limits<uint64_t>::max();
 	constexpr std::string_view HINT = "Click a box to see everything about the step.\n\n"
 									  "Double-click it to go to its place on the map.\n\n"
+									  "\"Play\" lets you do the steps yourself, one after the other.\n\n"
 									  "Right-click a quest in the list, or a row, to give it a name or to correct it.";
 
 	std::string itemName(uint32_t id) {
@@ -103,11 +104,29 @@ QuestWindow::QuestWindow(MapWindow* parent, Editor* editor) :
 	auto* sizer = new wxBoxSizer(wxHORIZONTAL);
 	sizer->Add(makeLeftSide(), wxSizerFlags().Expand().Border(wxALL, FromDIP(8)));
 
+	auto* middle = new wxBoxSizer(wxVERTICAL);
+	play_bar_ = new QuestPlayBar(this);
+	play_bar_->on_play = [this](size_t start) { play(start); };
+	play_bar_->on_undo = [this] { undo(); };
+	play_bar_->on_restart = [this] {
+		play_->restart();
+		showGame();
+	};
+	play_bar_->on_stop = [this] { stopPlaying(); };
+	middle->Add(play_bar_, wxSizerFlags().Expand().Border(wxBOTTOM, FromDIP(6)));
 	flow_ = new QuestFlowCanvas(this);
-	flow_->on_select = [this](uint32_t step) { showStep(step); };
-	flow_->on_jump = [this](uint32_t) { details_->Jump(); };
+	flow_->on_select = [this](std::optional<uint32_t> step) {
+		if (step) {
+			showStep(*step);
+		} else {
+			step_source_.reset();
+			showNoStep();
+		}
+	};
+	flow_->on_jump = [this](uint32_t step) { activate(step); };
 	flow_->on_row_menu = [this](uint32_t row, const wxPoint& at) { showRowMenu(row, at); };
-	sizer->Add(flow_, wxSizerFlags(1).Expand().Border(wxTOP | wxBOTTOM, FromDIP(8)));
+	middle->Add(flow_, wxSizerFlags(1).Expand());
+	sizer->Add(middle, wxSizerFlags(1).Expand().Border(wxTOP | wxBOTTOM, FromDIP(8)));
 
 	details_ = new QuestStepPanel(this);
 	details_->SetMinSize(FromDIP(wxSize(250, -1)));
@@ -116,6 +135,7 @@ QuestWindow::QuestWindow(MapWindow* parent, Editor* editor) :
 			jumpTo(loader_.book()->steps[*step_].places[place]);
 		}
 	};
+	details_->on_make = [this](size_t result) { makeMove(result); };
 	details_->on_open_file = [this] {
 		if (step_source_) {
 			openFile(*step_source_);
@@ -144,6 +164,7 @@ QuestWindow::~QuestWindow() {
 }
 
 void QuestWindow::DetachEditor() {
+	play_.reset();
 	loader_.stop();
 	editor_ = nullptr;
 }
@@ -263,6 +284,8 @@ Corrections QuestWindow::corrections() const {
 
 void QuestWindow::forgetBook() {
 	loader_.stop();
+	play_.reset();
+	play_bar_->ShowNothing();
 	listed_ = false;
 	drawn_ = false;
 	step_.reset();
@@ -275,7 +298,7 @@ void QuestWindow::forgetBook() {
 	}
 	list_->ClearRows();
 	flow_->ShowMessage("Reading...");
-	details_->ShowNothing(std::string(HINT));
+	showNoStep();
 }
 
 void QuestWindow::onNews() {
@@ -387,10 +410,11 @@ void QuestWindow::selectQuest(uint64_t id) {
 		return;
 	}
 	selected_ = id;
-	step_.reset();
 	step_source_.reset();
 	drawn_ = false;
-	details_->ShowNothing(std::string(HINT));
+	play_.reset();
+	play_bar_->ShowNothing();
+	showNoStep();
 	drawSelected();
 }
 
@@ -399,23 +423,24 @@ void QuestWindow::drawSelected() {
 	if (!book) {
 		return;
 	}
-	std::vector<FlowRow> rows;
+	starts_.clear();
 	if (selected_ == CHESTS) {
-		rows = SingleChests(*book, itemName);
+		rows_ = SingleChests(*book, itemName);
 	} else if (const Quest* quest = selectedQuest()) {
 		const QuestWalks* walks = loader_.walksOf(static_cast<size_t>(quest - book->quests.data()));
 		if (!walks) {
 			flow_->ShowMessage("Reading...");
 			return;
 		}
-		rows = BuildFlow(*book, *quest, *walks, itemName);
+		rows_ = BuildFlow(*book, *quest, *walks, itemName);
+		starts_ = StartsOf(*walks);
 	} else {
 		flow_->ShowMessage(book->quests.empty() ? "This server has no quests for this version." : "Choose a quest on the left.");
 		return;
 	}
 	drawn_ = true;
 	std::optional<uint32_t> step;
-	for (const FlowRow& row : rows) {
+	for (const FlowRow& row : rows_) {
 		for (const FlowLane& lane : row.lanes) {
 			for (const FlowBox& box : lane.boxes) {
 				if (step_source_ && !step) {
@@ -425,7 +450,8 @@ void QuestWindow::drawSelected() {
 			}
 		}
 	}
-	flow_->ShowFlow(std::move(rows));
+	flow_->ShowFlow(rows_);
+	showStarts();
 	if (step) {
 		flow_->SelectStep(step);
 		showStep(*step);
@@ -445,6 +471,115 @@ void QuestWindow::showStep(uint32_t step) {
 		one.places.size(),
 		has_door_choice
 	);
+	if (!play_) {
+		details_->HidePlay();
+		return;
+	}
+	std::vector<const rme::quest::Move*> moves;
+	for (const size_t index : movesOf(step)) {
+		moves.push_back(&play_->possible()[index]);
+	}
+	details_->ShowPlay(ResultChoices(moves, itemName), moves.empty() ? MissingText(play_->missingFor(step), itemName) : "");
+}
+
+void QuestWindow::showNoStep() {
+	step_.reset();
+	details_->HidePlay();
+	if (!play_) {
+		details_->ShowNothing(std::string(HINT));
+		return;
+	}
+	std::string text = "Click a box that is possible, and do the step.\n\n";
+	const std::vector<std::string> lines = StateLines(play_->state(), play_->given(), itemName);
+	text += lines.empty() ? "The player has done nothing yet." : "The player now:";
+	for (const std::string& line : lines) {
+		text += "\n" + line;
+	}
+	details_->ShowNothing(text);
+}
+
+void QuestWindow::showStarts() {
+	if (starts_.empty()) {
+		play_bar_->ShowNothing();
+		return;
+	}
+	std::vector<std::string> names;
+	for (const Given& start : starts_) {
+		const std::string given = GivenText(*loader_.book(), start, itemName);
+		names.push_back(given.empty() ? "from the beginning" : given);
+	}
+	play_bar_->ShowReady(names);
+}
+
+void QuestWindow::play(size_t start) {
+	const Quest* quest = selectedQuest();
+	if (quest && start < starts_.size()) {
+		play_ = std::make_unique<QuestPlay>(*loader_.book(), *quest, starts_[start]);
+		showGame();
+	}
+}
+
+void QuestWindow::showGame() {
+	std::vector<FlowRow> rows = rows_;
+	MarkFlow(rows, *play_);
+	flow_->UpdateFlow(std::move(rows));
+	play_bar_->ShowPlaying(PlayStatus(*play_), play_->movesMade() > 0);
+	if (step_) {
+		showStep(*step_);
+	} else {
+		showNoStep();
+	}
+	// The button that was pressed may be gone.
+	flow_->SetFocus();
+}
+
+std::vector<size_t> QuestWindow::movesOf(uint32_t step) const {
+	std::vector<size_t> moves;
+	for (size_t i = 0; play_ && i < play_->possible().size(); ++i) {
+		if (play_->possible()[i].step == step) {
+			moves.push_back(i);
+		}
+	}
+	return moves;
+}
+
+void QuestWindow::makeMove(size_t result) {
+	const std::vector<size_t> moves = step_ ? movesOf(*step_) : std::vector<size_t>();
+	if (result < moves.size()) {
+		play_->make(moves[result]);
+		showGame();
+	}
+}
+
+void QuestWindow::activate(uint32_t step) {
+	if (!play_) {
+		details_->Jump();
+		return;
+	}
+	const size_t results = movesOf(step).size();
+	if (results == 1) {
+		makeMove(0);
+	} else if (results > 1) {
+		details_->FocusResults();
+	}
+}
+
+void QuestWindow::undo() {
+	if (play_ && play_->undo()) {
+		showGame();
+	}
+}
+
+void QuestWindow::stopPlaying() {
+	play_.reset();
+	flow_->UpdateFlow(rows_);
+	showStarts();
+	if (step_) {
+		showStep(*step_);
+	} else {
+		showNoStep();
+	}
+	flow_->SetFocus();
 }
 
 void QuestWindow::jumpTo(const Position& position) {
@@ -655,8 +790,12 @@ void QuestWindow::onClose(wxCloseEvent&) {
 }
 
 void QuestWindow::onCharHook(wxKeyEvent& event) {
-	if (event.GetKeyCode() == WXK_ESCAPE) {
+	if (event.GetKeyCode() == WXK_ESCAPE && play_) {
+		stopPlaying();
+	} else if (event.GetKeyCode() == WXK_ESCAPE) {
 		Close();
+	} else if (play_ && event.GetModifiers() == wxMOD_CONTROL && event.GetKeyCode() == 'Z') {
+		undo();
 	} else if (event.GetKeyCode() == WXK_F2) {
 		renameQuest();
 	} else {

@@ -243,3 +243,35 @@ TEST_CASE("long_game_does_not_run_dry", "[play]") {
 	CHECK_FALSE(play.isComplete());
 	CHECK(play.state().numbers.at(41) == 25);
 }
+
+TEST_CASE("status_counts_steps", "[play]") {
+	const Walked walked(
+		kevin(
+			rule(words("a") + asks(40, "=", 0), dice("amount", 3) + "{ setQuestValue = { id = 40, value = { session = \"amount\" } } },")
+		),
+		40
+	);
+	QuestPlay play(walked.book, walked.quest(40), {});
+	CHECK(PlayStatus(play) == "0 steps done, 1 possible");
+	play.make(0);
+	CHECK(PlayStatus(play) == "1 step done. Nothing more is possible.");
+
+	const std::string all = dice("amount") + dice("price") + dice("data") + dice("type") + dice("amount") + dice("price");
+	const Walked endless(kevin(rule(words("a") + asks(40, "=", 0), all + sets(40, 1))), 40);
+	CHECK(PlayStatus(QuestPlay(endless.book, endless.quest(40), {})) == "0 steps done, 1 possible. There may be more, the search stopped.");
+}
+
+TEST_CASE("choices_can_be_told_apart", "[play]") {
+	const auto move = [](int64_t value, const std::string& word) {
+		Move made;
+		made.said = {word};
+		made.numbers = {{.number = 40, .before = 0, .after = value}};
+		return made;
+	};
+	const std::vector<Move> moves{move(1, "yes"), move(2, "yes"), move(1, "no")};
+	const std::string arrow = "\xE2\x86\x92";
+	CHECK(
+		ResultChoices(std::vector{&moves[0], &moves[1], &moves[2]}, itemName)
+		== Texts{"40: 0 " + arrow + " 1 (say: yes)", "40: 0 " + arrow + " 2", "40: 0 " + arrow + " 1 (say: no)"}
+	);
+}

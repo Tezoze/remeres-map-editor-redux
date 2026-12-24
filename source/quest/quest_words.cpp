@@ -457,6 +457,34 @@ namespace rme::quest {
 		return join(parts, "; ");
 	}
 
+	std::string PlayStatus(const QuestPlay& play) {
+		std::set<uint32_t> possible;
+		for (const Move& move : play.possible()) {
+			possible.insert(move.step);
+		}
+		std::string text = std::format("{} {} done", play.movesMade(), play.movesMade() == 1 ? "step" : "steps");
+		text += possible.empty() ? ". Nothing more is possible." : std::format(", {} possible", possible.size());
+		if (!play.isComplete()) {
+			text += possible.empty() ? "" : ".";
+			text += " There may be more, the search stopped.";
+		}
+		return text;
+	}
+
+	std::vector<std::string> ResultChoices(std::span<const Move* const> moves, const ItemName& item_name) {
+		std::vector<std::string> results;
+		for (const Move* move : moves) {
+			results.push_back(ResultText(*move, item_name));
+		}
+		std::vector<std::string> choices = results;
+		for (size_t i = 0; i < moves.size(); ++i) {
+			if (std::ranges::count(results, results[i]) > 1) {
+				choices[i] += std::format(" ({})", SaidText(*moves[i]));
+			}
+		}
+		return choices;
+	}
+
 	std::vector<std::string> StateLines(const PlayState& state, const Given& given, const ItemName& item_name) {
 		std::map<uint32_t, int64_t> numbers = state.numbers;
 		// What is given stays until something changes it.

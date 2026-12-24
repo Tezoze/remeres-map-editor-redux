@@ -43,6 +43,10 @@ namespace rme::quest {
 
 	/// "needs 232 = 6, now 1; needs present". When nothing is missing: why the step may not be possible all the same.
 	[[nodiscard]] std::string MissingText(const Missing& missing, const ItemName& item_name);
+	/// "3 steps done, 2 possible".
+	[[nodiscard]] std::string PlayStatus(const QuestPlay& play);
+	/// The results of moves of one step, to choose from. Where two look the same, what is said tells them apart.
+	[[nodiscard]] std::vector<std::string> ResultChoices(std::span<const Move* const> moves, const ItemName& item_name);
 	/// What a player has: "227 = 3", "has present".
 	[[nodiscard]] std::vector<std::string> StateLines(const PlayState& state, const Given& given, const ItemName& item_name);
 

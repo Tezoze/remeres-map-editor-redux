@@ -43,6 +43,17 @@ QuestStepPanel::QuestStepPanel(wxWindow* parent) : wxPanel(parent) {
 		sizer->Add(button, wxSizerFlags().Expand().Border(wxBOTTOM, FromDIP(4)));
 		return button;
 	};
+	missing_ = new wxStaticText(this, wxID_ANY, "");
+	missing_->SetForegroundColour(Theme::Get(Theme::Role::Text));
+	sizer->Add(missing_, wxSizerFlags().Expand().Border(wxBOTTOM, FromDIP(6)));
+	results_ = new wxChoice(this, wxID_ANY);
+	results_->SetToolTip("What the step leads to");
+	sizer->Add(results_, wxSizerFlags().Expand().Border(wxBOTTOM, FromDIP(4)));
+	make_ = addButton("Do this step", ICON_PLAY, [this] {
+		if (on_make) {
+			on_make(static_cast<size_t>(results_->GetSelection()));
+		}
+	});
 	jump_ = addButton("Go to map", ICON_LOCATION_ARROW, [this] { Jump(); });
 	open_file_ = addButton("Open file", ICON_FOLDER_OPEN, [this] {
 		if (on_open_file) {
@@ -56,6 +67,7 @@ QuestStepPanel::QuestStepPanel(wxWindow* parent) : wxPanel(parent) {
 	});
 	SetSizer(sizer);
 	ShowNothing("");
+	HidePlay();
 }
 
 void QuestStepPanel::ShowStep(const rme::quest::StepText& text, size_t place_count, bool has_door_choice) {
@@ -90,6 +102,30 @@ void QuestStepPanel::ShowNothing(const std::string& hint) {
 	door_->Hide();
 	showNextPlace();
 	Layout();
+}
+
+void QuestStepPanel::ShowPlay(const std::vector<std::string>& results, const std::string& missing) {
+	results_->Clear();
+	for (const std::string& result : results) {
+		results_->Append(wxstr(result));
+	}
+	if (!results.empty()) {
+		results_->SetSelection(0);
+	}
+	results_->Show(results.size() > 1);
+	make_->Show(!results.empty());
+	missing_->Show(results.empty() && !missing.empty());
+	missing_->SetLabelText(wxstr(missing));
+	missing_->Wrap(GetClientSize().x);
+	Layout();
+}
+
+void QuestStepPanel::HidePlay() {
+	ShowPlay({}, "");
+}
+
+void QuestStepPanel::FocusResults() {
+	results_->SetFocus();
 }
 
 void QuestStepPanel::Jump() {

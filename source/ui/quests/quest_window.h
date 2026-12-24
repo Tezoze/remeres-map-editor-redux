@@ -5,8 +5,10 @@
 #ifndef RME_UI_QUESTS_QUEST_WINDOW_H_
 #define RME_UI_QUESTS_QUEST_WINDOW_H_
 
+#include "quest/quest_flow.h"
 #include "quest/quest_loader.h"
 #include "quest/quest_names.h"
+#include "quest/quest_play.h"
 #include "quest/quest_words.h"
 
 #include <wx/wx.h>
@@ -15,6 +17,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -25,6 +28,7 @@ class NanoVGTableCtrl;
 class PaletteSearchCtrl;
 class QuestFindingsDialog;
 class QuestFlowCanvas;
+class QuestPlayBar;
 class QuestStepPanel;
 
 /// Shows the quests of the TFS-RUST server the map belongs to. Writes only names and corrections, never the files of the server.
@@ -45,6 +49,7 @@ private:
 	wxButton* read_again_ = nullptr;
 	wxButton* findings_button_ = nullptr;
 	NanoVGTableCtrl* list_ = nullptr;
+	QuestPlayBar* play_bar_ = nullptr;
 	QuestFlowCanvas* flow_ = nullptr;
 	QuestStepPanel* details_ = nullptr;
 	/// Made when it is wanted for the first time.
@@ -68,9 +73,14 @@ private:
 	std::optional<uint32_t> step_;
 	/// Finds the step again in a new book.
 	std::optional<rme::quest::StepSource> step_source_;
+	/// The boxes of the selected quest, without the marks of a game.
+	std::vector<rme::quest::FlowRow> rows_;
+	std::vector<rme::quest::Given> starts_;
 
-	/// Last, so its thread ends before the rest goes away.
+	/// Behind the others, so its thread ends before the rest goes away.
 	rme::quest::QuestLoader loader_;
+	/// Points into the book of the loader, so it goes first. Nothing while nobody plays.
+	std::unique_ptr<rme::quest::QuestPlay> play_;
 
 	[[nodiscard]] wxSizer* makeLeftSide();
 	void read();
@@ -83,6 +93,19 @@ private:
 	void drawSelected();
 	void selectQuest(uint64_t id);
 	void showStep(uint32_t step);
+	/// Without a selected box: what to do, or what the player has.
+	void showNoStep();
+
+	void showStarts();
+	void play(size_t start);
+	void showGame();
+	/// The moves of the step that are possible now, as indexes into QuestPlay::possible.
+	[[nodiscard]] std::vector<size_t> movesOf(uint32_t step) const;
+	void makeMove(size_t result);
+	/// Enter or a double click on a box.
+	void activate(uint32_t step);
+	void undo();
+	void stopPlaying();
 	void jumpTo(const Position& position);
 	void openFile(const rme::quest::StepSource& source);
 

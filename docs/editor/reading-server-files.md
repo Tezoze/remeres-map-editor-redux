@@ -7,6 +7,7 @@ All in `source/quest/`, without wxWidgets. Nothing runs Lua: files are read as t
 - `npc_dialogue.h`, `npc_answer.h`: the rules of each NPC, and which answer it picks in a given state. Both follow `npc_dialogue.rs` and `npc/` of the server.
 - `quest_scripts.h`, `script_condition.h`: quest chests, and every arm of a script that reads or sets a quest value.
 - `quest_words.h`, `quest_flow.h`: every text about quests and steps, and the boxes with their places. The window and the text report share them.
+- `quest_moves.h`, `quest_play.h`: which steps a player can do in a given state, and a game made of them.
 - `quest_loader.h`: all of this in the background. See `docs/ui/quest-window.md`.
 - `quest_places.h`, `map_quest_places.h`: NPCs, items with an action id and quest doors of the open map.
 

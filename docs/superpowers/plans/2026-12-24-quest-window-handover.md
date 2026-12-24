@@ -66,6 +66,7 @@ Branch `feature/quest-window`, cut from `feature/tfs-rust-maps` at `5ee696ae`. A
 | 5 The checks | done: `test_quest_checks`, `finds_the_known_mistakes`; both reports have a chapter "Findings" |
 | 6 The list of findings | done: `test_quest_checks`, `test_quest_loader`; tried by hand, see below |
 | 7 The game | done: `test_quest_play`, `test_quest_flow`, `every_walk_can_be_played`, `postman_can_be_played` |
+| 8 Playing in the window | done: `test_quest_play`; tried by hand, see below |
 
 ## How to run it
 
@@ -154,6 +155,10 @@ The Python prototype of the plan's rules, made by the plan reviewer, is in `.sup
 - Task 7: `Missing` says itself what each number is now. A value can come from the player, from what is given first or from nowhere, and only the game knows which. `MissingText` therefore needs neither the state nor the book.
 - Task 7: a script asks for a number that nothing has set: "now not set" instead of -1.
 - Task 7: `Missing::items` also names the item that is used on something, such as a key.
+- Task 8: the texts of the bar and of the choice of results are `PlayStatus` and `ResultChoices` in `quest_words`, with tests. Two results that look the same also show what is said.
+- Task 8: a click beside the boxes takes the selection away. This is the way to see what the player has.
+- Task 8: a possible box that is selected has a thicker border, because both have the accent colour. The words "possible" and "done" stand below the picture.
+- Task 8: renaming, joining and hiding end a game, because they build the book again. The game points into the old one.
 
 ## What was tried by hand (step 7)
 
@@ -165,6 +170,10 @@ Seen and left alone: on Linux the shared `NanoVGTableCtrl` draws its last column
 On Xvfb with a copy of the server and a `config.lua` that holds only the version.
 
 The findings: 7.72, 8.00 and 8.60; dark and light; searching "door" and going to 32644, 31615, 6; "Open file" with a stand-in for the program, which got the right path; "Show quest"; folding a group; "Read again" and another version with the list open; Escape; closing the quest window and the tab with the list open. No file of the copy changed.
+
+Playing, in 8.60 unless it says otherwise: Postman from the beginning to its end, 68 steps, with the bones one by one and a choice of the dice, until "Nothing more is possible."; one Djinn side, undone with Ctrl+Z, then the other; the Riddler with a wrong answer, and once more; The Explorer Society with a choice of starts, after 327 was taken out of the quest in the copy, because the user has joined it; the quest of 12130, which ends in a gap; "Read again", another version (8.0 and 7.72), another quest, renaming, hiding and closing the tab, each during a game; Enter, a double click and the button; Escape twice; dark and light; 1340 and 880 wide. Only `quests.json` of the copy changed, by renaming and hiding. Seen and corrected: at 880 the status had no room beside the buttons, so it has its own line now.
+
+Not tried: Windows, a real desktop, scaling above 100 %, "Open file" with a real program.
 
 ## The review of the whole branch
 

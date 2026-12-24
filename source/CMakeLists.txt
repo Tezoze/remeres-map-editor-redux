@@ -401,6 +401,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/spawn_validator_window.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_findings_dialog.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_flow_canvas.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_play_bar.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_step_panel.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_window.h
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/collection_extractor_service.h
@@ -922,6 +923,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/spawn_validator_window.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_findings_dialog.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_flow_canvas.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_play_bar.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_step_panel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_window.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/object_properties_base.cpp

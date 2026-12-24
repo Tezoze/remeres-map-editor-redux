@@ -41,6 +41,8 @@ namespace {
 	constexpr int TITLE_FONT = 13;
 	constexpr int TEXT_FONT = 11;
 	constexpr int ROW_FONT = 15;
+	constexpr int MARK_FONT = 10;
+	constexpr int MARK_HEIGHT = 11;
 
 	constexpr const char* NORMAL = "sans";
 	constexpr const char* BOLD = "sans-bold";
@@ -127,6 +129,11 @@ void QuestFlowCanvas::ShowFlow(std::vector<FlowRow> rows) {
 	selected_.reset();
 	layOut();
 	SetScrollPosition(0);
+}
+
+void QuestFlowCanvas::UpdateFlow(std::vector<FlowRow> rows) {
+	rows_ = std::move(rows);
+	Refresh();
 }
 
 void QuestFlowCanvas::ShowMessage(std::string message) {
@@ -276,7 +283,14 @@ void QuestFlowCanvas::drawBox(NVGcontext* vg, size_t index) {
 		text = fitText(vg, box, area.x + area.width - padding - text_x);
 	}
 
-	const float line = selected || !box.certain ? dip(2) : dip(1);
+	const bool possible = box.mark == PlayMark::Possible;
+	const bool waiting = box.mark == PlayMark::Waiting;
+	// A possible step has the border of the selected one, so that one gets a thicker border.
+	const float line = selected ? dip(possible ? 4 : 2) : possible || !box.certain ? dip(2) : dip(1);
+	nvgSave(vg);
+	if (waiting && !selected) {
+		nvgGlobalAlpha(vg, 0.55f);
+	}
 	nvgBeginPath(vg);
 	nvgRoundedRect(vg, area.x + line / 2, area.y + line / 2, area.width - line, area.height - line, dip(4));
 	// A box no walk reaches has no filling.
@@ -284,7 +298,14 @@ void QuestFlowCanvas::drawBox(NVGcontext* vg, size_t index) {
 		nvgFillColor(vg, NvgColor(hovered ? Theme::Role::CardBaseHover : Theme::Role::CardBase));
 		nvgFill(vg);
 	}
-	nvgStrokeColor(vg, NvgColor(selected ? Theme::Role::Accent : !box.certain ? Theme::Role::Warning : Theme::Role::CardBorder));
+	nvgStrokeColor(
+		vg,
+		NvgColor(
+			selected || possible ? Theme::Role::Accent
+				: !box.certain   ? Theme::Role::Warning
+								 : Theme::Role::CardBorder
+		)
+	);
 	nvgStrokeWidth(vg, line);
 	nvgStroke(vg);
 
@@ -292,6 +313,7 @@ void QuestFlowCanvas::drawBox(NVGcontext* vg, size_t index) {
 		const HoverAnimation animation(*this, hovered);
 		drawPicture(vg, box.picture, area.x + padding, area.y + padding);
 	}
+	drawMark(vg, box, area.x + padding + dip(PICTURE) / 2, area.y + padding + dip(PICTURE + 2));
 
 	float y = area.y + padding;
 	setFont(vg, BOLD, TITLE_FONT);
@@ -307,6 +329,20 @@ void QuestFlowCanvas::drawBox(NVGcontext* vg, size_t index) {
 	if (!box.certain) {
 		nvgFillColor(vg, NvgColor(Theme::Role::Warning));
 		drawText(vg, text_x, y, "see script");
+	}
+	nvgRestore(vg);
+}
+
+void QuestFlowCanvas::drawMark(NVGcontext* vg, const FlowBox& box, float x, float y) const {
+	setFont(vg, BOLD, MARK_FONT);
+	nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_TOP);
+	nvgFillColor(vg, NvgColor(Theme::Role::Text));
+	if (box.mark == PlayMark::Possible) {
+		drawText(vg, x, y, "possible");
+		y += dip(MARK_HEIGHT);
+	}
+	if (box.done > 0) {
+		drawText(vg, x, y, box.done == 1 ? std::string("done") : std::format("done {}{}", TIMES, box.done));
 	}
 }
 
@@ -336,6 +372,12 @@ void QuestFlowCanvas::onLeftDown(wxMouseEvent& event) {
 	SetFocus();
 	if (const std::optional<size_t> index = indexAt(event.GetPosition())) {
 		select(*index);
+	} else if (selected_) {
+		selected_.reset();
+		Refresh();
+		if (on_select) {
+			on_select(std::nullopt);
+		}
 	}
 }
 
