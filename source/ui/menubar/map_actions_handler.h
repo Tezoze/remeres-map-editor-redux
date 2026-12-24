@@ -21,6 +21,7 @@ public:
 	void OnMapCleanup(wxCommandEvent& event);
 	void OnMapCleanInvalidZones(wxCommandEvent& event);
 	void OnMapValidateSpawns(wxCommandEvent& event);
+	void OnMapQuests(wxCommandEvent& event);
 
 private:
 	MainFrame* frame;

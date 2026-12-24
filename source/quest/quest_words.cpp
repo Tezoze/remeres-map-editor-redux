@@ -5,6 +5,7 @@
 #include "quest/quest_words.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <cstdlib>
 #include <format>
@@ -115,6 +116,10 @@ namespace rme::quest {
 				parts.emplace_back(facts.promoted ? "promoted" : "not promoted");
 			}
 			return parts;
+		}
+
+		std::string nameOf(const ServerFile& file) {
+			return file.layer == 0 ? file.relative : std::format("versions/{}/{}", file.layer, file.relative);
 		}
 
 		/// Collects the lines that tell about one step.
@@ -259,6 +264,23 @@ namespace rme::quest {
 		return text;
 	}
 
+	std::string SearchText(const QuestBook& book, const Quest& quest, const ItemName& item_name) {
+		std::string text = quest.name;
+		for (const uint32_t number : quest.numbers) {
+			text += std::format("\n{}", number);
+		}
+		for (const QuestRow& row : quest.rows) {
+			text += "\n" + row.name;
+		}
+		for (const uint32_t step : quest.steps) {
+			const Step& one = book.steps[step];
+			// All of them, while a title stops after the first.
+			text += "\n" + (one.who.empty() ? StepTitle(book, step, item_name) : join(one.who, "\n"));
+		}
+		std::ranges::transform(text, text.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+		return text;
+	}
+
 	std::string SaidText(const Move& move) {
 		return move.said.empty() ? std::string() : "say: " + join(move.said, ", ");
 	}
@@ -330,7 +352,7 @@ namespace rme::quest {
 			const ServerFile& file = files[where.file];
 			return StepSource{
 				.path = file.path,
-				.name = file.layer == 0 ? file.relative : std::format("versions/{}/{}", file.layer, file.relative),
+				.name = nameOf(file),
 				.line = where.place.line,
 			};
 		};
@@ -343,6 +365,34 @@ namespace rme::quest {
 			book.scripts.files,
 			branch ? book.scripts.branches[branch->branch].where : book.scripts.chests[std::get<ChestRef>(step.from).chest].where
 		);
+	}
+
+	std::vector<std::string> ReadingGaps(const QuestBook& book) {
+		std::vector<std::string> gaps;
+		const auto add = [&](const ServerFile& file, uint32_t line, std::string_view what) {
+			std::string gap = std::format("{}, line {}: {}", nameOf(file), line, what);
+			// Several NPCs share the same answers.
+			if (!std::ranges::contains(gaps, gap)) {
+				gaps.push_back(std::move(gap));
+			}
+		};
+		const auto addProblems = [&](const std::vector<ServerFile>& files, const std::vector<FileProblem>& problems) {
+			for (const FileProblem& problem : problems) {
+				add(files[problem.file], problem.error.line, problem.error.message);
+			}
+		};
+		const auto addUnreadable = [&](const std::vector<ServerFile>& files, const std::vector<SourceRef>& places) {
+			for (const SourceRef& where : places) {
+				add(files[where.file], where.place.line, "cannot be read, see script");
+			}
+		};
+		addProblems(book.npcs.files, book.npcs.problems);
+		addProblems(book.scripts.files, book.scripts.problems);
+		for (const NpcScript& npc : book.npcs.npcs) {
+			addUnreadable(book.npcs.files, npc.unreadable);
+		}
+		addUnreadable(book.scripts.files, book.scripts.unreadable);
+		return gaps;
 	}
 
 	StepText DescribeStep(const QuestBook& book, const Quest& quest, const QuestWalks& walks, uint32_t step, const ItemName& item_name) {

@@ -5,11 +5,13 @@
 #include "quest/quest_flow.h"
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <optional>
 #include <set>
 #include <tuple>
 #include <utility>
+#include <variant>
 
 namespace rme::quest {
 
@@ -26,6 +28,43 @@ namespace rme::quest {
 				}
 			}
 			return content;
+		}
+
+		/// The first item with this action id on the map, or 0.
+		uint32_t itemMarkedWith(const QuestPlaces& places, uint32_t action_id) {
+			const auto marked = std::ranges::find(places.marked, action_id, &QuestPlaces::Marked::action_id);
+			return marked == places.marked.end() ? 0 : marked->item;
+		}
+
+		uint32_t itemOf(const QuestBook& book, const Step& step) {
+			uint32_t item = 0;
+			if (const auto* chest = std::get_if<ChestRef>(&step.from)) {
+				item = itemMarkedWith(book.places, book.scripts.chests[chest->chest].action_id);
+			} else if (const auto* from = std::get_if<BranchRef>(&step.from)) {
+				const ScriptBranch& branch = book.scripts.branches[from->branch];
+				if (!branch.triggers.empty()) {
+					const ScriptTrigger& trigger = branch.triggers.front();
+					if (trigger.kind == ScriptTrigger::Kind::ItemId) {
+						item = trigger.id;
+					} else if (trigger.kind == ScriptTrigger::Kind::ActionId) {
+						item = itemMarkedWith(book.places, trigger.id);
+					}
+				}
+			}
+			return item == 0 && !step.gives.empty() ? step.gives.front().item : item;
+		}
+
+		QuestPicture pictureOf(const QuestBook& book, const Step& step) {
+			return step.who.empty() ? QuestPicture{.npc = {}, .item = itemOf(book, step)}
+									: QuestPicture{.npc = step.who.front(), .item = 0};
+		}
+
+		std::string effectsOf(const QuestBook& book, uint32_t step, const ItemName& item_name) {
+			std::string effects;
+			for (const std::string& part : StepEffects(book, step, item_name)) {
+				effects += (effects.empty() ? "" : ", ") + part;
+			}
+			return effects;
 		}
 
 		class FlowBuilder {
@@ -103,6 +142,7 @@ namespace rme::quest {
 					const auto same = moves.subspan(i, end - i);
 					boxes.push_back({
 						.step = move.step,
+						.picture = pictureOf(book_, book_.steps[move.step]),
 						.times = static_cast<uint32_t>(same.size()),
 						.title = StepTitle(book_, move.step, item_name_),
 						.line = SaidText(move),
@@ -137,17 +177,14 @@ namespace rme::quest {
 
 			[[nodiscard]] FlowBox boxOf(uint32_t index) const {
 				const Step& step = book_.steps[index];
-				std::string effect;
-				for (const std::string& part : StepEffects(book_, index, item_name_)) {
-					effect += (effect.empty() ? "" : ", ") + part;
-				}
 				const bool computed = IsComputed(step);
 				return {
 					.step = index,
+					.picture = pictureOf(book_, step),
 					.times = 1,
 					.title = StepTitle(book_, index, item_name_),
 					.line = {},
-					.effect = std::move(effect),
+					.effect = effectsOf(book_, index, item_name_),
 					.beside = false,
 					.reached = computed,
 					.certain = step.certain && !computed,
@@ -159,6 +196,27 @@ namespace rme::quest {
 
 	std::vector<FlowRow> BuildFlow(const QuestBook& book, const Quest& quest, const QuestWalks& walks, const ItemName& item_name) {
 		return FlowBuilder(book, quest, walks, item_name).build();
+	}
+
+	std::vector<FlowRow> SingleChests(const QuestBook& book, const ItemName& item_name) {
+		if (book.single_chests.empty()) {
+			return {};
+		}
+		FlowLane lane{.label = {}, .boxes = {}, .ordered = false};
+		for (const uint32_t step : book.single_chests) {
+			lane.boxes.push_back({
+				.step = step,
+				.picture = pictureOf(book, book.steps[step]),
+				.times = 1,
+				.title = StepTitle(book, step, item_name),
+				.line = {},
+				.effect = effectsOf(book, step, item_name),
+				.beside = false,
+				.reached = true,
+				.certain = book.steps[step].certain,
+			});
+		}
+		return {{.row = 0, .name = "Single chests", .lanes = {std::move(lane)}}};
 	}
 
 	FlowPicture LayOutFlow(std::span<const FlowRow> rows, float width, const FlowSizes& sizes) {
@@ -203,6 +261,35 @@ namespace rme::quest {
 			return x >= area.x && x < area.x + area.width && y >= area.y && y < area.y + area.height;
 		});
 		return box == picture.boxes.end() ? nullptr : &*box;
+	}
+
+	std::optional<size_t> RowAt(const FlowPicture& picture, float y) {
+		if (picture.row_tops.empty() || y < 0 || y > picture.height) {
+			return std::nullopt;
+		}
+		const auto below = std::ranges::upper_bound(picture.row_tops, y);
+		return below == picture.row_tops.begin() ? 0 : static_cast<size_t>(below - picture.row_tops.begin()) - 1;
+	}
+
+	size_t NextBox(const FlowPicture& picture, size_t from, Direction direction) {
+		const std::vector<FlowArea>& boxes = picture.boxes;
+		if (direction == Direction::Left) {
+			return from == 0 ? from : from - 1;
+		}
+		if (direction == Direction::Right) {
+			return std::min(from + 1, boxes.size() - 1);
+		}
+		// Up or down: the nearest box of the nearest line.
+		const auto distance
+			= [&](size_t box) { return std::pair(std::abs(boxes[box].y - boxes[from].y), std::abs(boxes[box].x - boxes[from].x)); };
+		size_t next = from;
+		for (size_t box = 0; box < boxes.size(); ++box) {
+			const bool there = direction == Direction::Down ? boxes[box].y > boxes[from].y : boxes[box].y < boxes[from].y;
+			if (there && (next == from || distance(box) < distance(next))) {
+				next = box;
+			}
+		}
+		return next;
 	}
 
 } // namespace rme::quest

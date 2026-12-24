@@ -25,6 +25,8 @@ namespace rme::quest {
 
 	/// "Kevin", "Chest", "Use crowbar on mailbox" or "Step on a tile".
 	[[nodiscard]] std::string StepTitle(const QuestBook& book, uint32_t step, const ItemName& item_name);
+	/// In lower case, what a search for a quest looks at: its name and numbers, and the titles of its rows and steps.
+	[[nodiscard]] std::string SearchText(const QuestBook& book, const Quest& quest, const ItemName& item_name);
 	/// "say: hi, mission, yes", or empty.
 	[[nodiscard]] std::string SaidText(const Move& move);
 	/// What moves of one step change together, such as "234: 0 → 20, gives present".
@@ -44,6 +46,9 @@ namespace rme::quest {
 		uint32_t line = 0;
 	};
 	[[nodiscard]] StepSource SourceOf(const QuestBook& book, uint32_t step);
+
+	/// What the reader could not read, one line for each file or place in it.
+	[[nodiscard]] std::vector<std::string> ReadingGaps(const QuestBook& book);
 
 	struct StepText {
 		std::string title;

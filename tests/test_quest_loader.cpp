@@ -1,0 +1,153 @@
+#include "quest/quest_loader.h"
+#include "support/walked.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <string>
+#include <system_error>
+#include <thread>
+#include <vector>
+
+namespace fs = std::filesystem;
+using namespace rme::quest;
+using namespace rme::quest::samples;
+
+namespace {
+
+	class DataFolder {
+	public:
+		fs::path data
+			= fs::temp_directory_path() / std::format("rme-quest-loader-{}", std::chrono::steady_clock::now().time_since_epoch().count());
+
+		DataFolder() {
+			fs::create_directories(data / "npc" / "scripts");
+		}
+		~DataFolder() {
+			std::error_code ec;
+			fs::remove_all(data, ec);
+		}
+		DataFolder(const DataFolder&) = delete;
+		DataFolder& operator=(const DataFolder&) = delete;
+
+		void npc(const std::string& name, const std::string& rules) const {
+			std::ofstream(data / "npc" / "scripts" / (name + ".lua"))
+				<< std::format("local npc = NpcType(\"{}\")\nnpc:dialogue(NpcDialogue({{ rules = {{\n{}\n}} }}))\n", name, rules);
+		}
+		[[nodiscard]] QuestSource source(uint32_t version = 772) const {
+			return {.root = data, .version = version, .places = {}};
+		}
+	};
+
+	bool waitFor(const QuestLoader& loader) {
+		for (int i = 0; i < 1000 && loader.isBusy(); ++i) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		}
+		return !loader.isBusy();
+	}
+
+	const std::string TWO_QUESTS = HELLO + rule(words("a") + asks(40, "=", 0), sets(40, 1)) + rule(words("b"), sets(50, 1));
+
+} // namespace
+
+TEST_CASE("reads_and_walks_in_the_background", "[loader]") {
+	const DataFolder folder;
+	folder.npc("Kevin", TWO_QUESTS);
+	std::atomic<int> news = 0;
+	QuestLoader loader([&] { ++news; });
+	CHECK_FALSE(loader.isBusy());
+	CHECK(loader.book() == nullptr);
+	loader.read(folder.source(), {});
+	REQUIRE(waitFor(loader));
+	REQUIRE(loader.book());
+	REQUIRE(loader.book()->quests.size() == 2);
+	REQUIRE(loader.walksOf(0));
+	CHECK(loader.walksOf(0)->walks.size() == 1);
+	CHECK(loader.walksOf(1));
+	CHECK(loader.walksOf(2) == nullptr);
+	loader.stop();
+	// The book, two quests, and the end.
+	CHECK(news == 4);
+}
+
+TEST_CASE("groups_again_without_reading_again", "[loader]") {
+	const DataFolder folder;
+	folder.npc("Kevin", TWO_QUESTS);
+	QuestLoader loader([] {});
+	loader.read(folder.source(), {});
+	REQUIRE(waitFor(loader));
+	// Somebody edits the file in the meantime: only "read again" shows it.
+	fs::remove(folder.data / "npc" / "scripts" / "Kevin.lua");
+	Corrections joined;
+	joined.together = {{40, 50}};
+	loader.rebuild(joined);
+	REQUIRE(waitFor(loader));
+	REQUIRE(loader.book());
+	CHECK(loader.book()->quests.size() == 1);
+	CHECK(loader.walksOf(0));
+
+	loader.read(folder.source(), joined);
+	REQUIRE(waitFor(loader));
+	REQUIRE(loader.book());
+	CHECK(loader.book()->quests.empty());
+}
+
+TEST_CASE("correction_while_still_reading_is_not_lost", "[loader]") {
+	const DataFolder folder;
+	folder.npc("Kevin", TWO_QUESTS);
+	Corrections joined;
+	joined.together = {{40, 50}};
+	QuestLoader loader([] {});
+	for (int i = 0; i < 20; ++i) {
+		loader.read(folder.source(), {});
+		loader.rebuild(joined);
+		REQUIRE(waitFor(loader));
+		REQUIRE(loader.book());
+		CHECK(loader.book()->quests.size() == 1);
+	}
+}
+
+TEST_CASE("another_version_replaces_the_first", "[loader]") {
+	const DataFolder folder;
+	folder.npc("Kevin", TWO_QUESTS);
+	fs::create_directories(folder.data / "versions" / "860" / "npc" / "scripts");
+	fs::copy_file(folder.data / "npc" / "scripts" / "Kevin.lua", folder.data / "versions" / "860" / "npc" / "scripts" / "Kevin.lua");
+	QuestLoader loader([] {});
+	for (int i = 0; i < 20; ++i) {
+		loader.read(folder.source(772), {});
+		loader.read(folder.source(860), {});
+	}
+	REQUIRE(waitFor(loader));
+	REQUIRE(loader.book());
+	CHECK(loader.book()->npcs.files.at(0).layer == 860);
+}
+
+TEST_CASE("nothing_is_reported_after_a_stop", "[loader]") {
+	const DataFolder folder;
+	folder.npc("Kevin", TWO_QUESTS);
+	std::atomic<int> news = 0;
+	for (int i = 0; i < 20; ++i) {
+		QuestLoader loader([&] { ++news; });
+		loader.read(folder.source(), {});
+		loader.stop();
+		const int before = news;
+		CHECK_FALSE(loader.isBusy());
+		std::this_thread::yield();
+		CHECK(news == before);
+	}
+	// Going away while it reads is a stop as well.
+	QuestLoader([] {}).read(folder.source(), {});
+}
+
+TEST_CASE("missing_folder_gives_an_empty_book", "[loader]") {
+	QuestLoader loader([] {});
+	loader.read({.root = "/there/is/no/such/folder", .version = 772, .places = {}}, {});
+	REQUIRE(waitFor(loader));
+	REQUIRE(loader.book());
+	CHECK(loader.book()->quests.empty());
+}

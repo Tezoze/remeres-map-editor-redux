@@ -1,0 +1,605 @@
+//////////////////////////////////////////////////////////////////////
+// This file is part of Remere's Map Editor
+//////////////////////////////////////////////////////////////////////
+
+#include "app/main.h"
+
+#include "ui/quests/quest_window.h"
+
+#include "editor/editor.h"
+#include "io/tfs_rust_data.h"
+#include "item_definitions/core/item_definition_store.h"
+#include "palette/controls/palette_search_ctrl.h"
+#include "ui/dialog_util.h"
+#include "ui/gui.h"
+#include "ui/map_window.h"
+#include "ui/quests/quest_flow_canvas.h"
+#include "ui/quests/quest_step_panel.h"
+#include "ui/theme.h"
+#include "util/file_system.h"
+#include "util/nanovg_table_ctrl.h"
+#include "quest/map_quest_places.h"
+#include "quest/quest_flow.h"
+#include "quest/server_files.h"
+
+#include <wx/choicdlg.h>
+#include <wx/menu.h>
+#include <wx/textdlg.h>
+
+#include <algorithm>
+#include <cstdlib>
+#include <format>
+#include <limits>
+#include <utility>
+#include <variant>
+
+using namespace rme::quest;
+
+namespace {
+
+	/// The id of "Single chests" in the list. A quest has its lowest number.
+	constexpr uint64_t CHESTS = std::numeric_limits<uint64_t>::max();
+	constexpr std::string_view HINT = "Click a box to see everything about the step.\n\n"
+									  "Double-click it to go to its place on the map.\n\n"
+									  "Right-click a quest in the list, or a row, to give it a name or to correct it.";
+
+	std::string itemName(uint32_t id) {
+		const auto item = g_item_definitions.get(id);
+		std::string name(item ? item.name() : std::string_view());
+		return name.empty() ? std::format("item {}", id) : name;
+	}
+
+	/// For the details, where an item should be found by its id.
+	std::string itemNameAndId(uint32_t id) {
+		const auto item = g_item_definitions.get(id);
+		const std::string_view name = item ? item.name() : std::string_view();
+		return name.empty() ? std::format("item {}", id) : std::format("{} ({})", name, id);
+	}
+
+	TableRow listRow(uint64_t id, std::string title, size_t steps) {
+		TableRow row;
+		row.id = id;
+		row.cells = {std::move(title), std::format("{}", steps)};
+		return row;
+	}
+
+	/// The new name, or nothing when it stays.
+	std::optional<std::string> askName(wxWindow* parent, const std::string& title, const std::string& name) {
+		wxTextEntryDialog dialog(parent, "Name (leave it empty to take the name away):", wxstr(title), wxstr(name));
+		if (dialog.ShowModal() != wxID_OK) {
+			return std::nullopt;
+		}
+		std::string entered = wxString(dialog.GetValue()).Trim().Trim(false).utf8_string();
+		return entered == name ? std::nullopt : std::optional(std::move(entered));
+	}
+
+	/// "227: Kevin, Chest", so that a number can be told from the others.
+	std::string describeNumber(const QuestBook& book, const Quest& quest, uint32_t number) {
+		std::vector<std::string> titles;
+		for (const uint32_t step : quest.steps) {
+			if (std::ranges::contains(book.steps[step].sets, number, &NumberAssignment::first)) {
+				std::string title = StepTitle(book, step, itemName);
+				if (!std::ranges::contains(titles, title)) {
+					titles.push_back(std::move(title));
+				}
+			}
+		}
+		constexpr size_t MOST = 3;
+		std::string text = std::format("{}", number);
+		for (size_t i = 0; i < std::min(titles.size(), MOST); ++i) {
+			text += (i == 0 ? ": " : ", ") + titles[i];
+		}
+		return text + (titles.size() > MOST ? ", ..." : "");
+	}
+
+} // namespace
+
+QuestWindow::QuestWindow(MapWindow* parent, Editor* editor) :
+	wxDialog(parent, wxID_ANY, "Quests", wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER | wxMAXIMIZE_BOX),
+	editor_(editor),
+	loader_([this] { CallAfter(&QuestWindow::onNews); }) {
+	SetBackgroundColour(Theme::Get(Theme::Role::Surface));
+	auto* sizer = new wxBoxSizer(wxHORIZONTAL);
+	sizer->Add(makeLeftSide(), wxSizerFlags().Expand().Border(wxALL, FromDIP(8)));
+
+	flow_ = new QuestFlowCanvas(this);
+	flow_->on_select = [this](uint32_t step) { showStep(step); };
+	flow_->on_jump = [this](uint32_t) { details_->Jump(); };
+	flow_->on_row_menu = [this](uint32_t row, const wxPoint& at) { showRowMenu(row, at); };
+	sizer->Add(flow_, wxSizerFlags(1).Expand().Border(wxTOP | wxBOTTOM, FromDIP(8)));
+
+	details_ = new QuestStepPanel(this);
+	details_->SetMinSize(FromDIP(wxSize(250, -1)));
+	details_->on_jump = [this](size_t place) { jumpTo(place); };
+	details_->on_open_file = [this] { openFile(); };
+	details_->on_choose_door = [this] { chooseDoor(); };
+	sizer->Add(details_, wxSizerFlags().Expand().Border(wxALL, FromDIP(8)));
+	SetSizer(sizer);
+
+	SetMinSize(FromDIP(wxSize(880, 480)));
+	SetSize(FromDIP(wxSize(1340, 780)));
+	CenterOnParent();
+	Bind(wxEVT_CLOSE_WINDOW, &QuestWindow::onClose, this);
+	Bind(wxEVT_CHAR_HOOK, &QuestWindow::onCharHook, this);
+
+	// The window is there first, because the map takes a moment.
+	flow_->ShowMessage("Reading...");
+	CallAfter([this] {
+		read();
+		search_->SetFocus();
+	});
+}
+
+QuestWindow::~QuestWindow() {
+	DetachEditor();
+}
+
+void QuestWindow::DetachEditor() {
+	loader_.stop();
+	editor_ = nullptr;
+}
+
+wxSizer* QuestWindow::makeLeftSide() {
+	auto* sizer = new wxBoxSizer(wxVERTICAL);
+	const wxSizerFlags flags = wxSizerFlags().Expand().Border(wxBOTTOM, FromDIP(6));
+
+	search_ = new PaletteSearchCtrl(this);
+	search_->SetDescriptiveText("Quest, number or NPC...");
+	search_->SetMinSize(FromDIP(wxSize(250, -1)));
+	search_->Bind(wxEVT_TEXT, [this](wxCommandEvent&) { fillList(); });
+	sizer->Add(search_, flags);
+
+	list_ = new NanoVGTableCtrl(this);
+	list_->SetColumns({
+		{.id = "quest", .title = "Quest", .width = 0, .align = NVG_ALIGN_LEFT, .sortable = false},
+		{.id = "steps", .title = "Steps", .width = 62, .align = NVG_ALIGN_LEFT, .sortable = false},
+	});
+	list_->SetOnSelect([this](int, const TableRow& row) { selectQuest(row.id); });
+	list_->SetOnContextMenu([this](int, const TableRow* row, const wxPoint& at) {
+		if (row) {
+			showQuestMenu(at);
+		}
+	});
+	sizer->Add(list_, wxSizerFlags(1).Expand().Border(wxBOTTOM, FromDIP(6)));
+
+	show_hidden_ = new wxCheckBox(this, wxID_ANY, "Show hidden quests");
+	show_hidden_->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) { fillList(); });
+	sizer->Add(show_hidden_, flags);
+
+	gaps_button_ = new wxButton(this, wxID_ANY, "");
+	gaps_button_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { DialogUtil::ListDialog(this, "Cannot be read", gaps_); });
+	gaps_button_->Hide();
+	sizer->Add(gaps_button_, flags);
+
+	auto* bottom = new wxBoxSizer(wxHORIZONTAL);
+	version_ = new wxChoice(this, wxID_ANY);
+	version_->SetToolTip("Which version of the game the server runs");
+	for (const VersionChoice& choice : VersionChoices()) {
+		version_->Append(wxstr(std::format("{}{}", choice.name, choice.exact ? "" : " (approximate)")));
+	}
+	version_->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { read(); });
+	bottom->Add(version_, wxSizerFlags(1).CentreVertical().Border(wxRIGHT, FromDIP(6)));
+	read_again_ = new wxButton(this, wxID_ANY, "Read again");
+	read_again_->SetToolTip("Reads the map and the files of the server again");
+	read_again_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { read(); });
+	bottom->Add(read_again_, wxSizerFlags().CentreVertical());
+	sizer->Add(bottom, wxSizerFlags().Expand());
+	return sizer;
+}
+
+void QuestWindow::read() {
+	if (!editor_) {
+		return;
+	}
+	forgetBook();
+	const std::filesystem::path map(wxstr(editor_->map.getFilename()).ToStdWstring());
+	const auto data = rme::tfs_rust::FindDataRoot(map);
+	for (wxWindow* control : std::initializer_list<wxWindow*>{search_, version_, show_hidden_, read_again_}) {
+		control->Enable(data.has_value());
+	}
+	if (!data) {
+		flow_->ShowMessage(
+			"This map does not lie in the data folder of a TFS-RUST server, so there are no quests to show. "
+			"Open the map from the folder of the server."
+		);
+		details_->ShowNothing("");
+		return;
+	}
+	map_name_ = FileSystem::PathToUtf8(map.filename());
+	const auto choices = VersionChoices();
+	if (root_ != data->root) {
+		root_ = data->root;
+		const auto start = std::ranges::find(choices, StartVersion(root_), &VersionChoice::version);
+		version_->SetSelection(start == choices.end() ? 0 : static_cast<int>(start - choices.begin()));
+	}
+	static_cast<void>(loadNames());
+	QuestPlaces places;
+	{
+		const ScopedLoadingBar bar("Looking for NPCs, chests and doors...");
+		places = FindQuestPlaces(editor_->map);
+	}
+	loader_.read({.root = root_, .version = choices[version_->GetSelection()].version, .places = std::move(places)}, corrections());
+}
+
+bool QuestWindow::loadNames() {
+	const std::filesystem::path file = root_ / "editor" / "quests.json";
+	auto names = QuestNames::Load(file);
+	if (names) {
+		names_ = std::move(*names);
+		return true;
+	}
+	names_.reset();
+	DialogUtil::PopupDialog(
+		this,
+		"Names of quests",
+		wxstr(
+			std::format(
+				"{}\n\n{}\n\nThe quests are shown without their names. Nothing can be renamed or corrected until the file is repaired.",
+				FileSystem::PathToUtf8(file),
+				names.error()
+			)
+		),
+		wxOK | wxICON_WARNING
+	);
+	return false;
+}
+
+Corrections QuestWindow::corrections() const {
+	return names_ ? names_->forMap(map_name_) : Corrections();
+}
+
+void QuestWindow::forgetBook() {
+	loader_.stop();
+	listed_ = false;
+	drawn_ = false;
+	step_.reset();
+	search_texts_.clear();
+	gaps_.clear();
+	gaps_button_->Disable();
+	list_->ClearRows();
+	flow_->ShowMessage("Reading...");
+	details_->ShowNothing(std::string(HINT));
+}
+
+void QuestWindow::onNews() {
+	if (!editor_) {
+		return;
+	}
+	if (const std::string error = loader_.error(); !error.empty()) {
+		flow_->ShowMessage("The files of the server cannot be read: " + error);
+		return;
+	}
+	const QuestBook* book = loader_.book();
+	if (!book) {
+		return;
+	}
+	if (!listed_) {
+		listed_ = true;
+		for (const Quest& quest : book->quests) {
+			search_texts_.push_back(SearchText(*book, quest, itemName));
+		}
+		gaps_ = ReadingGaps(*book);
+		gaps_button_->SetLabel(wxstr(std::format("{} {} cannot be read...", gaps_.size(), gaps_.size() == 1 ? "place" : "places")));
+		gaps_button_->Show(!gaps_.empty());
+		gaps_button_->Enable();
+		Layout();
+		fillList();
+	}
+	if (!drawn_) {
+		drawSelected();
+	}
+}
+
+void QuestWindow::fillList() {
+	const QuestBook* book = listed_ ? loader_.book() : nullptr;
+	if (!book) {
+		return;
+	}
+	const std::string wanted = search_->GetValue().Lower().Trim().Trim(false).utf8_string();
+	std::vector<TableRow> rows;
+	for (size_t i = 0; i < book->quests.size(); ++i) {
+		const Quest& quest = book->quests[i];
+		if ((quest.hidden && !show_hidden_->GetValue()) || !search_texts_[i].contains(wanted)) {
+			continue;
+		}
+		rows.push_back(listRow(quest.numbers.front(), QuestTitle(quest) + (quest.hidden ? " (hidden)" : ""), quest.steps.size()));
+	}
+	if (!book->single_chests.empty() && std::string_view("single chests").contains(wanted)) {
+		rows.push_back(listRow(CHESTS, "Single chests", book->single_chests.size()));
+	}
+	list_->SetRows(std::move(rows));
+	if (const Quest* quest = selectedQuest()) {
+		list_->SelectById(quest->numbers.front());
+	}
+}
+
+const Quest* QuestWindow::selectedQuest() const {
+	const QuestBook* book = listed_ ? loader_.book() : nullptr;
+	return book && selected_ && *selected_ != CHESTS ? QuestOf(*book, static_cast<uint32_t>(*selected_)) : nullptr;
+}
+
+void QuestWindow::selectQuest(uint64_t id) {
+	if (selected_ == id && drawn_) {
+		return;
+	}
+	selected_ = id;
+	step_.reset();
+	step_source_.reset();
+	drawn_ = false;
+	details_->ShowNothing(std::string(HINT));
+	drawSelected();
+}
+
+void QuestWindow::drawSelected() {
+	const QuestBook* book = listed_ ? loader_.book() : nullptr;
+	if (!book) {
+		return;
+	}
+	std::vector<FlowRow> rows;
+	if (selected_ == CHESTS) {
+		rows = SingleChests(*book, itemName);
+	} else if (const Quest* quest = selectedQuest()) {
+		const QuestWalks* walks = loader_.walksOf(static_cast<size_t>(quest - book->quests.data()));
+		if (!walks) {
+			flow_->ShowMessage("Reading...");
+			return;
+		}
+		rows = BuildFlow(*book, *quest, *walks, itemName);
+	} else {
+		flow_->ShowMessage(book->quests.empty() ? "This server has no quests for this version." : "Choose a quest on the left.");
+		return;
+	}
+	drawn_ = true;
+	std::optional<uint32_t> step;
+	for (const FlowRow& row : rows) {
+		for (const FlowLane& lane : row.lanes) {
+			for (const FlowBox& box : lane.boxes) {
+				if (step_source_ && !step) {
+					const StepSource source = SourceOf(*book, box.step);
+					step = source.path == step_source_->path && source.line == step_source_->line ? std::optional(box.step) : std::nullopt;
+				}
+			}
+		}
+	}
+	flow_->ShowFlow(std::move(rows));
+	if (step) {
+		flow_->SelectStep(step);
+		showStep(*step);
+	}
+}
+
+void QuestWindow::showStep(uint32_t step) {
+	const QuestBook& book = *loader_.book();
+	step_ = step;
+	step_source_ = SourceOf(book, step);
+	const Quest* quest = selectedQuest();
+	const QuestWalks* walks = quest ? loader_.walksOf(static_cast<size_t>(quest - book.quests.data())) : nullptr;
+	const Step& one = book.steps[step];
+	const bool has_door_choice = names_ && std::holds_alternative<ChestRef>(one.from) && !one.places.empty() && !book.places.doors.empty();
+	details_->ShowStep(
+		DescribeStep(book, quest ? *quest : Quest(), walks ? *walks : QuestWalks(), step, itemNameAndId),
+		one.places.size(),
+		has_door_choice
+	);
+}
+
+void QuestWindow::jumpTo(size_t place) {
+	auto* owner = static_cast<MapWindow*>(GetParent());
+	if (editor_ && step_ && listed_) {
+		owner->SetScreenCenterPosition(loader_.book()->steps[*step_].places[place]);
+	}
+}
+
+void QuestWindow::openFile() {
+	if (!step_source_) {
+		return;
+	}
+	const wxString path = wxstr(FileSystem::PathToUtf8(step_source_->path));
+	if (!wxLaunchDefaultApplication(path)) {
+		DialogUtil::PopupDialog(this, "Open file", "No program could open this file:\n" + path, wxOK | wxICON_WARNING);
+	}
+}
+
+void QuestWindow::correct(const std::function<void(QuestNames&)>& change) {
+	if (!names_) {
+		return;
+	}
+	const QuestNames before = *names_;
+	change(*names_);
+	QuestNames::SaveResult result = names_->save();
+	if (result == QuestNames::SaveResult::ChangedByOthers) {
+		const std::vector<std::string> choices{"Read the file again, without this change", "Overwrite the file"};
+		const auto choice
+			= DialogUtil::ChoiceDialog(this, "Names of quests", "Another program has changed quests.json since it was read.", choices, 0);
+		if (choice == 1) {
+			result = names_->save(true);
+		} else if (!loadNames()) {
+			result = QuestNames::SaveResult::Saved;
+		}
+	}
+	if (result == QuestNames::SaveResult::Failed) {
+		names_ = before;
+		DialogUtil::PopupDialog(
+			this,
+			"Names of quests",
+			wxstr(
+				std::format(
+					"This file cannot be written, so nothing was changed:\n{}",
+					FileSystem::PathToUtf8(root_ / "editor" / "quests.json")
+				)
+			),
+			wxOK | wxICON_ERROR
+		);
+		return;
+	}
+	forgetBook();
+	loader_.rebuild(corrections());
+}
+
+void QuestWindow::showQuestMenu(const wxPoint& at) {
+	const Quest* quest = selectedQuest();
+	if (!quest) {
+		return;
+	}
+	const std::vector<uint32_t> numbers = quest->numbers;
+	const bool hidden = quest->hidden;
+	wxMenu menu;
+	const auto add = [&](const wxString& label, bool enabled, const std::function<void()>& action) {
+		wxMenuItem* item = menu.Append(wxID_ANY, label);
+		item->Enable(names_ && enabled);
+		menu.Bind(wxEVT_MENU, [action](wxCommandEvent&) { action(); }, item->GetId());
+	};
+	add("Rename...\tF2", true, [this] { renameQuest(); });
+	add("Join with...", loader_.book()->quests.size() > 1, [this] { joinQuest(); });
+	add("Take numbers apart...", numbers.size() > 1, [this] { takeQuestApart(); });
+	menu.AppendSeparator();
+	add(hidden ? "Show again" : "Hide", true, [this, numbers, hidden] {
+		correct([&](QuestNames& names) { names.hideQuest(numbers, !hidden); });
+	});
+	list_->PopupMenu(&menu, at);
+}
+
+void QuestWindow::renameQuest() {
+	const Quest* quest = selectedQuest();
+	if (!quest || !names_) {
+		return;
+	}
+	const std::vector<uint32_t> numbers = quest->numbers;
+	if (const auto name = askName(this, "Rename quest", quest->name)) {
+		correct([&](QuestNames& names) { names.nameQuest(numbers, *name); });
+	}
+}
+
+void QuestWindow::joinQuest() {
+	const Quest* quest = selectedQuest();
+	if (!quest) {
+		return;
+	}
+	const uint32_t number = quest->numbers.front();
+	std::vector<std::string> titles;
+	std::vector<uint32_t> numbers;
+	for (const Quest& other : loader_.book()->quests) {
+		if (&other != quest && (!other.hidden || show_hidden_->GetValue())) {
+			titles.push_back(QuestTitle(other));
+			numbers.push_back(other.numbers.front());
+		}
+	}
+	const auto choice
+		= DialogUtil::ChoiceDialog(this, "Join quests", wxstr(std::format("Make one quest of \"{}\" and:", QuestTitle(*quest))), titles, 0);
+	if (choice) {
+		correct([&](QuestNames& names) { names.joinQuests(number, numbers[*choice]); });
+	}
+}
+
+void QuestWindow::takeQuestApart() {
+	const Quest* quest = selectedQuest();
+	if (!quest) {
+		return;
+	}
+	const std::vector<uint32_t> numbers = quest->numbers;
+	wxArrayString labels;
+	for (const uint32_t number : numbers) {
+		labels.Add(wxstr(describeNumber(*loader_.book(), *quest, number)));
+	}
+	wxMultiChoiceDialog dialog(this, "These numbers become a quest of their own:", "Take numbers apart", labels);
+	if (dialog.ShowModal() != wxID_OK) {
+		return;
+	}
+	std::vector<uint32_t> taken;
+	for (const int index : dialog.GetSelections()) {
+		taken.push_back(numbers[index]);
+	}
+	// All of them are the quest as it is.
+	if (!taken.empty() && taken.size() < numbers.size()) {
+		correct([&](QuestNames& names) { names.takeApart(numbers, taken); });
+	}
+}
+
+void QuestWindow::showRowMenu(uint32_t index, const wxPoint& at) {
+	const Quest* quest = selectedQuest();
+	if (!quest) {
+		return;
+	}
+	const QuestRow row = quest->rows[index];
+	wxMenu menu;
+	const auto add = [&](const wxString& label, bool enabled, const std::function<void()>& action) {
+		wxMenuItem* item = menu.Append(wxID_ANY, label);
+		item->Enable(names_ && enabled);
+		menu.Bind(wxEVT_MENU, [action](wxCommandEvent&) { action(); }, item->GetId());
+	};
+	add("Rename row...", true, [this, &row] {
+		if (const auto name = askName(this, "Rename row", row.name)) {
+			correct([&](QuestNames& names) { names.nameRow(row.numbers, *name); });
+		}
+	});
+	add("Join with row...", quest->rows.size() > 1, [this, index] { joinRow(index); });
+	add("Split row", row.numbers.size() > 1, [this, &row] { correct([&](QuestNames& names) { names.splitRow(row.numbers); }); });
+	flow_->PopupMenu(&menu, at);
+}
+
+void QuestWindow::joinRow(uint32_t index) {
+	const Quest* quest = selectedQuest();
+	if (!quest) {
+		return;
+	}
+	std::vector<std::string> titles;
+	std::vector<std::vector<uint32_t>> others;
+	for (size_t i = 0; i < quest->rows.size(); ++i) {
+		if (i != index) {
+			titles.push_back(RowTitle(quest->rows[i]));
+			others.push_back(quest->rows[i].numbers);
+		}
+	}
+	const std::vector<uint32_t> numbers = quest->rows[index].numbers;
+	const auto choice = DialogUtil::ChoiceDialog(
+		this,
+		"Join rows",
+		wxstr(std::format("Make one row of \"{}\" and:", RowTitle(quest->rows[index]))),
+		titles,
+		0
+	);
+	if (choice) {
+		correct([&](QuestNames& names) { names.joinRows(numbers, others[*choice]); });
+	}
+}
+
+void QuestWindow::chooseDoor() {
+	const QuestBook* book = listed_ ? loader_.book() : nullptr;
+	if (!book || !step_ || !names_) {
+		return;
+	}
+	const Position chest = book->steps[*step_].places.front();
+	const std::vector<uint32_t> order = DoorsByDistance(book->places, chest);
+	std::vector<std::string> labels{"No door"};
+	size_t now = 0;
+	for (const uint32_t index : order) {
+		const QuestPlaces::Door& door = book->places.doors[index];
+		if (book->steps[*step_].door == index) {
+			now = labels.size();
+		}
+		labels.push_back(std::format("{} = {}, at {}, {}, {}", door.number, door.value, door.at.x, door.at.y, door.at.z));
+	}
+	const auto choice
+		= DialogUtil::ChoiceDialog(this, "Behind this door", "The chest is behind (the nearest door comes first):", labels, now);
+	if (!choice || *choice == now) {
+		return;
+	}
+	const std::optional<Position> door = *choice == 0 ? std::nullopt : std::optional(book->places.doors[order[*choice - 1]].at);
+	correct([&](QuestNames& names) { names.linkDoor(map_name_, chest, door); });
+}
+
+void QuestWindow::onClose(wxCloseEvent&) {
+	DetachEditor();
+	static_cast<MapWindow*>(GetParent())->ForgetQuestDialog();
+	Destroy();
+}
+
+void QuestWindow::onCharHook(wxKeyEvent& event) {
+	if (event.GetKeyCode() == WXK_ESCAPE) {
+		Close();
+	} else if (event.GetKeyCode() == WXK_F2) {
+		renameQuest();
+	} else {
+		event.Skip();
+	}
+}

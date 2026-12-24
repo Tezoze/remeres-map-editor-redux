@@ -24,6 +24,7 @@
 class ReplaceToolWindow;
 class SpawnValidatorWindow;
 class CollectionStudioWindow;
+class QuestWindow;
 #include <memory>
 
 struct ReplaceToolWindowDeleter {
@@ -36,6 +37,10 @@ struct SpawnValidatorWindowDeleter {
 
 struct CollectionStudioWindowDeleter {
 	inline void operator()(CollectionStudioWindow* w);
+};
+
+struct QuestWindowDeleter {
+	inline void operator()(QuestWindow* w);
 };
 
 class MapCanvas;
@@ -118,6 +123,11 @@ public:
 	void DetachCollectionStudio();
 	void ForgetCollectionStudio();
 
+	void ShowQuestDialog();
+	void CloseQuestDialog();
+	void DetachQuestDialog();
+	void ForgetQuestDialog();
+
 protected:
 	// For internal use, call to resize the scrollbars with
 	// the new dimensions of *this* window
@@ -135,6 +145,7 @@ private:
 	std::unique_ptr<ReplaceToolWindow, ReplaceToolWindowDeleter> replaceItemsDialog;
 	std::unique_ptr<SpawnValidatorWindow, SpawnValidatorWindowDeleter> spawnValidatorDialog;
 	std::unique_ptr<CollectionStudioWindow, CollectionStudioWindowDeleter> m_collectionStudioDialog;
+	std::unique_ptr<QuestWindow, QuestWindowDeleter> quest_dialog_;
 	MinimapViewportState minimap_viewport_state;
 	Position previous_position;
 

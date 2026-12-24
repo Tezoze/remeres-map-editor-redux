@@ -261,3 +261,61 @@ TEST_CASE("finds_the_box_under_the_pointer", "[flow]") {
 	CHECK(BoxAt(picture, picture.boxes[1].x, picture.boxes[1].y) == &picture.boxes[1]);
 	CHECK(BoxAt(picture, 50, 5) == nullptr);
 }
+
+TEST_CASE("boxes_have_pictures", "[flow]") {
+	Sample sample = kevin(rule(words("a") + asks(14, "=", 1), sets(40, 1)));
+	sample.server.script("quests.lua", chestTable(chest(1014, 14, 77) + chest(1015, 15, 88)));
+	sample.server.script("tool.lua", onUse("id(3304)", whenNumber(40, 1, "player:setStorageValue(40, 2)")));
+	sample.places.marked = {{.action_id = 1014, .item = 5, .at = {10, 10, 7}}};
+	const Walked walked(sample, 40);
+	std::vector<QuestPicture> pictures;
+	for (const FlowRow& row : flowOf(walked, 40)) {
+		for (const FlowLane& lane : row.lanes) {
+			for (const FlowBox& box : lane.boxes) {
+				pictures.push_back(box.picture);
+			}
+		}
+	}
+	CHECK(pictures == std::vector<QuestPicture>{{.npc = {}, .item = 5}, {.npc = "Kevin", .item = 0}, {.npc = {}, .item = 3304}});
+
+	// A chest that is not on the map is shown by what is in it.
+	const std::vector<FlowRow> single = SingleChests(walked.book, [](uint32_t item) { return std::format("item {}", item); });
+	REQUIRE(single.size() == 1);
+	CHECK(single[0].name == "Single chests");
+	REQUIRE(single[0].lanes.size() == 1);
+	CHECK_FALSE(single[0].lanes[0].ordered);
+	REQUIRE(single[0].lanes[0].boxes.size() == 1);
+	const FlowBox& box = single[0].lanes[0].boxes[0];
+	CHECK(box.picture == QuestPicture{.npc = {}, .item = 88});
+	CHECK(box.reached);
+	CHECK(box.effect == "sets 15 to 1, gives item 88");
+	CHECK(SingleChests({}, {}).empty());
+}
+
+TEST_CASE("finds_the_row_under_the_pointer", "[flow]") {
+	const FlowPicture picture = LayOutFlow(rowsOf({{2}, {1}}), 500, SIZES);
+	CHECK(RowAt(picture, 0) == 0);
+	CHECK(RowAt(picture, picture.row_tops[1] - 1) == 0);
+	CHECK(RowAt(picture, picture.row_tops[1]) == 1);
+	CHECK(RowAt(picture, picture.height + 1) == std::nullopt);
+	CHECK(RowAt(picture, -1) == std::nullopt);
+	CHECK(RowAt({}, 0) == std::nullopt);
+}
+
+TEST_CASE("arrow_keys_move_between_boxes", "[flow]") {
+	// Three boxes, then two; below them a row of one.
+	const FlowPicture picture = LayOutFlow(rowsOf({{5}, {1}}), 350, SIZES);
+	CHECK(NextBox(picture, 0, Direction::Right) == 1);
+	CHECK(NextBox(picture, 2, Direction::Right) == 3);
+	CHECK(NextBox(picture, 5, Direction::Right) == 5);
+	CHECK(NextBox(picture, 3, Direction::Left) == 2);
+	CHECK(NextBox(picture, 0, Direction::Left) == 0);
+	CHECK(NextBox(picture, 1, Direction::Down) == 4);
+	// Nothing stands below the third: the nearest one.
+	CHECK(NextBox(picture, 2, Direction::Down) == 4);
+	CHECK(NextBox(picture, 4, Direction::Down) == 5);
+	CHECK(NextBox(picture, 5, Direction::Down) == 5);
+	CHECK(NextBox(picture, 4, Direction::Up) == 1);
+	CHECK(NextBox(picture, 5, Direction::Up) == 3);
+	CHECK(NextBox(picture, 0, Direction::Up) == 0);
+}

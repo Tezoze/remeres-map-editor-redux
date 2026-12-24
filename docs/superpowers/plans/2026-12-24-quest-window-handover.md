@@ -32,7 +32,7 @@ Branch `feature/quest-window`, cut from `feature/tfs-rust-maps` at `5ee696ae`.
 | 7 The pretend player, and the first look | done: `test_quest_walk`, `test_quest_real`. The user's answers are built in |
 | 8 Names and corrections | done: `test_quest_names` |
 | 9 Boxes, words and places | done: `test_quest_words`, `test_quest_flow`; the report shows the boxes of the real quests under "Flow" |
-| 10 The window | next |
+| 10 The window | done: `test_quest_loader`, more cases in `test_quest_flow` and `test_quest_words`; tried by hand on a copy of the server |
 
 ## How to run it
 
@@ -91,15 +91,22 @@ The Python prototype of the plan's rules, made by the plan reviewer, is in `.sup
 - Task 9: a step shared by more than two NPCs is titled "Angus or 2 others"; `StepText::shared_with` lists every NPC that uses the file.
 - Task 9: a script that names no place says "the script names no place", not "not on this map": the item can be used anywhere.
 - Task 9: `StepText` holds a `StepSource` with the full path for opening the file, and the name with its version folder for showing it.
+- Task 10: new file `quest_loader` in `source/quest/` holds the thread. It stops and joins before it starts again, so no old result can appear and there are no run numbers.
+- Task 10: a picture belongs to its `FlowBox` instead of a second list. `SingleChests`, `NextBox`, `RowAt`, `SearchText`, `ReadingGaps` and `DoorsByDistance` are outside the window and tested.
+- Task 10: the search also looks at numbers, NPCs and rows, because quests have only numbers until the user names them.
+- Task 10: jumping moves the view the window belongs to, not the one in front (`MapWindow::SetScreenCenterPosition`).
+- Task 10: when `quests.json` was changed by others, "Read the file again" is preselected and also what Cancel does, so nothing of theirs is lost.
 
-## Notes for the next task
+## What was tried by hand (step 7)
 
-- Draw an arrow between boxes only when the lane is `ordered` and the right box is not `beside`; "+" when it is. The label of a lane goes right above its first box, `label_height` tall.
-- `RowTitle` is already in `FlowRow::name`. For a single chest call `DescribeStep` with an empty `Quest` and empty `QuestWalks`.
-- All texts are UTF-8 with an arrow and a multiplication sign: use `wxString::FromUTF8`, and look whether the NanoVG font has both.
-- For Task 10: pass `Quest::numbers` and `QuestRow::numbers` to `QuestNames`. After `Failed` or `ChangedByOthers` the wish is still in the object but not in the file. "Read again" means `Load` once more.
+On Xvfb with a copy of the server: Postman and Djinns as in their reports; jump to Kevin; 7.72 and 8.60; dark and light; 880 and 1340 wide; rename, join, hide, door, and open again; closing the tab, changing the version and quitting while it reads; half a `kevin.lua`; a damaged `quests.json`, and one changed by others; `map750.otbm`; a map outside a server folder; an ordinary map (entry is grey). Not tried: Windows, a real desktop with a window manager, scaling above 100 %, "Open file" with a real program.
+Seen and left alone: on Linux the shared `NanoVGTableCtrl` draws its last column below its scroll bar. The count of steps is therefore aligned to the left.
+
+## Notes for what comes next
+
+- The whole branch gets one review by a fresh reader. Then step 2 of the design (checks) and step 3 (quest files) need plans of their own.
+- `docs/ui/quest-window.md` says how the window works.
 - `tools/arch/build.sh` output: look at the exit code, not only for the word "error".
-
 - `tests/support/quest_samples.h` holds a server folder in memory for tests.
 - `SourceRef::place.line` is the line in the Lua file. The field `line = 114` inside a rule is the line of the old `.npc` file; the plan names Kevin's bones (114, 116, 119, 122) by that field.
 - The reader never throws on broken files; `SourcePlace` counts bytes from the start of the file.

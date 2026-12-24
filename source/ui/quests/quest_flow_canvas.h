@@ -1,0 +1,79 @@
+//////////////////////////////////////////////////////////////////////
+// This file is part of Remere's Map Editor
+//////////////////////////////////////////////////////////////////////
+
+#ifndef RME_UI_QUESTS_QUEST_FLOW_CANVAS_H_
+#define RME_UI_QUESTS_QUEST_FLOW_CANVAS_H_
+
+#include "util/nanovg_canvas.h"
+#include "quest/quest_flow.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
+#include <vector>
+
+/// Draws the boxes of one quest and lets the user pick one.
+class QuestFlowCanvas : public NanoVGCanvas {
+public:
+	explicit QuestFlowCanvas(wxWindow* parent);
+
+	/// Nothing is selected afterwards.
+	void ShowFlow(std::vector<rme::quest::FlowRow> rows);
+	/// One sentence instead of boxes.
+	void ShowMessage(std::string message);
+	/// Selects the first box of the step and scrolls to it. Calls nothing.
+	void SelectStep(std::optional<uint32_t> step);
+
+	std::function<void(uint32_t step)> on_select;
+	/// Enter or a double click.
+	std::function<void(uint32_t step)> on_jump;
+	/// The index into Quest::rows, and a point in this window.
+	std::function<void(uint32_t row, wxPoint at)> on_row_menu;
+
+protected:
+	void OnNanoVGPaint(NVGcontext* vg, int width, int height) override;
+	wxSize DoGetBestClientSize() const override;
+
+private:
+	/// What fits into a box, so that it is not measured again for every frame.
+	struct BoxText {
+		std::string title;
+		std::vector<std::string> lines;
+		/// How many of the lines are what to say.
+		size_t said = 0;
+	};
+
+	std::vector<rme::quest::FlowRow> rows_;
+	std::string message_;
+	rme::quest::FlowPicture picture_;
+	/// One per box; empty until the box is drawn.
+	std::vector<std::optional<BoxText>> texts_;
+	/// Indexes into FlowPicture::boxes.
+	std::optional<size_t> selected_;
+	std::optional<size_t> hovered_;
+
+	void layOut();
+	[[nodiscard]] const rme::quest::FlowBox& boxAt(size_t index) const;
+	[[nodiscard]] std::optional<size_t> indexAt(const wxPoint& point) const;
+	void select(size_t index);
+	void scrollTo(size_t index);
+
+	[[nodiscard]] BoxText fitText(NVGcontext* vg, const rme::quest::FlowBox& box, float width) const;
+	void drawBox(NVGcontext* vg, size_t index);
+	void drawPicture(NVGcontext* vg, const rme::quest::QuestPicture& picture, float x, float y);
+	void drawLink(NVGcontext* vg, const rme::quest::FlowArea& area, bool beside) const;
+	void drawHeadings(NVGcontext* vg, const rme::quest::FlowArea& area) const;
+
+	void onSize(wxSizeEvent& event);
+	void onLeftDown(wxMouseEvent& event);
+	void onDoubleClick(wxMouseEvent& event);
+	void onRightDown(wxMouseEvent& event);
+	void onMotion(wxMouseEvent& event);
+	void onLeave(wxMouseEvent& event);
+	void onKeyDown(wxKeyEvent& event);
+};
+
+#endif // RME_UI_QUESTS_QUEST_FLOW_CANVAS_H_

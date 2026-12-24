@@ -250,3 +250,48 @@ TEST_CASE("file_of_a_version_is_named_in_full", "[words]") {
 	walked.book.npcs.files.front().layer = 860;
 	CHECK(SourceOf(walked.book, walked.step(1)).name == "versions/860/npc/scripts/Kevin.lua");
 }
+
+TEST_CASE("gaps_name_file_and_line", "[words]") {
+	QuestBook book;
+	CHECK(ReadingGaps(book).empty());
+	book.npcs.files
+		= {{.path = {}, .relative = "npc/scripts/a.lua", .layer = 0}, {.path = {}, .relative = "npc/scripts/b.lua", .layer = 860}};
+	book.npcs.problems = {{.file = 1, .error = {.message = "a table is not closed", .line = 7}}};
+	NpcScript npc;
+	npc.unreadable = {{.file = 0, .place = {.begin = 0, .end = 1, .line = 3}}};
+	book.npcs.npcs = {npc};
+	book.scripts.files = {{.path = {}, .relative = "scripts/c.lua", .layer = 0}};
+	book.scripts.problems = {{.file = 0, .error = {.message = "a block is not closed", .line = 2}}};
+	book.scripts.unreadable = {{.file = 0, .place = {.begin = 0, .end = 1, .line = 9}}};
+	CHECK(
+		ReadingGaps(book)
+		== std::vector<std::string>{
+			"versions/860/npc/scripts/b.lua, line 7: a table is not closed",
+			"scripts/c.lua, line 2: a block is not closed",
+			"npc/scripts/a.lua, line 3: cannot be read, see script",
+			"scripts/c.lua, line 9: cannot be read, see script",
+		}
+	);
+}
+
+TEST_CASE("nearest_door_comes_first", "[words]") {
+	QuestPlaces places;
+	places.doors = {
+		{.number = 1, .value = 1, .at = {10, 10, 6}},
+		{.number = 2, .value = 1, .at = {30, 10, 7}},
+		{.number = 3, .value = 1, .at = {12, 14, 7}},
+	};
+	CHECK(DoorsByDistance(places, {10, 10, 7}) == std::vector<uint32_t>{2, 1, 0});
+}
+
+TEST_CASE("search_finds_names_numbers_and_npcs", "[words]") {
+	Sample sample = kevin(rule(words("a"), sets(40, 1)));
+	const Walked walked(sample, 40);
+	Quest quest = *QuestOf(walked.book, 40);
+	quest.name = "Postman";
+	const std::string text = SearchText(walked.book, quest, [](uint32_t) { return "Crowbar"; });
+	CHECK(text.contains("postman"));
+	CHECK(text.contains("kevin"));
+	CHECK(text.contains("40"));
+	CHECK_FALSE(text.contains("Kevin"));
+}

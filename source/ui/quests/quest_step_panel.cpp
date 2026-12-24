@@ -1,0 +1,108 @@
+//////////////////////////////////////////////////////////////////////
+// This file is part of Remere's Map Editor
+//////////////////////////////////////////////////////////////////////
+
+#include "app/main.h"
+
+#include "ui/quests/quest_step_panel.h"
+
+#include "ui/theme.h"
+#include "util/image_manager.h"
+
+#include <format>
+
+QuestStepPanel::QuestStepPanel(wxWindow* parent) : wxPanel(parent) {
+	auto* sizer = new wxBoxSizer(wxVERTICAL);
+
+	title_ = new wxStaticText(this, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END);
+	title_->SetFont(Theme::GetFont(11, true));
+	sizer->Add(title_, wxSizerFlags().Expand().Border(wxBOTTOM, FromDIP(6)));
+
+	// Text controls have no margin of their own everywhere.
+	auto* page = new wxPanel(this);
+	page->SetBackgroundColour(Theme::Get(Theme::Role::Background));
+	auto* page_sizer = new wxBoxSizer(wxVERTICAL);
+	text_ = new wxTextCtrl(
+		page,
+		wxID_ANY,
+		"",
+		wxDefaultPosition,
+		wxDefaultSize,
+		wxTE_MULTILINE | wxTE_READONLY | wxTE_BESTWRAP | wxBORDER_NONE
+	);
+	text_->SetBackgroundColour(Theme::Get(Theme::Role::Background));
+	text_->SetForegroundColour(Theme::Get(Theme::Role::Text));
+	page_sizer->Add(text_, wxSizerFlags(1).Expand().Border(wxALL, FromDIP(6)));
+	page->SetSizer(page_sizer);
+	sizer->Add(page, wxSizerFlags(1).Expand().Border(wxBOTTOM, FromDIP(6)));
+
+	const auto addButton = [&](const wxString& label, std::string_view icon, const std::function<void()>& action) {
+		auto* button = new wxButton(this, wxID_ANY, label);
+		button->SetBitmap(IMAGE_MANAGER.GetBitmapBundle(icon));
+		button->Bind(wxEVT_BUTTON, [action](wxCommandEvent&) { action(); });
+		sizer->Add(button, wxSizerFlags().Expand().Border(wxBOTTOM, FromDIP(4)));
+		return button;
+	};
+	jump_ = addButton("Go to map", ICON_LOCATION_ARROW, [this] { Jump(); });
+	open_file_ = addButton("Open file", ICON_FOLDER_OPEN, [this] {
+		if (on_open_file) {
+			on_open_file();
+		}
+	});
+	door_ = addButton("Behind this door...", ICON_DOOR_CLOSED, [this] {
+		if (on_choose_door) {
+			on_choose_door();
+		}
+	});
+	SetSizer(sizer);
+	ShowNothing("");
+}
+
+void QuestStepPanel::ShowStep(const rme::quest::StepText& text, size_t place_count, bool has_door_choice) {
+	title_->SetLabelText(wxstr(text.title));
+	std::string all;
+	for (const std::string& line : text.lines) {
+		all += line + "\n\n";
+	}
+	if (!text.shared_with.empty()) {
+		all += "This answer is shared by: ";
+		for (size_t i = 0; i < text.shared_with.size(); ++i) {
+			all += (i > 0 ? ", " : "") + text.shared_with[i];
+		}
+		all += "\n\n";
+	}
+	all += std::format("{}\nline {}", text.source.name, text.source.line);
+	text_->ChangeValue(wxstr(all));
+	place_count_ = place_count;
+	next_place_ = 0;
+	open_file_->Enable();
+	door_->Show(has_door_choice);
+	showNextPlace();
+	Layout();
+}
+
+void QuestStepPanel::ShowNothing(const std::string& hint) {
+	title_->SetLabelText("");
+	text_->ChangeValue(wxstr(hint));
+	place_count_ = 0;
+	next_place_ = 0;
+	open_file_->Disable();
+	door_->Hide();
+	showNextPlace();
+	Layout();
+}
+
+void QuestStepPanel::Jump() {
+	if (place_count_ == 0 || !on_jump) {
+		return;
+	}
+	const size_t place = next_place_;
+	next_place_ = (next_place_ + 1) % place_count_;
+	showNextPlace();
+	on_jump(place);
+}
+
+void QuestStepPanel::showNextPlace() {
+	jump_->Enable(place_count_ > 0);
+	jump_->SetLabel(wxstr(place_count_ > 1 ? std::format("Go to map ({} of {})", next_place_ + 1, place_count_) : "Go to map"));
+}

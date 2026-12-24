@@ -25,6 +25,7 @@
 #include "ui/replace_tool/replace_tool_window.h"
 #include "ui/dialogs/spawn_validator_window.h"
 #include "ui/dialogs/collection_studio_window.h"
+#include "ui/quests/quest_window.h"
 
 void ReplaceToolWindowDeleter::operator()(ReplaceToolWindow* w) {
 	if (w) {
@@ -39,6 +40,12 @@ void SpawnValidatorWindowDeleter::operator()(SpawnValidatorWindow* w) {
 }
 
 void CollectionStudioWindowDeleter::operator()(CollectionStudioWindow* w) {
+	if (w) {
+		w->Destroy();
+	}
+}
+
+void QuestWindowDeleter::operator()(QuestWindow* w) {
 	if (w) {
 		w->Destroy();
 	}
@@ -100,6 +107,7 @@ MapWindow::~MapWindow() {
 	DetachReplaceItemsDialog();
 	DetachSpawnValidatorDialog();
 	DetachCollectionStudio();
+	DetachQuestDialog();
 }
 
 void MapWindow::ShowReplaceItemsDialog(bool selectionOnly) {
@@ -206,6 +214,34 @@ void MapWindow::ForgetCollectionStudio() {
 	}
 }
 
+void MapWindow::ShowQuestDialog() {
+	if (quest_dialog_) {
+		quest_dialog_->Raise();
+		quest_dialog_->SetFocus();
+		return;
+	}
+	quest_dialog_.reset(new QuestWindow(this, &editor));
+	quest_dialog_->Show();
+}
+
+void MapWindow::CloseQuestDialog() {
+	if (quest_dialog_) {
+		quest_dialog_->DetachEditor();
+		quest_dialog_->Close();
+	}
+}
+
+void MapWindow::DetachQuestDialog() {
+	if (quest_dialog_) {
+		quest_dialog_->DetachEditor();
+	}
+}
+
+void MapWindow::ForgetQuestDialog() {
+	// The dialog destroys itself.
+	static_cast<void>(quest_dialog_.release());
+}
+
 void MapWindow::SetSize(int x, int y, bool center) {
 	if (x == 0 || y == 0) {
 		return;
@@ -233,6 +269,9 @@ void MapWindow::UpdateDialogs(bool show) {
 	}
 	if (spawnValidatorDialog) {
 		spawnValidatorDialog->Show(show);
+	}
+	if (quest_dialog_) {
+		quest_dialog_->Show(show);
 	}
 }
 

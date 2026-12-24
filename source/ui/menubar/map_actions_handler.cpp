@@ -208,3 +208,10 @@ void MapActionsHandler::OnMapValidateSpawns(wxCommandEvent& WXUNUSED(event)) {
 		}
 	}
 }
+
+void MapActionsHandler::OnMapQuests(wxCommandEvent& WXUNUSED(event)) {
+	MapTab* tab = g_gui.GetCurrentMapTab();
+	if (tab && tab->GetView()) {
+		tab->GetView()->ShowQuestDialog();
+	}
+}

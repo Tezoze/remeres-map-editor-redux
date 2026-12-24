@@ -104,6 +104,7 @@ namespace MenuBar {
         MAP_PROPERTIES,
         MAP_STATISTICS,
         MAP_VALIDATE_SPAWNS,
+        MAP_QUESTS,
         VIEW_TOOLBARS_BRUSHES,
         VIEW_TOOLBARS_POSITION,
         VIEW_TOOLBARS_SIZES,
@@ -312,6 +313,7 @@ public:
 
 	void OnMapStatistics(wxCommandEvent& event);
 	void OnMapValidateSpawns(wxCommandEvent& event);
+	void OnMapQuests(wxCommandEvent& event);
 	void OnMapCleanup(wxCommandEvent& event);
 	void OnMapCleanInvalidZones(wxCommandEvent& event);
 	void OnMapProperties(wxCommandEvent& event);

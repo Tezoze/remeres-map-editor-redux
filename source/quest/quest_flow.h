@@ -9,6 +9,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -16,8 +17,16 @@
 // The boxes that show a quest, and where they stand in a window.
 namespace rme::quest {
 
+	/// What to show in a box: an NPC, an item or, when both are empty, nothing.
+	struct QuestPicture {
+		std::string npc;
+		uint32_t item = 0;
+		bool operator==(const QuestPicture&) const = default;
+	};
+
 	struct FlowBox {
 		uint32_t step = 0;
+		QuestPicture picture;
 		/// How often a player does it before the next box of the row.
 		uint32_t times = 1;
 		std::string title;
@@ -51,6 +60,9 @@ namespace rme::quest {
 	[[nodiscard]] std::vector<FlowRow>
 	BuildFlow(const QuestBook& book, const Quest& quest, const QuestWalks& walks, const ItemName& item_name);
 
+	/// The chests that belong to no quest, in one row without an order. Empty when there are none.
+	[[nodiscard]] std::vector<FlowRow> SingleChests(const QuestBook& book, const ItemName& item_name);
+
 	struct FlowSizes {
 		float box_width = 0;
 		float box_height = 0;
@@ -83,6 +95,12 @@ namespace rme::quest {
 	[[nodiscard]] FlowPicture LayOutFlow(std::span<const FlowRow> rows, float width, const FlowSizes& sizes);
 	/// The box at this point, or nullptr.
 	[[nodiscard]] const FlowArea* BoxAt(const FlowPicture& picture, float x, float y);
+	/// The index of the row at this height, title included.
+	[[nodiscard]] std::optional<size_t> RowAt(const FlowPicture& picture, float y);
+
+	enum class Direction : uint8_t { Left, Right, Up, Down };
+	/// The box to go to from FlowPicture::boxes[from], or the same one at the edge.
+	[[nodiscard]] size_t NextBox(const FlowPicture& picture, size_t from, Direction direction);
 
 } // namespace rme::quest
 

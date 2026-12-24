@@ -515,6 +515,10 @@ void MainMenuBar::OnMapValidateSpawns(wxCommandEvent& event) {
 	mapActionsHandler->OnMapValidateSpawns(event);
 }
 
+void MainMenuBar::OnMapQuests(wxCommandEvent& event) {
+	mapActionsHandler->OnMapQuests(event);
+}
+
 void MainMenuBar::OnMapCleanup(wxCommandEvent& event) {
 	mapActionsHandler->OnMapCleanup(event);
 }

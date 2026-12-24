@@ -165,6 +165,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_links.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_flow.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_graph.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_loader.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_moves.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_names.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_places.h
@@ -394,6 +395,9 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/goto_position_dialog.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/remove_unreachable_dialog.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/spawn_validator_window.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_flow_canvas.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_step_panel.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_window.h
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/collection_extractor_service.h
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/collection_save_plan.h
     ${CMAKE_CURRENT_LIST_DIR}/io/collection_xml_service.h
@@ -734,6 +738,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_links.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_flow.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_graph.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_loader.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_moves.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_names.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_scripts.cpp
@@ -906,6 +911,9 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/goto_position_dialog.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/remove_unreachable_dialog.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/spawn_validator_window.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_flow_canvas.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_step_panel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_window.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/object_properties_base.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/liquid_choice.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/property_validator.cpp

@@ -1,0 +1,35 @@
+# Quest Window
+
+## 1. Pattern & Key Files
+Map > Quests... shows the quests of the TFS-RUST server a map belongs to. `source/ui/quests/` only draws and asks; every decision is made in `source/quest/`, without wxWidgets and with tests.
+- `quest_window`: the list, the choices, and the corrections of the user. One per map view, owned by `MapWindow`.
+- `quest_flow_canvas`: draws `FlowRow`s with NanoVG. Texts are fitted to a box once, not for every frame.
+- `quest_step_panel`: everything about one step, "Go to map" and "Open file".
+- `quest/quest_loader.h`: reads and walks in the background, and keeps the book.
+- `quest/quest_flow.h`, `quest/quest_words.h`: boxes, layout, keyboard and every text. How the files are read: `docs/editor/reading-server-files.md`.
+
+## 2. When to Use It
+Do:
+- Put a new text into `quest_words` and a new box or rule of layout into `quest_flow`, with a test. The text report shows them too.
+- Change names through `QuestWindow::correct`. It saves at once, takes the change back when saving fails, and asks when somebody else changed the file.
+- Say with words what a colour or border says: "see script", "not reached".
+Don't:
+- Don't read or walk on the main thread. Only `FindQuestPlaces` runs there, because a map is not safe to read from another thread.
+- Don't write any file of the server except `<data>/editor/quests.json`.
+
+## 3. Minimal Usage
+```cpp
+loader_([this] { CallAfter(&QuestWindow::onNews); })          // called in the background
+loader_.read({.root = root, .version = 772, .places = FindQuestPlaces(map)}, corrections);
+if (const QuestBook* book = loader_.book()) { /* fill the list */ }
+if (const QuestWalks* walks = loader_.walksOf(index)) {
+	flow_->ShowFlow(BuildFlow(*book, book->quests[index], *walks, itemName));
+}
+```
+
+## 4. Invariants & Pitfalls
+- `read` and `rebuild` destroy the book. Drop every pointer and index into it first (`forgetBook`). A selection survives as a quest number and as file and line of the step.
+- `on_news` may still arrive after `stop`, as a waiting `CallAfter`. It carries no result: `onNews` looks at what the loader holds now.
+- `DetachEditor` stops the thread and must run before the map goes away. `MapTab` closes the window, `MapWindow` detaches it.
+- The same step can stand in several boxes; `SelectStep` takes the first.
+- To try it, open a copy of the server's `data` folder and `config.lua`, never the real one.

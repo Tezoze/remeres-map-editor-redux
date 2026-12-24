@@ -1,0 +1,99 @@
+//////////////////////////////////////////////////////////////////////
+// This file is part of Remere's Map Editor
+//////////////////////////////////////////////////////////////////////
+
+#ifndef RME_UI_QUESTS_QUEST_WINDOW_H_
+#define RME_UI_QUESTS_QUEST_WINDOW_H_
+
+#include "quest/quest_loader.h"
+#include "quest/quest_names.h"
+#include "quest/quest_words.h"
+
+#include <wx/wx.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <optional>
+#include <string>
+#include <vector>
+
+class Editor;
+class MapWindow;
+class NanoVGTableCtrl;
+class PaletteSearchCtrl;
+class QuestFlowCanvas;
+class QuestStepPanel;
+
+/// Shows the quests of the TFS-RUST server the map belongs to. Writes only names and corrections, never the files of the server.
+class QuestWindow : public wxDialog {
+public:
+	QuestWindow(MapWindow* parent, Editor* editor);
+	~QuestWindow() override;
+
+	/// The map goes away: nothing uses it from now on.
+	void DetachEditor();
+
+private:
+	Editor* editor_;
+	/// Owned by this window.
+	PaletteSearchCtrl* search_ = nullptr;
+	wxChoice* version_ = nullptr;
+	wxCheckBox* show_hidden_ = nullptr;
+	wxButton* read_again_ = nullptr;
+	wxButton* gaps_button_ = nullptr;
+	NanoVGTableCtrl* list_ = nullptr;
+	QuestFlowCanvas* flow_ = nullptr;
+	QuestStepPanel* details_ = nullptr;
+
+	std::filesystem::path root_;
+	std::string map_name_;
+	/// Nothing when the file cannot be read. It is left alone then.
+	std::optional<rme::quest::QuestNames> names_;
+
+	/// The book is in the list.
+	bool listed_ = false;
+	/// The quest that is selected is in the middle.
+	bool drawn_ = false;
+	std::vector<std::string> search_texts_;
+	std::vector<std::string> gaps_;
+	/// A number of the quest that is selected, or CHESTS. It stays when the quests are grouped in another way.
+	std::optional<uint64_t> selected_;
+	std::optional<uint32_t> step_;
+	/// Finds the step again in a new book.
+	std::optional<rme::quest::StepSource> step_source_;
+
+	/// Last, so its thread ends before the rest goes away.
+	rme::quest::QuestLoader loader_;
+
+	[[nodiscard]] wxSizer* makeLeftSide();
+	void read();
+	[[nodiscard]] bool loadNames();
+	[[nodiscard]] rme::quest::Corrections corrections() const;
+	void forgetBook();
+	void onNews();
+
+	void fillList();
+	void drawSelected();
+	void selectQuest(uint64_t id);
+	void showStep(uint32_t step);
+	void jumpTo(size_t place);
+	void openFile();
+
+	[[nodiscard]] const rme::quest::Quest* selectedQuest() const;
+	/// Changes the names, saves them and groups the quests again.
+	void correct(const std::function<void(rme::quest::QuestNames&)>& change);
+	void showQuestMenu(const wxPoint& at);
+	void renameQuest();
+	void joinQuest();
+	void takeQuestApart();
+	void showRowMenu(uint32_t row, const wxPoint& at);
+	void joinRow(uint32_t row);
+	void chooseDoor();
+
+	void onClose(wxCloseEvent& event);
+	void onCharHook(wxKeyEvent& event);
+};
+
+#endif // RME_UI_QUESTS_QUEST_WINDOW_H_

@@ -7,9 +7,12 @@
 
 #include "map/position.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
+#include <numeric>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace rme::quest {
@@ -40,6 +43,17 @@ namespace rme::quest {
 	/// Same floor, one of the eight tiles around.
 	[[nodiscard]] inline bool Touches(const Position& a, const Position& b) {
 		return a != b && a.z == b.z && std::abs(a.x - b.x) <= 1 && std::abs(a.y - b.y) <= 1;
+	}
+
+	/// Indexes into QuestPlaces::doors, the nearest first. Doors on other floors come after all of the same floor.
+	[[nodiscard]] inline std::vector<uint32_t> DoorsByDistance(const QuestPlaces& places, const Position& from) {
+		std::vector<uint32_t> order(places.doors.size());
+		std::ranges::iota(order, 0U);
+		std::ranges::stable_sort(order, {}, [&](uint32_t door) {
+			const Position& at = places.doors[door].at;
+			return std::pair(std::abs(at.z - from.z), std::max(std::abs(at.x - from.x), std::abs(at.y - from.y)));
+		});
+		return order;
 	}
 
 } // namespace rme::quest

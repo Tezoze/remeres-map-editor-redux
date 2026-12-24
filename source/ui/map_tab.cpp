@@ -63,6 +63,7 @@ MapTab::~MapTab() {
 	CloseReplaceItemsDialog();
 	CloseSpawnValidatorDialog();
 	CloseCollectionStudio();
+	CloseQuestDialog();
 	spdlog::info("MapTab destroying [Tab={}] (Owner count: {})", (void*)this, iref->owner_count);
 	iref->owner_count--;
 	if (iref->owner_count <= 0) {
