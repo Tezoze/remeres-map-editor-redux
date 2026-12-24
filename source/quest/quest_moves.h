@@ -56,6 +56,8 @@ namespace rme::quest {
 		[[nodiscard]] std::vector<Given> givenFor(uint32_t step) const;
 		/// False for a script that computes a value.
 		[[nodiscard]] bool canBeWalked(uint32_t step) const;
+		/// An answer that only changes numbers no other step has to do with, such as that an NPC has met the player.
+		[[nodiscard]] bool leavesOnlyAMark(uint32_t step) const;
 
 	private:
 		class Talks;

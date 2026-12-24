@@ -53,6 +53,7 @@ namespace rme::quest {
 		std::vector<Expr> parts;
 		/// What Unknown looks like in the file.
 		std::string source;
+		bool operator==(const Expr&) const = default;
 	};
 
 	/// Calls `visit` for an expression and all its parts.
@@ -72,6 +73,7 @@ namespace rme::quest {
 		Expr left;
 		Compare compare = Compare::Equal;
 		Expr right;
+		bool operator==(const Condition&) const = default;
 	};
 
 	struct NpcAction {

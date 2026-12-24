@@ -32,12 +32,17 @@ namespace rme::quest {
 		std::vector<uint32_t> lacks_items;
 		std::vector<ChestItem> gives;
 		std::vector<ChestItem> takes;
+		/// It answers the first words a player says.
+		bool greeting = false;
 		/// False: a condition or an action cannot be read.
 		bool certain = true;
 	};
 
 	/// One for each rule.
 	[[nodiscard]] std::vector<RuleFacts> FactsOfRules(const NpcScript& npc);
+
+	/// Whether a rule gives the answer of the rule before it, to other words and under the same conditions.
+	[[nodiscard]] bool IsOtherWording(const NpcScript& npc, uint32_t rule);
 
 	/// These rules, those that lead to them, and those that set another value of the conversation one of them asks for.
 	[[nodiscard]] std::set<uint32_t> RulesOnTheWay(const NpcScript& npc, std::set<uint32_t> rules);

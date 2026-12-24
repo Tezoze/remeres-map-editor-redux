@@ -24,6 +24,12 @@ namespace rme::quest {
 			std::set<uint32_t> uses;
 		};
 
+		/// The quest numbers one NPC asks for in its greetings, and all it changes.
+		struct Greeter {
+			std::set<uint32_t> asks;
+			std::set<uint32_t> sets;
+		};
+
 		/// Numbers that belong together.
 		class NumberGroups {
 		public:
@@ -41,6 +47,18 @@ namespace rme::quest {
 						group = group == from ? to : group;
 					}
 				}
+			}
+
+			[[nodiscard]] bool contains(uint32_t number) const {
+				return group_.contains(number);
+			}
+
+			[[nodiscard]] bool isAlone(uint32_t number) const {
+				return std::ranges::count(group_ | std::views::values, group_.at(number)) == 1;
+			}
+
+			[[nodiscard]] bool areTogether(uint32_t a, uint32_t b) const {
+				return group_.at(a) == group_.at(b);
 			}
 
 			/// Joins the numbers that exist.
@@ -120,6 +138,7 @@ namespace rme::quest {
 			const Corrections& corrections_;
 			NumberGroups groups_;
 			std::vector<Candidate> candidates_;
+			std::vector<Greeter> greeters_;
 			/// The step a candidate has become.
 			std::map<size_t, uint32_t> steps_;
 
@@ -133,31 +152,51 @@ namespace rme::quest {
 				for (uint32_t npc = 0; npc < book_.npcs.npcs.size(); ++npc) {
 					const NpcScript& script = book_.npcs.npcs[npc];
 					std::vector<RuleFacts> facts = FactsOfRules(script);
+					greeters_.push_back(greeterOf(facts));
 					const auto [home, homes_end] = homes.equal_range(lowerCase(script.name));
+					// What the last rule became, which other wordings of it join.
+					std::optional<size_t> last;
 					for (uint32_t rule = 0; rule < facts.size(); ++rule) {
 						if (facts[rule].sets.empty() && facts[rule].gives.empty()) {
 							continue;
 						}
 						joinAnswer(facts[rule]);
 						const NpcRule& source = script.rules[rule];
-						const auto place = std::pair(source.where.file, source.where.place.begin);
-						const auto known = source.catalog.empty() ? shared.end() : shared.find(place);
-						if (known == shared.end()) {
-							if (!source.catalog.empty()) {
-								shared.emplace(place, candidates_.size());
-							}
-							candidates_.push_back(fromAnswer(std::move(facts[rule])));
+						std::optional<size_t> known = IsOtherWording(script, rule) ? last : std::nullopt;
+						if (!source.catalog.empty()) {
+							const auto [entry, added]
+								= shared.try_emplace({source.where.file, source.where.place.begin}, known.value_or(candidates_.size()));
+							known = added ? known : entry->second;
+						}
+						if (known) {
+							mergeAnswer(candidates_[*known], facts[rule]);
 						} else {
-							mergeAnswer(candidates_[known->second], facts[rule]);
+							known = candidates_.size();
+							candidates_.push_back(fromAnswer(std::move(facts[rule])));
 						}
-						Step& step = candidates_[known == shared.end() ? candidates_.size() - 1 : known->second].step;
-						std::get<AnswerRef>(step.from).at.emplace_back(npc, rule);
-						step.who.push_back(script.name);
-						for (auto at = home; at != homes_end; ++at) {
-							step.places.push_back(at->second);
+						last = known;
+						Step& step = candidates_[*known].step;
+						std::vector<std::pair<uint32_t, uint32_t>>& at_rules = std::get<AnswerRef>(step.from).at;
+						if (at_rules.empty() || at_rules.back().first != npc) {
+							step.who.push_back(script.name);
+							for (auto at = home; at != homes_end; ++at) {
+								step.places.push_back(at->second);
+							}
 						}
+						at_rules.emplace_back(npc, rule);
 					}
 				}
+			}
+
+			static Greeter greeterOf(std::span<const RuleFacts> rules) {
+				Greeter greeter;
+				for (const RuleFacts& facts : rules) {
+					if (facts.greeting) {
+						greeter.asks.insert_range(facts.asks);
+					}
+					greeter.sets.insert_range(facts.sets | std::views::transform(&NumberAssignment::first));
+				}
+				return greeter;
 			}
 
 			void joinAnswer(const RuleFacts& facts) {
@@ -288,11 +327,34 @@ namespace rme::quest {
 						groups_.join(numbers.front(), number);
 					}
 				}
+				joinGreetings();
 				for (const std::vector<uint32_t>& numbers : corrections_.apart) {
 					groups_.takeApart(numbers);
 				}
 				for (const std::vector<uint32_t>& numbers : corrections_.together) {
 					groups_.joinKnown(numbers);
+				}
+			}
+
+			/// A number that decides how NPCs greet belongs to their quest: the side a player took, or that they met before.
+			/// Only when it is no quest with other numbers, and all these NPCs work for the same quest.
+			void joinGreetings() {
+				std::map<uint32_t, std::set<uint32_t>> quests;
+				for (const Greeter& greeter : greeters_) {
+					const auto decides = [&](uint32_t number) { return greeter.asks.contains(number) && groups_.isAlone(number); };
+					for (const uint32_t number : greeter.asks) {
+						if (groups_.contains(number) && groups_.isAlone(number)) {
+							quests[number].insert_range(greeter.sets | std::views::filter([&](uint32_t set) { return !decides(set); }));
+						}
+					}
+				}
+				std::erase_if(quests, [&](const auto& entry) {
+					const std::set<uint32_t>& numbers = entry.second;
+					return numbers.empty()
+						|| !std::ranges::all_of(numbers, [&](uint32_t number) { return groups_.areTogether(*numbers.begin(), number); });
+				});
+				for (const auto& [number, others] : quests) {
+					groups_.join(*others.begin(), number);
 				}
 			}
 
@@ -521,6 +583,19 @@ namespace rme::quest {
 	const Quest* QuestOf(const QuestBook& book, uint32_t number) {
 		const auto quest = std::ranges::find_if(book.quests, [&](const Quest& one) { return std::ranges::contains(one.numbers, number); });
 		return quest == book.quests.end() ? nullptr : &*quest;
+	}
+
+	std::vector<uint32_t> StepsThatSet(const QuestBook& book, uint32_t number, int64_t value) {
+		std::vector<uint32_t> certain;
+		std::vector<uint32_t> possible;
+		for (uint32_t i = 0; i < book.steps.size(); ++i) {
+			for (const auto& [set, to] : book.steps[i].sets) {
+				if (set == number && (!to || to == value)) {
+					(to ? certain : possible).push_back(i);
+				}
+			}
+		}
+		return certain.empty() ? possible : certain;
 	}
 
 } // namespace rme::quest

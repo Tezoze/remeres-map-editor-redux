@@ -356,6 +356,87 @@ TEST_CASE("answer_for_a_lost_item", "[graph]") {
 	CHECK(sample.book().steps.at(0).lacks_items == Numbers{500});
 }
 
+TEST_CASE("other_words_for_one_answer_are_one_step", "[graph]") {
+	const std::string repeat = "{ repeatPrevious = true },";
+	Sample sample;
+	sample.places.npcs = {{.name = "Kevin", .at = {1, 2, 7}}};
+	sample.server.npc(
+		"Kevin",
+		rule(words("letter") + asks(10, "=", 0), sets(10, 1)) + rule(words("mail") + asks(10, "=", 0), repeat)
+			+ rule(words("post") + asks(10, "=", 0), repeat) + rule(words("bill") + asks(10, "=", 4), repeat)
+	);
+	const QuestBook book = sample.book();
+	REQUIRE(book.steps.size() == 2);
+	CHECK(stepOf(book, "Kevin", 0) == stepOf(book, "Kevin", 1));
+	CHECK(stepOf(book, "Kevin", 0) == stepOf(book, "Kevin", 2));
+	CHECK(book.steps[0].who == std::vector<std::string>{"Kevin"});
+	CHECK(book.steps[0].places.size() == 1);
+	// It asks for something else.
+	CHECK(stepOf(book, "Kevin", 3) == 1);
+}
+
+TEST_CASE("number_of_a_greeting_joins_the_quest_of_the_npc", "[graph]") {
+	Sample sample;
+	sample.server.npc("Umar", rule(words("yes"), sets(78, 2)));
+	sample.server.npc("Gabel", rule(GREETING + asks(78, "=", 2), "") + rule(words("report") + asks(83, "=", 0), sets(83, 1)));
+	// Angry at first sight, and the same quest again.
+	sample.server.npc("Orc King", rule(GREETING + asks(18, "=", 0), sets(18, 1)) + rule(words("lamp") + asks(83, "=", 1), sets(84, 1)));
+	CHECK(numbersOf(sample.book()) == std::vector<Numbers>{{18, 78, 83, 84}});
+	sample.corrections.apart = {{78}};
+	CHECK(numbersOf(sample.book()) == std::vector<Numbers>{{18, 83, 84}, {78}});
+}
+
+TEST_CASE("greetings_of_two_quests_join_nothing", "[graph]") {
+	Sample sample;
+	sample.server.npc("Umar", rule(words("yes"), sets(78, 2)));
+	SECTION("two NPCs") {
+		sample.server.npc("Gabel", rule(GREETING + asks(78, "=", 2), "") + rule(words("report"), sets(10, 1)));
+		sample.server.npc("Malor", rule(GREETING + asks(78, "=", 3), "") + rule(words("report"), sets(20, 1)));
+	}
+	SECTION("one NPC") {
+		sample.server.npc(
+			"Gabel",
+			rule(GREETING + asks(78, "=", 2), "") + rule(words("report"), sets(10, 1)) + rule(words("bread"), sets(20, 1))
+		);
+	}
+	CHECK(numbersOf(sample.book()) == std::vector<Numbers>{{10}, {20}, {78}});
+}
+
+TEST_CASE("greeting_does_not_join_whole_quests", "[graph]") {
+	Sample sample;
+	sample.server.npc("Hairycles", rule(words("moss") + asks(93, "=", 1), sets(94, 1)));
+	sample.server.npc("Prophet", rule(GREETING + asks(93, "=", 1), "") + rule(words("report"), sets(10, 1)));
+	CHECK(numbersOf(sample.book()) == std::vector<Numbers>{{10}, {93, 94}});
+}
+
+TEST_CASE("greeting_number_nothing_sets_is_no_part", "[graph]") {
+	Sample sample;
+	sample.server.npc("Gabel", rule(GREETING + asks(78, "=", 2), "") + rule(words("report"), sets(10, 1)));
+	CHECK(numbersOf(sample.book()) == std::vector<Numbers>{{10}});
+}
+
+TEST_CASE("steps_that_set_a_number", "[graph]") {
+	Sample sample;
+	sample.server.npc("Queen", rule(words("seal"), sets(27, 1)) + rule(words("no"), sets(27, 2)));
+	sample.server.npc(
+		"King",
+		rule(words("a"), "{ setQuestValue = { id = 27, value = { questValue = 5 } } },") + rule(words("b"), sets(28, 1))
+	);
+	const QuestBook book = sample.book();
+	const auto from = [&](uint32_t number, int64_t value) {
+		std::vector<std::string> names;
+		for (const uint32_t step : StepsThatSet(book, number, value)) {
+			names.push_back(book.steps[step].who.front());
+		}
+		return names;
+	};
+	CHECK(StepsThatSet(book, 27, 1) == std::vector<uint32_t>{*stepOf(book, "Queen", 0)});
+	// Nothing sets it for certain, so whatever may do it.
+	CHECK(from(27, 7) == std::vector<std::string>{"King"});
+	CHECK(from(28, 3).empty());
+	CHECK(from(99, 1).empty());
+}
+
 TEST_CASE("step_from_a_script", "[graph]") {
 	Sample sample;
 	sample.server.script(

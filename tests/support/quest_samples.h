@@ -100,6 +100,8 @@ namespace rme::quest::samples {
 	inline std::string words(const std::string& word) {
 		return std::format("{{ words = {{ \"{}\" }} }},", word);
 	}
+	/// Holds for the first words a player says to an NPC.
+	inline const std::string GREETING = "{ situation = \"address\" },";
 	inline std::string topic(int number) {
 		return std::format("{{ expr = {{ session = \"topic\" }}, op = \"=\", rhs = {} }},", number);
 	}

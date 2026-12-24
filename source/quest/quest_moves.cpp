@@ -464,6 +464,14 @@ namespace rme::quest {
 			|| std::ranges::all_of(one.sets, [](const NumberAssignment& set) { return set.second.has_value(); });
 	}
 
+	bool MoveFinder::leavesOnlyAMark(uint32_t step) const {
+		const Step& one = book_.steps[step];
+		return std::holds_alternative<AnswerRef>(one.from) && !one.sets.empty() && one.gives.empty()
+			&& std::ranges::all_of(one.sets, [&](const NumberAssignment& set) {
+				   return std::ranges::count_if(numbers_, [&](const auto& entry) { return entry.second.contains(set.first); }) == 1;
+			   });
+	}
+
 	void MoveFinder::useBranch(uint32_t step, const PlayState& state, const Given& given, std::vector<Move>& moves) const {
 		const Step& one = book_.steps[step];
 		const ScriptBranch& branch = book_.scripts.branches[std::get<BranchRef>(one.from).branch];

@@ -185,10 +185,26 @@ TEST_CASE("greets_again_after_being_sent_away", "[walk]") {
 			+ rule("{ situation = \"address\" }," + words("hi$") + asks(222, "=", 1), "{ say = \"Well?\" }")
 			+ rule(words("job") + asks(40, "=", 0), sets(40, 1))
 	);
+	// Not joined, as when more than one quest has to do with the number.
+	sample.corrections.apart = {{222}};
 	const Walked walked(sample, 40);
 	REQUIRE(walked.steps().size() == 1);
 	CHECK(walked.walks.walks[0].moves[0].said == Said{"hi", "hi", "job"});
 	CHECK(walked.walks.walks[0].moves[0].after.numbers == std::map<uint32_t, int64_t>{{40, 1}, {222, 1}});
+}
+
+TEST_CASE("mark_without_use_comes_late", "[walk]") {
+	// The first greeting only marks that they have met. A number asked for later is no mark.
+	Sample sample;
+	sample.server.npc(
+		"Markwin",
+		rule(GREETING + words("hi$") + asks(10, "=", 0), sets(10, 1) + END) + HELLO + rule(words("letter") + asks(40, "=", 2), sets(40, 3))
+	);
+	sample.server.npc("Kevin", HELLO + rule(words("a") + asks(40, "=", 0), sets(40, 1)) + rule(words("b") + asks(40, "=", 1), sets(40, 2)));
+	const Walked walked(sample, 40);
+	CHECK(walked.quest(40).numbers == std::vector<uint32_t>{10, 40});
+	CHECK(walked.steps() == Steps{walked.step(1), walked.step(2), walked.step(0, "Markwin"), walked.step(2, "Markwin")});
+	CHECK(walked.walks.not_reached.empty());
 }
 
 TEST_CASE("conversation_ends_at_idle", "[walk]") {

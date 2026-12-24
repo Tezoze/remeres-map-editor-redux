@@ -54,7 +54,7 @@ NPC dialogue is data: each rule has conditions (`when`) and `actions`, with fixe
 
 - **Scripts are programs.** 82 script files use quest values. 152 calls name a plain number, 7 compute it. The editor can find the plain ones and often their place, but not always the condition.
 - **Shared answers.** 64 NPCs of 7.72 and 72 of 8.60 take part of their rules from `npc/catalogs/`. Most of the Explorer Society is in `explorer.lua`, used by Angus and Mortimer. A change there changes every NPC that uses it.
-- **Two sides, and quests that need another number.** A player can take only one side of the Djinn quest, and its NPCs talk only when 278 is 2 or 3. That is asked in the greeting, so 278 does not land in the group by itself.
+- **Two sides, and quests that need another number.** A player can take only one side of the Djinn quest, and its NPCs talk only when 278 is 2 or 3. That is asked in the greeting, so 278 did not land in the group by itself. Since the user looked at the first reports, a number asked in greetings joins the quest of these NPCs when it is one quest for all of them.
 - **Not yet set.** A number the player never had is 0 for NPCs and doors, but -1 for scripts. 17 scripts ask for -1.
 - **Numbers without an NPC.** 26 numbers appear only in scripts, for example most of the Ankrahmun tombs.
 - **Versions.** `config.lua` runs 8.60 now. There the server reads `versions/860/`, then `versions/800/`, then `data/`. 8.60 has its own Kroox, Lokur, Olrik and others, but uses the 7.72 Kevin.
@@ -150,7 +150,7 @@ Steps 1 and 2 decide the details, and the owner approves that plan before the se
 - The choice of an answer is tested with the same cases as the tests of the server.
 - Opt-in on the real files with `RME_TFS_DATA`: every NPC file and catalog of 7.72 and 8.60 is read, or listed as not readable. Postman is one quest with 227 to 251, can be played to 250 = 5 for each smell with nothing typed in, and cannot be finished without the tour, the bones and the uniforms.
   These tests work on copies and check that the originals did not change.
-- The same on the Djinns: both sides are reached, each in its own walk, with 278 = 2 and 278 = 3 shown as needed first.
+- The same on the Djinns: both sides are reached, each in its own walk, from Melchior on.
 - By hand: how the window looks in light and dark, scrolling, jumping to the map, both maps.
 
 ## 4. Target and compatibility

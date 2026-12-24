@@ -27,7 +27,7 @@ namespace rme::quest {
 		}
 
 		/// Lower comes first.
-		using Rank = std::tuple<bool, bool, bool, uint32_t, uint32_t>;
+		using Rank = std::tuple<bool, bool, bool, bool, uint32_t, uint32_t>;
 
 		/// Tries walks until every step is reached or nothing more helps.
 		class WalkSearch {
@@ -267,7 +267,14 @@ namespace rme::quest {
 				});
 				const uint32_t lowest
 					= move.numbers.empty() ? UINT32_MAX : std::ranges::min(move.numbers, {}, &NumberChange::number).number;
-				const Rank rank{goes_back, done.contains(move.step), last_row != row_of.at(move.step), lowest, move.step};
+				const Rank rank{
+					goes_back,
+					finder.leavesOnlyAMark(move.step),
+					done.contains(move.step),
+					last_row != row_of.at(move.step),
+					lowest,
+					move.step
+				};
 				if (!best || rank < best->first) {
 					best.emplace(rank, std::move(move));
 				}

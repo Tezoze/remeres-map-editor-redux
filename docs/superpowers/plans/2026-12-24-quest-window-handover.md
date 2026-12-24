@@ -12,7 +12,10 @@ For whoever continues this work. Updated in the commit of every task.
 
 - 24 December 2026: design and plan approved. Native execution, one local commit per finished task, nothing pushed.
 - One fresh reviewer at the end instead of one per task.
-- Task 7 stops: the user looks at the text reports before the window is built.
+- Task 7 stopped: the user looked at the text reports before the window is built. Their answers, 24 December 2026:
+  1. The side (278), the password (285) and the lamp word (218) **are part of the Djinn quest**. They were quests of their own.
+  2. "Needs first" **says where a number comes from**, such as "327 = 1, from The Queen of the Banshees".
+  3. The rows, one per quest number, are good as they are.
 
 ## State
 
@@ -26,8 +29,8 @@ Branch `feature/quest-window`, cut from `feature/tfs-rust-maps` at `5ee696ae`.
 | 4 Which answer an NPC picks | done: `test_npc_answer` |
 | 5 Chests, scripts and places | done: `test_quest_scripts`, `test_map_quest_places`; every quest value in the real scripts is accounted for |
 | 6 Steps, quests and rows | done: `test_quest_graph` |
-| 7 The pretend player, and the first look | code done: `test_quest_walk`, `test_quest_real`. **The user has the reports and has not answered yet.** Do not start Task 8 before |
-| 8 Names and corrections | open |
+| 7 The pretend player, and the first look | done: `test_quest_walk`, `test_quest_real`. The user's answers are built in |
+| 8 Names and corrections | next |
 | 9 Boxes, words and places | open |
 | 10 The window | open |
 
@@ -73,10 +76,14 @@ The Python prototype of the plan's rules, made by the plan reviewer, is in `.sup
 - Task 7: the search goes over the unreached steps again as long as that finds something. The plan had one pass, and missed steps that a later walk opens.
 - Task 7: `Step::lacks_items`, items a player must have too few of. The pretend player never loses a quest item, so the "you lost it" answers stay in "no walk reaches"; now they say why.
 - Task 7: the client folder in the older plan is gone. `/home/jessec/Downloads/Tibia772` has the same signatures and is only read.
+- After the user's answers: a number that NPCs ask for **in their greeting** joins the quest these NPCs work for. Only when it is no quest with other numbers, something sets it, and all NPCs that greet by it and change something work for one quest. That brings 218, 278 and 285 to the Djinns without naming any number in the code. It also brings 222 (Markwin calls his guards) to Postman, which is the same thing as 218. Cost if wrong: one "take apart" by hand (Task 8).
+- After the user's answers: a rule that only repeats the answer before it, to other words and under the same conditions ("hi" for "hello"), is one step with it (`IsOtherWording`). Otherwise every such pair gave a walk of its own.
+- After the user's answers: an answer that only changes numbers no other step has to do with (`leavesOnlyAMark`) is made when nothing else is left. Otherwise Postman began with Markwin, only because 222 is the lowest number.
 
 ## Notes for the next task
 
-- Quests are looked at one by one: a number another quest sets is "needs first". Nothing says yet which quest sets it.
+- "Needs first" gets its "from ..." out of `StepsThatSet` (`quest_graph.h`). The text report shows it; Task 9 has to show it in the lane label and in the details.
+- `tools/arch/build.sh` output: look at the exit code, not only for the word "error".
 
 - `tests/support/quest_samples.h` holds a server folder in memory for tests.
 - `SourceRef::place.line` is the line in the Lua file. The field `line = 114` inside a rule is the line of the old `.npc` file; the plan names Kevin's bones (114, 116, 119, 122) by that field.

@@ -21,7 +21,7 @@
 // Joins what NPCs, chests and scripts do to steps, steps to quests, and the steps of a quest to rows.
 namespace rme::quest {
 
-	/// NPC and rule; several NPCs for a shared answer.
+	/// NPC and rule; several NPCs for a shared answer, and several rules for other words.
 	struct AnswerRef {
 		std::vector<std::pair<uint32_t, uint32_t>> at;
 	};
@@ -112,6 +112,8 @@ namespace rme::quest {
 	[[nodiscard]] QuestBook BuildQuestBook(NpcSet npcs, ScriptSet scripts, QuestPlaces places, const Corrections& corrections);
 	/// The quest that holds the number, or nullptr.
 	[[nodiscard]] const Quest* QuestOf(const QuestBook& book, uint32_t number);
+	/// The steps of any quest that set the number to the value; when none does, those that may.
+	[[nodiscard]] std::vector<uint32_t> StepsThatSet(const QuestBook& book, uint32_t number, int64_t value);
 
 } // namespace rme::quest
 

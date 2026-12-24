@@ -216,7 +216,14 @@ namespace rme::quest::samples {
 			std::string text = std::format("\nWalk {} of {}, {} moves", index + 1, count, walk.moves.size());
 			std::string first;
 			for (const auto& [number, value] : walk.given.numbers) {
-				first += std::format("{}{} = {}", first.empty() ? "" : ", ", number, value);
+				std::string from;
+				for (const uint32_t step : value == 0 ? std::vector<uint32_t>() : StepsThatSet(book_, number, value)) {
+					const std::string one = title(step);
+					if (!from.contains(one)) {
+						from += (from.empty() ? ", from " : " or ") + one;
+					}
+				}
+				first += std::format("{}{} = {}{}", first.empty() ? "" : "; ", number, value, from);
 			}
 			const PlayerFacts& facts = walk.given.facts;
 			static constexpr std::string_view VOCATIONS[] = {"no vocation", "knight", "paladin", "sorcerer", "druid"};

@@ -200,7 +200,8 @@ TEST_CASE("postman_is_one_quest", "[.][real]") {
 	INFO(version);
 	const Quest* postman = QuestOf(book, 227);
 	REQUIRE(postman);
-	std::vector<uint32_t> expected;
+	// Markwin calls his guards at the first greeting: 222.
+	std::vector<uint32_t> expected = {222};
 	for (uint32_t number = 227; number <= 251; ++number) {
 		expected.push_back(number);
 	}
@@ -209,7 +210,7 @@ TEST_CASE("postman_is_one_quest", "[.][real]") {
 	for (const QuestRow& row : postman->rows) {
 		rows.push_back(row.numbers.front());
 	}
-	CHECK(rows == std::vector<uint32_t>{227, 228, 229, 230, 231, 233, 234, 235, 242, 244, 245, 246, 248, 249, 250});
+	CHECK(rows == std::vector<uint32_t>{222, 227, 228, 229, 230, 231, 233, 234, 235, 242, 244, 245, 246, 248, 249, 250});
 }
 
 TEST_CASE("postman_can_be_finished", "[.][real]") {
@@ -250,16 +251,27 @@ TEST_CASE("both_djinn_sides_are_reached", "[.][real]") {
 	const uint32_t version = GENERATE(772U, 860U);
 	const QuestBook& book = realServer().book(version);
 	INFO(version);
-	const QuestWalks walks = WalkQuest(book, *QuestOf(book, 280), {});
+	const Quest& djinns = *QuestOf(book, 280);
+	CHECK(djinns.numbers == std::vector<uint32_t>{218, 278, 280, 281, 283, 284, 285, 286, 287, 288});
+	const QuestWalks walks = WalkQuest(book, djinns, {});
 	const auto goesTo = [&](std::string_view npc, int64_t side) {
 		return std::ranges::any_of(walks.walks, [&](const Walk& walk) {
-			const auto given = walk.given.numbers.find(278);
-			return given != walk.given.numbers.end() && given->second == side && visits(book, walk, npc);
+			return walk.given == Given() && lastValue(walk, 278) == side && visits(book, walk, npc);
 		});
 	};
 	CHECK(goesTo("Gabel", 2));
 	CHECK(goesTo("Malor", 3));
 	CHECK(std::ranges::none_of(walks.walks, [&](const Walk& walk) { return visits(book, walk, "Gabel") && visits(book, walk, "Malor"); }));
+}
+
+TEST_CASE("another_quest_opens_the_explorer_society", "[.][real]") {
+	const uint32_t version = GENERATE(772U, 860U);
+	const QuestBook& book = realServer().book(version);
+	INFO(version);
+	const std::vector<uint32_t> steps = StepsThatSet(book, 327, 1);
+	REQUIRE(steps.size() == 1);
+	CHECK(book.steps[steps.front()].who == std::vector<std::string>{"The Queen of the Banshee"});
+	CHECK_FALSE(std::ranges::contains(QuestOf(book, 300)->steps, steps.front()));
 }
 
 TEST_CASE("writes_the_quest_report", "[.][real]") {

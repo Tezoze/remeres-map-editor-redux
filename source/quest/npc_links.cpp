@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <map>
 #include <optional>
+#include <ranges>
 #include <utility>
 
 namespace rme::quest {
@@ -86,6 +87,7 @@ namespace rme::quest {
 			static void readNumbers(const NpcRule& rule, const Rule& links, RuleFacts& facts) {
 				for (const Condition& condition : rule.when) {
 					facts.certain &= IsReadable(condition);
+					facts.greeting |= condition.kind == Condition::Kind::Situation && condition.texts.front() == "address";
 					if (condition.kind != Condition::Kind::Test) {
 						continue;
 					}
@@ -292,6 +294,18 @@ namespace rme::quest {
 
 	std::vector<RuleFacts> FactsOfRules(const NpcScript& npc) {
 		return RuleFactsFinder(npc).find();
+	}
+
+	bool IsOtherWording(const NpcScript& npc, uint32_t rule) {
+		const std::vector<NpcAction>& actions = npc.rules[rule].actions;
+		if (rule == 0 || actions.size() != 1 || actions.front().kind != NpcAction::Kind::RepeatPrevious) {
+			return false;
+		}
+		const auto isNoWord = [](const Condition& condition) { return condition.kind != Condition::Kind::Words; };
+		return std::ranges::equal(
+			npc.rules[rule].when | std::views::filter(isNoWord),
+			npc.rules[rule - 1].when | std::views::filter(isNoWord)
+		);
 	}
 
 	std::set<uint32_t> RulesOnTheWay(const NpcScript& npc, std::set<uint32_t> rules) {
