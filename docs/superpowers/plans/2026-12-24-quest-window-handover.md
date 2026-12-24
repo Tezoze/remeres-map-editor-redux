@@ -1,6 +1,6 @@
 # Quest window: handover
 
-For whoever continues this work. Updated in the commit of every task.
+How steps 1 and 2 were built. **What comes next is in [its own handover](2026-12-24-quest-next-handover.md).**
 
 ## Read first
 
