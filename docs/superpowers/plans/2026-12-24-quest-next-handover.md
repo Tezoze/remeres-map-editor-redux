@@ -1,6 +1,6 @@
 # Quests: what comes next
 
-Written on 24 December 2026, after steps 1 and 2; last updated on 25 December, after part 4 of the quest files. **Start at "Next" under "Quest files: where they stand".** The next goal is The Shattered Isles for 8.0 and 8.60, with a quest log. For whoever starts the next piece of work.
+Written on 24 December 2026, after steps 1 and 2; last updated on 25 December, after part 6 of the quest files. **Start at "Next" under "Quest files: where they stand".** The next goal is The Shattered Isles for 8.0 and 8.60, with a quest log. For whoever starts the next piece of work.
 How the finished parts were built, and every ruling, is in [the handover of steps 1 and 2](2026-12-24-quest-window-handover.md).
 
 ## Where things stand
@@ -14,7 +14,7 @@ How the finished parts were built, and every ruling, is in [the handover of step
 
 This section wins where the text below says something else.
 
-- **The design of quest files is written:** [quest files](../specs/2026-12-24-quest-files-design.md). The owner approved it. It replaces part 4 below. A plain Lua table is decided. Parts 1 to 4 are built, see "Quest files: where they stand".
+- **The design of quest files is written:** [quest files](../specs/2026-12-24-quest-files-design.md). The owner approved it. It replaces part 4 below. A plain Lua table is decided. Parts 1 to 6 are built, see "Quest files: where they stand".
 - **The map exists.** `/home/jessec/ausera-map-860/ausera.otbm` is converted to the ids of 8.60 and has Liberty Bay, the islands and all eight NPCs. Nobody has seen it in the game yet. 3289 of its 8440 item types are unknown to 8.0, so 8.0 needs a map of its own.
 - **The Isles are finished as ordinary scripts for 8.60**, by another thread, on `private/860` in `/home/jessec/TFS-RUST-private` (`6beffb0e`). That thread goes on with other quests there: leave that folder alone, and take only its commits. Part 4 moved the first stretch, up to Meriana, into a quest file; the rest are still scripts.
 - **The step 12184 = 2** is a rake (item 3452) used on a thread tree. It is in the quest file now. On the converted map the tree is item 26094 at 32421, 32770, 1. Models are `rake.lua` in `/mnt/storage2/AuseraServer-1.4`, also in its `canary-main`.
@@ -30,7 +30,8 @@ Part 1, reading, checks, talks and reload, is finished: commit `26f9c9fb` on `fe
 | 3 | Use, chest, door, walk | server | done after [its plan](2026-12-24-quest-files-part-3.md), `95f25802`, not yet tried in the game |
 | 4 | "The Governor's Daughter", the errand and "peg leg", for 8.60 | server | built after [its plan](2026-12-24-quest-files-part-4.md) with option B: merge `9c7666ed` and `48aa57f2`, not yet tried in the game |
 | 5 | The window shows, checks and plays quest files | editor | built after [its plan](2026-12-25-quest-files-part-5.md) with option B, `7f0da9b0` on `feature/quest-files-window`; not yet tried on a normal desktop |
-| 6 | The window writes them, with undo | editor | |
+| 6 | The window writes them, with undo | editor | built after [its plan](2026-12-25-quest-files-part-6.md) with option B on `feature/quest-files-writing`; not yet tried on a normal desktop |
+| Extra | `wears` and `gives_experience`, quest logs of scripts, talks nobody can read | editor | [planned](2026-12-25-quest-editor-new-fields-and-script-logs.md), waits for the owner's approval |
 | 7 | The rest of the Isles, and 8.0 when it has the NPCs and a map | server | |
 
 **Checked:** 3411 server tests, clippy and fmt. No own answer changes for any NPC of 7.4, 7.72, 8.0, 8.60 and 10.98 when no quest answer fits. `--check-data` gives the same as before for 7.72, 8.0 and 8.60. A reviewer approved the change.
@@ -69,16 +70,24 @@ Found while building:
 - `--check-data` on the converted map needs `useHouseAreaPrices = false`, because it has no `house-prices.ron` beside it.
 - A release build warns about an unused import in `core/src/map_point.rs`. It was there before.
 
-**Part 5, the quest window** is in this repository, on `feature/quest-files-window`, cut from `ef2efbac`.
+**Part 5, the quest window** is in this repository, on `feature/quest-files-window`, cut from `ef2efbac`: the code is `7f0da9b0`, its plan and this handover `32cb148c`. Neither is pushed. `origin` is public, and this handover names private folders and branches: ask the owner before pushing.
 Checked: all tests on Linux. With the live data, which has no quest files, both reports are as before. With the worktree's data the way to Meriana can be played to its end. On Xvfb with a copy: playing, the locked menus, Hide and Show again, a file with a mistake and "Read again", the finding that the tree is not on the 7.72 map. Not checked: a normal desktop, the light theme, "Open file", and Windows.
 `test_npc_dialogue_real` fails on the worktree's data, before this work too: 25 NPCs there cannot be read in full, and the list in the test names 9.
+**Known gap: the window does not know what those NPCs do.** Functions build their answers, for example `setQuest(Isles.MERMAID, 1)` from `NpcTalk`, and the window only reads plain tables. The new ones are mostly NPCs of the Isles: Raymond Striker, Chondur, Ariella, Klaus, Morgan, Sebastian, Duncan, Vulturenose and both Jack Fates. The finding "answers are made by a function, no quest value in it" names such a file; it does not mean that the NPC has no part in a quest.
+So the mermaid and djinn missions (12177, 12179) show "not reached" in the window: only Raymond sets 12177 to 1. The server has that step. It goes away for each mission that moves into the quest file (part 7), or when the editor learns to read these helpers, which nobody has planned yet.
+
+**Part 6, writing quest files** is on `feature/quest-files-writing`, cut from `feature/quest-files-window`, and not pushed. How it works: [writing quest files](../../editor/quest-files-writing.md).
+Checked: all tests on Linux. Every quest file of the worktree comes back equal, The Shattered Isles byte by byte, and checking a draft takes about 1 ms there. The server read a file of the writer with every field. On Xvfb with a copy: editing, undo, saving, a new quest with a chest, a file changed by others, changing the version, closing the tab and quitting with unsaved changes. Not checked: a normal desktop, the light theme, scaling above 100 %, Windows, and opening a map for another client with unsaved changes.
 
 **Next:**
 
 1. The owner tries parts 1 to 4 together with an 8.60 client on the converted map: from Eleonore to Meriana, and the log at each step. The worktree has no `config.lua`. It needs one, made from `config.lua.dist`, with `clientVersion = 860`, a test database (never the live one) and `useHouseAreaPrices = false`. Start with `TFS_MAP_OTBM=/home/jessec/ausera-map-860/ausera.otbm`.
    `data/quests/own/key.lua` there is the example of the guide, left out of every commit on purpose. Move it away for a full test run.
 2. The owner tries part 5 in the window, on a **copy** of the worktree's `data/` with a `config.lua` that holds only the version 8.60. What to try is at the end of [its plan](2026-12-25-quest-files-part-5.md).
-3. Part 6, the window writes quest files, with undo. It needs a plan of its own, approved before any code. How the editor reads them is in [quest files](../../editor/quest-files.md).
+3. The owner tries part 6 on the same copy. What to try is at the end of [its plan](2026-12-25-quest-files-part-6.md).
+4. The other thread merges `feature/quest-files` into `private/860` and makes Blood Brothers a quest file. The owner decided on 25 December to merge now, before the test with a client. What it has to do is in `docs/860/BLOOD_BROTHERS_AS_QUEST_FILE.md` in the worktree, not committed. The owner passes it on. Do not merge for them.
+5. The editor part of that, after [its plan](2026-12-25-quest-editor-new-fields-and-script-logs.md), once the owner approves it.
+6. Part 7, the rest of the Isles. It needs a plan of its own, approved before any code.
 
 The page for people who write quests is `docs/QUEST_FILES.md` in the server. `.gitignore` there hides new files in `docs/` unless they are named in it.
 
@@ -122,7 +131,7 @@ The NPCs already use these quest numbers, named in comments as `TheShatteredIsle
 | 12180 | AccessToLagunaIsland | 12187 | DragahsSpellbook |
 
 86117 is DefaultStart. The findings of the quest window already show a gap: Eleonore asks for 12184 = 2, but nothing sets it. That step happens outside the talks and does not exist yet.
-Use the window in 8.60 as the list of work: what it calls "never true", "nothing sets it" or "no way found" in the quests of 12175, 12177 and 12182 is what is missing.
+Use the window in 8.60 as the list of work: what it calls "never true", "nothing sets it" or "no way found" in the quests of 12175, 12177 and 12182 is what is missing. Since the scripts of the Isles came in, look in the NPC's file first: the window cannot read answers made by functions, see "Known gap" under part 5.
 
 ## What to do, in this order
 

@@ -222,7 +222,7 @@ The first text of a mission is its start and the last one its end. From the last
   Talks are put together by the same rule as on the server and tested with the same cases, because the pretend player needs it.
 - **New checks:** a value without a text in the log, an item not at its place on the open map, a place a player cannot stand next to.
 - **Writing,** as a later part. The window writes the whole file in one fixed layout, to a second file first and then in its place, and asks when somebody else changed it.
-  Comments at the top of the file stay. A file with comments elsewhere, or with something the window does not know, is shown but not edited, and the window says why. Nothing is lost quietly.
+  Comments at the top of the file stay, and so do those before or right behind the opening brace of a step, an answer or a mission (decided with part 6). A file with comments elsewhere, or with something the window does not know, is shown but not edited, and the window says why. Nothing is lost quietly.
 - **Undo.** The window keeps earlier states of the open quest. The undo of the map is not touched, because quest files do not change the map.
 
 ### Moving an existing quest
