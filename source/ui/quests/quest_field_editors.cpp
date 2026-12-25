@@ -335,8 +335,10 @@ void QuestFieldEditor::build(const std::vector<QuestNeed>& needs, const FormFiel
 			all.erase(all.begin() + static_cast<ptrdiff_t>(i));
 		});
 	}
-	addAdder("Add a number", !context_.numbers.empty(), [this] {
-		std::get<std::vector<QuestNeed>>(value_).push_back({.number = context_.numbers.front().number, .min = 1, .max = LARGEST_VALUE});
+	addAdder("Add a number", needs.size() < context_.numbers.size(), [this] {
+		auto& all = std::get<std::vector<QuestNeed>>(value_);
+		const uint32_t number = FirstUnused(context_.numbers, all).value_or(context_.numbers.front().number);
+		all.push_back({.number = number, .min = 1, .max = LARGEST_VALUE});
 	});
 }
 
@@ -359,8 +361,9 @@ void QuestFieldEditor::build(const std::vector<QuestNumberValue>& values, const 
 		}
 	}
 	if (is_list) {
-		addAdder("Add a number", !context_.numbers.empty(), [this] {
-			std::get<std::vector<QuestNumberValue>>(value_).emplace_back(context_.numbers.front().number, 1);
+		addAdder("Add a number", values.size() < context_.numbers.size(), [this] {
+			auto& all = std::get<std::vector<QuestNumberValue>>(value_);
+			all.emplace_back(FirstUnused(context_.numbers, all).value_or(context_.numbers.front().number), 1);
 		});
 	}
 }

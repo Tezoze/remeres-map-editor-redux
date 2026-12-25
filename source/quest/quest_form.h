@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <variant>
@@ -111,6 +112,9 @@ namespace rme::quest {
 	[[nodiscard]] bool IsTakenWhenFinished(FieldId id);
 	/// What the NPC of a talk asks, in the order of the file.
 	[[nodiscard]] std::vector<std::string> QuestionsOf(const QuestFile& quest, uint32_t step);
+	/// The first of `numbers` that no row has yet. A second row with the same one is a mistake.
+	[[nodiscard]] std::optional<uint32_t> FirstUnused(std::span<const QuestNumber> numbers, std::span<const QuestNeed> rows);
+	[[nodiscard]] std::optional<uint32_t> FirstUnused(std::span<const QuestNumber> numbers, std::span<const QuestNumberValue> rows);
 	/// What is special about an item, such as "key 3001, 2 inside". Empty for most.
 	[[nodiscard]] std::string DetailsOf(const QuestItem& item);
 	/// The line of a part in a tree. The items give their names to the title of an answer, see AnswerTitle.

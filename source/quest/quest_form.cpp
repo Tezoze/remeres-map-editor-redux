@@ -394,6 +394,13 @@ namespace rme::quest {
 			}
 		}
 
+		template <typename Row>
+		std::optional<uint32_t> firstUnused(std::span<const QuestNumber> numbers, std::span<const Row> rows, uint32_t Row::* number) {
+			const auto unused
+				= std::ranges::find_if(numbers, [&](const QuestNumber& one) { return !std::ranges::contains(rows, one.number, number); });
+			return unused == numbers.end() ? std::nullopt : std::optional(unused->number);
+		}
+
 		std::string nameOr(const std::string& name, std::string_view otherwise) {
 			return name.empty() ? std::string(otherwise) : name;
 		}
@@ -471,6 +478,14 @@ namespace rme::quest {
 			}
 		}
 		return questions;
+	}
+
+	std::optional<uint32_t> FirstUnused(std::span<const QuestNumber> numbers, std::span<const QuestNeed> rows) {
+		return firstUnused(numbers, rows, &QuestNeed::number);
+	}
+
+	std::optional<uint32_t> FirstUnused(std::span<const QuestNumber> numbers, std::span<const QuestNumberValue> rows) {
+		return firstUnused(numbers, rows, &QuestNumberValue::first);
 	}
 
 	std::string DetailsOf(const QuestItem& item) {

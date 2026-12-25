@@ -207,3 +207,12 @@ TEST_CASE("details_of_an_item", "[quest]") {
 	item.charges = 5;
 	CHECK(DetailsOf(item) == "5 charges, water, a text");
 }
+
+TEST_CASE("next_number_is_not_there_yet", "[quest]") {
+	const std::vector<QuestNumber> numbers{{.name = "a", .number = 5}, {.name = "b", .number = 6}};
+	CHECK(FirstUnused(numbers, std::vector<QuestNeed>()) == 5);
+	CHECK(FirstUnused(numbers, std::vector<QuestNeed>{{.number = 5}}) == 6);
+	CHECK(FirstUnused(numbers, std::vector<QuestNumberValue>{{6, 1}}) == 5);
+	CHECK_FALSE(FirstUnused(numbers, std::vector<QuestNumberValue>{{6, 1}, {5, 1}}));
+	CHECK_FALSE(FirstUnused({}, std::vector<QuestNeed>()));
+}
