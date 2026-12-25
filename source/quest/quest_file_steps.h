@@ -25,6 +25,18 @@ namespace rme::quest {
 	[[nodiscard]] Step StepAtPlace(const QuestStepRef& at, const QuestStep& step, const PlaceStep& place);
 	[[nodiscard]] Step StepOfScript(const QuestStepRef& at, const QuestStep& step, const ScriptStep& script);
 
+	/// The names of the NPCs that this script makes, each once. Empty for any other script.
+	[[nodiscard]] std::vector<std::string> NpcsOfScript(const NpcSet& npcs, const ScriptStep& script);
+
+	struct StepDestination {
+		Position at;
+		/// For a player for whom no step at the place fits.
+		bool otherwise = false;
+		bool operator==(const StepDestination&) const = default;
+	};
+	/// Where the step of a quest file brings the player: at most one of each kind, that of the step first.
+	[[nodiscard]] std::vector<StepDestination> DestinationsOf(const QuestBook& book, uint32_t step);
+
 	/// A script does this step and the file does not say what it sets, so nobody can walk or play it.
 	[[nodiscard]] bool IsLeftToScript(const QuestFileSet& quests, const Step& step);
 	/// The answers that do something. When none does, the first, so that the step is not lost.

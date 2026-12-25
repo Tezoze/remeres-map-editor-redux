@@ -4,6 +4,7 @@
 
 #include "quest/quest_words.h"
 
+#include "quest/quest_file_steps.h"
 #include "quest/quest_file_words.h"
 #include "quest/quest_values.h"
 
@@ -309,8 +310,18 @@ namespace rme::quest {
 						addWhyOutOfReach();
 					}
 				}
-				// The only step of a quest file without a place is that of a script, and its line says so.
-				if (step_.places.empty() && !std::holds_alternative<FileRef>(step_.from)) {
+				if (step_.places.empty()) {
+					addWhyWithoutPlace();
+				}
+			}
+
+			void addWhyWithoutPlace() {
+				if (const auto* file = std::get_if<FileRef>(&step_.from)) {
+					// Every other step of a quest file has a place.
+					const QuestStep& written = book_.quest_files.quests[file->at.quest].steps[file->at.step];
+					const bool at_npc = !NpcsOfScript(book_.npcs, std::get<ScriptStep>(written.what)).empty();
+					add(at_npc ? "not on this map" : "the quest file does not say where");
+				} else {
 					add(belongsOnTheMap() ? "not on this map" : "the script names no place");
 				}
 			}

@@ -40,6 +40,7 @@
 #include "rendering/utilities/tile_describer.h"
 #include "rendering/core/coordinate_mapper.h"
 #include "rendering/drawers/overlays/lasso_tile_outline_drawer.h"
+#include "rendering/drawers/overlays/place_mark_drawer.h"
 #include "rendering/ui/map_display.h"
 #include "util/image_manager.h"
 #include <wx/textctrl.h>
@@ -257,7 +258,15 @@ void MapCanvas::EnsureNanoVG() {
 
 void MapCanvas::DrawOverlays(NVGcontext* vg, const DrawingOptions& options) {
 	const LassoGesture* lasso = selection_controller && selection_controller->GetLasso().IsActive() ? &selection_controller->GetLasso() : nullptr;
-	if (!vg || (drawer && !drawer->hasOverlays() && !lasso)) {
+	MainMapViewport vp;
+	GetViewBox(&vp.view_scroll_x, &vp.view_scroll_y, &vp.pixel_width, &vp.pixel_height);
+	vp.zoom = GetZoom();
+	vp.floor = GetFloor();
+	vp.scale_factor = GetContentScaleFactor();
+	const auto place_mark = marked_place_ && !options.ingame
+		? rme::rendering::PlaceMarkFrame(*marked_place_, vp, static_cast<float>(FromDIP(16)))
+		: std::nullopt;
+	if (!vg || (drawer && !drawer->hasOverlays() && !lasso && !place_mark)) {
 		return;
 	}
 
@@ -287,11 +296,6 @@ void MapCanvas::DrawOverlays(NVGcontext* vg, const DrawingOptions& options) {
 	// dashed white lines + white shade. The freehand path overlay is suppressed.
 	const bool lasso_outline_visible = selection_controller && selection_controller->HasLassoOutline() && !options.ingame;
 	if (lasso_outline_visible) {
-		MainMapViewport vp;
-		GetViewBox(&vp.view_scroll_x, &vp.view_scroll_y, &vp.pixel_width, &vp.pixel_height);
-		vp.zoom = GetZoom();
-		vp.floor = GetFloor();
-		vp.scale_factor = GetContentScaleFactor();
 		const LassoTileOutlineDrawer tile_outline_drawer;
 		tile_outline_drawer.draw(vg, selection_controller->GetLassoOutlineSegments(), vp.floor, vp);
 	} else if (lasso) {
@@ -301,6 +305,10 @@ void MapCanvas::DrawOverlays(NVGcontext* vg, const DrawingOptions& options) {
 			.handle_radius = static_cast<float>(FromDIP(3)),
 		};
 		drawer->DrawLassoOverlay(vg, lasso->Points(), lasso->HandleVertices(), lasso->Cursor(), style);
+	}
+	if (place_mark) {
+		const PlaceMarkDrawer place_mark_drawer;
+		place_mark_drawer.draw(vg, *place_mark, static_cast<float>(FromDIP(2)));
 	}
 
 	TextRenderer::EndFrame(vg);
@@ -736,6 +744,7 @@ void MapCanvas::OnMouseRightRelease(wxMouseEvent& event) {
 
 void MapCanvas::OnMouseActionClick(wxMouseEvent& event) {
 	SetFocus();
+	MarkPlace(std::nullopt);
 	if (auto* map_window = GetMapWindow()) {
 		map_window->ResumeMinimapTrackingToCurrentView();
 	}
@@ -848,6 +857,7 @@ void MapCanvas::OnMouseCameraRelease(wxMouseEvent& event) {
 
 void MapCanvas::OnMousePropertiesClick(wxMouseEvent& event) {
 	SetFocus();
+	MarkPlace(std::nullopt);
 	if (auto* map_window = GetMapWindow()) {
 		map_window->ResumeMinimapTrackingToCurrentView();
 	}
@@ -993,8 +1003,16 @@ void MapCanvas::EndPasting() {
 	g_gui.EndPasting();
 }
 
+void MapCanvas::MarkPlace(std::optional<Position> place) {
+	if (marked_place_ != place) {
+		marked_place_ = place;
+		RequestLocalRefresh();
+	}
+}
+
 void MapCanvas::Reset() {
 	CancelLasso();
+	marked_place_.reset();
 	cursor_x = 0;
 	cursor_y = 0;
 

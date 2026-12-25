@@ -4,7 +4,7 @@
 A quest file is a Lua table of a TFS-RUST server that holds one whole quest. The editor reads it as text and shows, checks and plays it. How it writes them: [writing quest files](quest-files-writing.md). The format is `docs/QUEST_FILES.md` in the server. All in `source/quest/`:
 - `quest_file.h`: one file to typed data, or its mistakes. `quest_file_set.h`: all files of a version, compared with the NPCs and with each other.
 - `quest_talk.h`: `JoinTalks` puts the answers before the rules of the NPC, as the server does.
-- `quest_file_steps.h`: what a file means for steps, quests, doors and scripts. `quest_file_words.h`: what only a file knows about a step.
+- `quest_file_steps.h`: what a file means for steps, quests, doors and scripts, and where a step leads (`DestinationsOf`). `quest_file_words.h`: what only a file knows about a step.
 - `quest_missions.h`: which mission of the quest log a step belongs to. `quest_flow.h` groups the picture by it.
 - `worn_items.h`: the items of the server and where they are worn, for `wears`.
 - `quest_place_checks.h`: compares the places with a map through `LookAt`; `LookAtTile` in `map_quest_places.h` is the real one.
@@ -33,6 +33,7 @@ const std::vector<Finding> findings = CheckPlaces(book, [&](const Position& at) 
 - One file is one quest with a closed group of numbers. Its names come from the file; the user can only hide it. Steps of others that set its numbers are shown in it.
 - An answer that does something is a box. A step that changes no number and no item can be done whenever it fits (`Step::counts_always`).
 - For a `script` step the window believes the file, and leaves out the arms of that script which set the same.
+- A `script` step stands where its NPC stands, when the script is the file of an NPC (`NpcsOfScript`). For any other script nothing says where; its positions are not guessed.
 - A file without a number, or without a step to show, is not in the list. It is a finding.
 - What any answer of a talk asks for with `has` or `wears` counts as an item of the quest when a step gives it, also when that answer is no box.
 - `wears` is kept, like `has`. The pretend player puts on what they have: an item of the quest must be given first. The same item twice, or also in `takes`, is a mistake. So is what nobody can wear, alone or together. That comes from `items.ron` and its changes, not from the item list of the map, which lacks items without a picture.

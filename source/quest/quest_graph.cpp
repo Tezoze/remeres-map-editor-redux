@@ -9,7 +9,6 @@
 #include "quest/quest_talk.h"
 
 #include <algorithm>
-#include <iterator>
 #include <ranges>
 #include <span>
 #include <string_view>
@@ -152,6 +151,7 @@ namespace rme::quest {
 					}
 				}
 				RemoveOwned(book_.places, book_.quest_files);
+				findHomes();
 				addAnswers();
 				addBranches();
 				addChests();
@@ -171,21 +171,30 @@ namespace rme::quest {
 			/// The answers of quest files, until their steps are made.
 			std::map<QuestStepRef, std::map<uint32_t, Candidate>> file_answers_;
 			std::vector<Greeter> greeters_;
+			/// Where the NPCs stand on the map, by their names in lower case.
+			std::multimap<std::string, Position> homes_;
 			/// The step a candidate has become.
 			std::map<size_t, uint32_t> steps_;
 
-			void addAnswers() {
-				std::multimap<std::string, Position> homes;
+			void findHomes() {
 				for (const QuestPlaces::Npc& npc : book_.places.npcs) {
-					homes.emplace(lowerCase(npc.name), npc.at);
+					homes_.emplace(lowerCase(npc.name), npc.at);
 				}
+			}
+
+			[[nodiscard]] std::vector<Position> homesOf(const std::string& npc) const {
+				const auto [first, end] = homes_.equal_range(lowerCase(npc));
+				return std::ranges::to<std::vector>(std::ranges::subrange(first, end) | std::views::values);
+			}
+
+			void addAnswers() {
 				// Rules of shared answers, by their place in the file.
 				std::map<std::pair<uint32_t, uint32_t>, size_t> shared;
 				for (uint32_t npc = 0; npc < book_.npcs.npcs.size(); ++npc) {
 					const NpcScript& script = book_.npcs.npcs[npc];
 					std::vector<RuleFacts> facts = FactsOfRules(script);
 					greeters_.push_back(greeterOf(facts));
-					const auto [home, homes_end] = homes.equal_range(lowerCase(script.name));
+					const std::vector<Position> homes = homesOf(script.name);
 					// What the last rule became, which other wordings of it join.
 					std::optional<size_t> last;
 					for (uint32_t rule = 0; rule < facts.size(); ++rule) {
@@ -194,10 +203,7 @@ namespace rme::quest {
 							Candidate answer = fromAnswer(std::move(facts[rule]));
 							answer.step.from = AnswerRef{.at = {{npc, rule}}};
 							answer.step.who = {script.name};
-							std::ranges::copy(
-								std::ranges::subrange(home, homes_end) | std::views::values,
-								std::back_inserter(answer.step.places)
-							);
+							answer.step.places = homes;
 							file_answers_[source.of_file->at].emplace(source.of_file->answer, std::move(answer));
 							continue;
 						}
@@ -222,9 +228,7 @@ namespace rme::quest {
 						std::vector<std::pair<uint32_t, uint32_t>>& at_rules = std::get<AnswerRef>(step.from).at;
 						if (at_rules.empty() || at_rules.back().first != npc) {
 							step.who.push_back(script.name);
-							for (auto at = home; at != homes_end; ++at) {
-								step.places.push_back(at->second);
-							}
+							step.places.append_range(homes);
 						}
 						at_rules.emplace_back(npc, rule);
 					}
@@ -365,7 +369,12 @@ namespace rme::quest {
 						} else if (const auto* place = std::get_if<PlaceStep>(&step.what)) {
 							addFileStep(at, StepAtPlace(at, step, *place));
 						} else {
-							addFileStep(at, StepOfScript(at, step, std::get<ScriptStep>(step.what)));
+							const auto& script = std::get<ScriptStep>(step.what);
+							Step made = StepOfScript(at, step, script);
+							for (const std::string& npc : NpcsOfScript(book_.npcs, script)) {
+								made.places.append_range(homesOf(npc));
+							}
+							addFileStep(at, std::move(made));
 						}
 					}
 				}

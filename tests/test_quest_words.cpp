@@ -177,6 +177,28 @@ TEST_CASE("missing_place_is_said", "[words]") {
 	CHECK(says(describe(lever, 40, scriptStep(lever.book)), "not on this map"));
 }
 
+TEST_CASE("script_step_says_why_it_has_no_place", "[words]") {
+	const auto text = [](const std::string& script, bool on_map) {
+		Sample sample = withFile(questFile("{ name = \"S\", script = \"" + script + "\", sets = { a = 1 } },"));
+		sample.server.script("rake.lua", "");
+		if (on_map) {
+			sample.places.npcs = {{.name = "Kevin", .at = {1, 1, 7}}};
+		}
+		const Walked walked(sample, 40);
+		return describe(walked, 40, walked.step("S"));
+	};
+	const std::string unsaid = "the quest file does not say where";
+	const StepText library = text("scripts/rake.lua", true);
+	CHECK(says(library, unsaid));
+	CHECK_FALSE(says(library, "not on this map"));
+	const StepText missing = text("npc/scripts/Kevin.lua", false);
+	CHECK(says(missing, "not on this map"));
+	CHECK_FALSE(says(missing, unsaid));
+	const StepText there = text("npc/scripts/Kevin.lua", true);
+	CHECK_FALSE(says(there, "not on this map"));
+	CHECK_FALSE(says(there, unsaid));
+}
+
 TEST_CASE("doors_that_may_be_in_the_way_are_named", "[words]") {
 	Sample sample = kevin(rule(words("a") + asks(14, "=", 1), sets(40, 1)));
 	sample.server.script("quests.lua", chestTable(chest(1014, 14, 1)));

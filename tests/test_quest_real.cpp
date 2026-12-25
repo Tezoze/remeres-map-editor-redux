@@ -8,6 +8,7 @@
 #include "quest/quest_checks.h"
 #include "quest/quest_draft_checks.h"
 #include "quest/quest_edits.h"
+#include "quest/quest_file_steps.h"
 #include "quest/quest_file_store.h"
 #include "quest/quest_file_writer.h"
 #include "quest/quest_flow.h"
@@ -629,6 +630,30 @@ TEST_CASE("originals_are_unchanged", "[.][real]") {
 	const RealServer& server = realServer();
 	static_cast<void>(server.book(772));
 	CHECK(server.changedOriginals().empty());
+}
+
+TEST_CASE("script_steps_of_npcs_are_found", "[.][real]") {
+	const QuestBook& book = realServer().book(860);
+	size_t at_npcs = 0;
+	for (const Step& step : book.steps) {
+		const auto* file = std::get_if<FileRef>(&step.from);
+		const auto* script = file ? std::get_if<ScriptStep>(&book.quest_files.quests[file->at.quest].steps[file->at.step].what) : nullptr;
+		if (!script) {
+			continue;
+		}
+		INFO(step.title << ": " << script->file);
+		const std::vector<std::string> npcs = NpcsOfScript(book.npcs, *script);
+		CHECK(npcs.empty() != ScriptPath(*script).starts_with("npc/scripts/"));
+		const auto homes = std::ranges::count_if(book.places.npcs, [&](const QuestPlaces::Npc& home) {
+			return std::ranges::any_of(npcs, [&](const std::string& npc) { return SameName(npc, home.name); });
+		});
+		CHECK(step.places.size() == static_cast<size_t>(homes));
+		at_npcs += npcs.empty() ? 0 : 1;
+	}
+	if (book.quest_files.quests.empty()) {
+		SKIP("this server has no quest files");
+	}
+	CHECK(at_npcs > 0);
 }
 
 TEST_CASE("quests_are_shown_by_missions", "[.][real]") {

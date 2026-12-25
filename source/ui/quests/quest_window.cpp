@@ -151,6 +151,7 @@ QuestWindow::QuestWindow(MapWindow* parent, Editor* editor) :
 
 	details_ = new QuestStepPanel(this);
 	details_->SetMinSize(FromDIP(wxSize(250, -1)));
+	details_->on_follow = [this](const Position& to) { jumpTo(to); };
 	details_->on_jump = [this](size_t place) {
 		if (step_ && listed_) {
 			jumpTo(loader_.book()->steps[*step_].places[place]);
@@ -549,6 +550,7 @@ void QuestWindow::showStep(uint32_t step) {
 	details_->ShowStep(
 		DescribeStep(book, quest ? *quest : Quest(), walks ? *walks : QuestWalks(), step, itemNameAndId),
 		one.places.size(),
+		DestinationsOf(book, step),
 		has_door_choice
 	);
 	if (!play_) {
@@ -568,7 +570,7 @@ void QuestWindow::showNoStep() {
 	if (const auto log = selectedLog()) {
 		const StepText text = DescribeScriptLog(*loader_.book(), *log);
 		step_source_ = text.source;
-		details_->ShowStep(text, 0, false);
+		details_->ShowStep(text, 0, {}, false);
 		return;
 	}
 	if (!play_) {
@@ -670,7 +672,7 @@ void QuestWindow::stopPlaying() {
 
 void QuestWindow::jumpTo(const Position& position) {
 	if (editor_) {
-		static_cast<MapWindow*>(GetParent())->SetScreenCenterPosition(position);
+		static_cast<MapWindow*>(GetParent())->ShowPlace(position);
 	}
 }
 

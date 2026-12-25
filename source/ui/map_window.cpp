@@ -243,6 +243,7 @@ void MapWindow::DetachQuestDialog() {
 }
 
 void MapWindow::ForgetQuestDialog() {
+	ClearPlaceMark();
 	// The dialog destroys itself.
 	static_cast<void>(quest_dialog_.release());
 }
@@ -352,6 +353,16 @@ void MapWindow::SetScreenCenterPosition(const Position& position) {
 	canvas->ChangeFloor(position.z);
 	canvas->SyncCursorHoverState();
 	canvas->RequestLocalRefresh(true);
+}
+
+void MapWindow::ShowPlace(const Position& place) {
+	// Going there draws at once.
+	canvas->MarkPlace(place);
+	SetScreenCenterPosition(place);
+}
+
+void MapWindow::ClearPlaceMark() {
+	canvas->MarkPlace(std::nullopt);
 }
 
 void MapWindow::GoToPreviousCenterPosition() {

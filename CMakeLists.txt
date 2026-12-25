@@ -285,6 +285,9 @@ rme_add_catch2_test(test_tile_stack_rows tests/test_tile_stack_rows.cpp)
 # --- Unit test for lasso polygon/tile geometry ---
 rme_add_catch2_test(test_lasso_geometry tests/test_lasso_geometry.cpp)
 
+# --- Unit tests for the frame around a marked tile ---
+rme_add_catch2_test(test_place_mark tests/test_place_mark.cpp)
+
 # --- Unit test for lasso gesture state machine ---
 rme_add_catch2_test(test_lasso_gesture tests/test_lasso_gesture.cpp)
 rme_add_catch2_test(test_palette_tooltip_model tests/test_palette_tooltip_model.cpp source/palette/controls/brush_tooltip_model.cpp)

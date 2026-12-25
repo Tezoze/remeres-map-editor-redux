@@ -1,4 +1,5 @@
 #include "quest/npc_links.h"
+#include "quest/quest_file_steps.h"
 #include "quest/quest_graph.h"
 #include "support/quest_samples.h"
 
@@ -740,6 +741,110 @@ TEST_CASE("declared_script_counts_once", "[graph]") {
 	CHECK_FALSE(declared.counts_always);
 	CHECK(numbersOf(book) == std::vector<Numbers>{{50, 51}, {90}});
 	CHECK(book.quests[1].steps.size() == 1);
+}
+
+TEST_CASE("script_step_is_where_its_npc_stands", "[graph]") {
+	const auto places = [](const std::string& script) {
+		Sample sample = withQuest(questOf("{ name = \"S\", script = \"" + script + "\", sets = { key = 2 } },"));
+		sample.server.script("rake.lua", "");
+		sample.places.npcs = {{.name = "kevin", .at = {9, 1, 7}}, {.name = "Gabel", .at = {5, 5, 7}}, {.name = "Kevin", .at = {2, 1, 7}}};
+		const QuestBook book = sample.book();
+		return stepNamed(book, "S").places;
+	};
+	const std::vector<Position> both{{9, 1, 7}, {2, 1, 7}};
+	CHECK(places("npc/scripts/Kevin.lua") == both);
+	CHECK(places("npc/scripts/../scripts/Kevin.lua") == both);
+	CHECK(places("scripts/rake.lua").empty());
+}
+
+TEST_CASE("npcs_of_one_script_count_once", "[graph]") {
+	Server server;
+	const std::string talk = ":dialogue(NpcDialogue({ rules = {} }))\n";
+	server.npcFile("two.lua", "local a = NpcType(\"Ann\")\na" + talk + "local b = NpcType(\"Bob\")\nb" + talk);
+	server.npcFile("twice.lua", "local a = NpcType(\"Cid\")\na" + talk + "local b = NpcType(\"cid\")\nb" + talk);
+	const NpcSet npcs = server.npcs();
+	const auto names = [&](const std::string& file) { return NpcsOfScript(npcs, {.file = file, .needs = {}, .sets = {}}); };
+	CHECK(names("npc/scripts/two.lua") == Texts{"Ann", "Bob"});
+	CHECK(names("npc/scripts/twice.lua") == Texts{"Cid"});
+	CHECK(names("npc/lib/two.lua").empty());
+}
+
+TEST_CASE("place_of_a_script_step_changes_no_quest", "[graph]") {
+	const auto made = [](bool on_map) {
+		Sample sample = withQuest(
+			questOf("{ name = \"S\", script = \"npc/scripts/Kevin.lua\", sets = { key = 2 } },"),
+			rule(words("a") + asks(14, "=", 1), sets(40, 1))
+		);
+		sample.server.script("quests.lua", chestTable(chest(1014, 14, 1)));
+		sample.places.marked = {{.action_id = 1014, .item = 5, .at = {10, 10, 7}}};
+		sample.places.doors = {{.number = 40, .value = 1, .at = {50, 10, 7}}, {.number = 50, .value = 1, .at = {51, 10, 7}}};
+		if (on_map) {
+			sample.places.npcs = {{.name = "Kevin", .at = {50, 11, 7}}};
+		}
+		return sample.book();
+	};
+	const QuestBook without = made(false);
+	const QuestBook with = made(true);
+	CHECK(stepNamed(without, "S").places.empty());
+	CHECK(stepNamed(with, "S").places.size() == 1);
+	CHECK(numbersOf(without) == numbersOf(with));
+	CHECK(without.single_chests == with.single_chests);
+	REQUIRE(without.quests.size() == with.quests.size());
+	for (size_t i = 0; i < with.quests.size(); ++i) {
+		CHECK(without.quests[i].steps == with.quests[i].steps);
+		CHECK(without.quests[i].doors == with.quests[i].doors);
+	}
+	CHECK(chestsOf(without)[0]->maybe_doors == Numbers{0});
+	CHECK(chestsOf(with)[0]->maybe_doors == Numbers{0});
+	REQUIRE(without.steps.size() == with.steps.size());
+	for (size_t i = 0; i < with.steps.size(); ++i) {
+		CHECK_FALSE(with.steps[i].door);
+		CHECK_FALSE(without.steps[i].door);
+	}
+}
+
+namespace {
+
+	using Destinations = std::vector<StepDestination>;
+
+	/// Of every step of the quest file, in its order.
+	std::vector<Destinations> destinationsIn(const std::string& steps) {
+		const QuestBook book = withQuest(questOf(steps)).book();
+		std::vector<Destinations> all;
+		for (const uint32_t step : fileQuest(book).steps) {
+			all.push_back(DestinationsOf(book, step));
+		}
+		return all;
+	}
+
+} // namespace
+
+TEST_CASE("answer_leads_somewhere", "[graph]") {
+	const auto all = destinationsIn(
+		talkStep("T", "{ words = \"a\", sets = { key = 1 } }, { words = \"b\", sets = { key = 2 }, teleport = { 10, 20, 7 } }")
+	);
+	CHECK(all == std::vector<Destinations>{{}, {{.at = {10, 20, 7}, .otherwise = false}}});
+}
+
+TEST_CASE("place_leads_somewhere_or_else", "[graph]") {
+	const std::string walk = "{ name = \"W\", walk = { at = { 1, 1, 7 } }, needs = { key = 1 }, ";
+	const std::string otherwise = "otherwise = { teleport = { 3, 3, 7 } } },";
+	const StepDestination there{.at = {2, 2, 7}, .otherwise = false};
+	const StepDestination back{.at = {3, 3, 7}, .otherwise = true};
+	CHECK(destinationsIn(walk + "teleport = { 2, 2, 7 }, " + otherwise) == std::vector<Destinations>{{there, back}});
+	CHECK(destinationsIn(walk + "sets = { key = 2 }, " + otherwise) == std::vector<Destinations>{{back}});
+	CHECK(destinationsIn(walk + "sets = { key = 2 } },") == std::vector<Destinations>{{}});
+}
+
+TEST_CASE("other_steps_lead_nowhere", "[graph]") {
+	CHECK(destinationsIn("{ name = \"S\", script = \"npc/scripts/Kevin.lua\", sets = { key = 2 } },") == std::vector<Destinations>{{}});
+	Sample sample;
+	sample.server.npc("Kevin", rule(words("a"), sets(40, 1)));
+	sample.server.script("quests.lua", chestTable(chest(1014, 14, 1)));
+	const QuestBook book = sample.book();
+	REQUIRE(book.steps.size() == 2);
+	CHECK(DestinationsOf(book, 0).empty());
+	CHECK(DestinationsOf(book, 1).empty());
 }
 
 TEST_CASE("declared_script_may_compute_its_value", "[graph]") {

@@ -89,6 +89,9 @@ public:
 	// Screen position.
 	Position GetScreenCenterPosition();
 	void SetScreenCenterPosition(const Position& position);
+	/// Goes to the place and marks its tile, see MapCanvas::MarkPlace.
+	void ShowPlace(const Position& place);
+	void ClearPlaceMark();
 	void GoToPreviousCenterPosition();
 	void EnsureMinimapViewportInitialized();
 	void ResetMinimapViewportToCurrentView();

@@ -117,6 +117,42 @@ namespace rme::quest {
 		return made;
 	}
 
+	std::vector<std::string> NpcsOfScript(const NpcSet& npcs, const ScriptStep& script) {
+		const std::string path = ScriptPath(script);
+		std::vector<std::string> names;
+		for (const NpcScript& npc : npcs.npcs) {
+			const bool known = std::ranges::any_of(names, [&](const std::string& name) { return SameName(name, npc.name); });
+			if (!known && npcs.files[npc.file].relative == path) {
+				names.push_back(npc.name);
+			}
+		}
+		return names;
+	}
+
+	std::vector<StepDestination> DestinationsOf(const QuestBook& book, uint32_t index) {
+		const Step& step = book.steps[index];
+		std::vector<StepDestination> destinations;
+		const auto add = [&](const std::optional<Position>& to, bool otherwise) {
+			if (to) {
+				destinations.push_back({.at = *to, .otherwise = otherwise});
+			}
+		};
+		if (const auto* from = std::get_if<AnswerRef>(&step.from)) {
+			const auto& [npc, rule] = from->at.front();
+			if (const std::optional<QuestAnswerRef>& answer = book.npcs.npcs[npc].rules[rule].of_file) {
+				const QuestStep& written = book.quest_files.quests[answer->at.quest].steps[answer->at.step];
+				add(std::get<QuestTalk>(written.what).answers[answer->answer].does.teleport, false);
+			}
+		} else if (const auto* file = std::get_if<FileRef>(&step.from)) {
+			const QuestStep& written = book.quest_files.quests[file->at.quest].steps[file->at.step];
+			if (const auto* place = std::get_if<PlaceStep>(&written.what)) {
+				add(place->does.teleport, false);
+				add(place->otherwise ? place->otherwise->teleport : std::nullopt, true);
+			}
+		}
+		return destinations;
+	}
+
 	bool IsLeftToScript(const QuestFileSet& quests, const Step& step) {
 		const auto* file = std::get_if<FileRef>(&step.from);
 		return file && step.sets.empty() && std::holds_alternative<ScriptStep>(quests.quests[file->at.quest].steps[file->at.step].what);

@@ -135,6 +135,9 @@ public:
 	void ClearLightVisibilityOrigin();
 	std::optional<Position> GetLightVisibilityOrigin() const;
 
+	/// Draws a frame around the tile until the next click that selects, draws or opens the menu. `std::nullopt` takes the mark away.
+	void MarkPlace(std::optional<Position> place);
+
 	void TakeScreenshot(wxFileName path, wxString format);
 
 	Editor& editor;
@@ -199,6 +202,7 @@ private:
 	bool renderer_initialized = false;
 	bool hover_preview_active_ = false;
 	bool wand_held = false;
+	std::optional<Position> marked_place_;
 };
 
 #endif

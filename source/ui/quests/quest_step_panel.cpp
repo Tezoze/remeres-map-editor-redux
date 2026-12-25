@@ -10,6 +10,7 @@
 #include "util/image_manager.h"
 
 #include <format>
+#include <utility>
 
 QuestStepPanel::QuestStepPanel(wxWindow* parent) : wxPanel(parent) {
 	auto* sizer = new wxBoxSizer(wxVERTICAL);
@@ -55,6 +56,7 @@ QuestStepPanel::QuestStepPanel(wxWindow* parent) : wxPanel(parent) {
 		}
 	});
 	jump_ = addButton("Go to map", ICON_LOCATION_ARROW, [this] { Jump(); });
+	follow_ = addButton("Go to where it leads", ICON_ANGLES_RIGHT, [this] { follow(); });
 	open_file_ = addButton("Open file", ICON_FOLDER_OPEN, [this] {
 		if (on_open_file) {
 			on_open_file();
@@ -70,7 +72,12 @@ QuestStepPanel::QuestStepPanel(wxWindow* parent) : wxPanel(parent) {
 	HidePlay();
 }
 
-void QuestStepPanel::ShowStep(const rme::quest::StepText& text, size_t place_count, bool has_door_choice) {
+void QuestStepPanel::ShowStep(
+	const rme::quest::StepText& text,
+	size_t place_count,
+	std::vector<rme::quest::StepDestination> destinations,
+	bool has_door_choice
+) {
 	title_->SetLabelText(wxstr(text.title));
 	std::string all;
 	for (const std::string& line : text.lines) {
@@ -87,9 +94,12 @@ void QuestStepPanel::ShowStep(const rme::quest::StepText& text, size_t place_cou
 	text_->ChangeValue(wxstr(all));
 	place_count_ = place_count;
 	next_place_ = 0;
+	destinations_ = std::move(destinations);
+	next_destination_ = 0;
 	open_file_->Enable();
 	door_->Show(has_door_choice);
 	showNextPlace();
+	showNextDestination();
 	Layout();
 }
 
@@ -98,9 +108,12 @@ void QuestStepPanel::ShowNothing(const std::string& hint) {
 	text_->ChangeValue(wxstr(hint));
 	place_count_ = 0;
 	next_place_ = 0;
+	destinations_.clear();
+	next_destination_ = 0;
 	open_file_->Disable();
 	door_->Hide();
 	showNextPlace();
+	showNextDestination();
 	Layout();
 }
 
@@ -141,4 +154,21 @@ void QuestStepPanel::Jump() {
 void QuestStepPanel::showNextPlace() {
 	jump_->Enable(place_count_ > 0);
 	jump_->SetLabel(wxstr(place_count_ > 1 ? std::format("Go to map ({} of {})", next_place_ + 1, place_count_) : "Go to map"));
+}
+
+void QuestStepPanel::follow() {
+	if (destinations_.empty() || !on_follow) {
+		return;
+	}
+	const Position to = destinations_[next_destination_].at;
+	next_destination_ = (next_destination_ + 1) % destinations_.size();
+	showNextDestination();
+	on_follow(to);
+}
+
+void QuestStepPanel::showNextDestination() {
+	follow_->Show(!destinations_.empty());
+	if (!destinations_.empty()) {
+		follow_->SetLabel(destinations_[next_destination_].otherwise ? "Go to where it leads (else)" : "Go to where it leads");
+	}
 }
