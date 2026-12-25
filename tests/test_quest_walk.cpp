@@ -620,6 +620,20 @@ TEST_CASE("worn_item_must_be_received", "[walk]") {
 	CHECK(moves.back().after.items == std::map<uint32_t, int64_t>{{5, 1}});
 }
 
+TEST_CASE("gift_for_who_has_none_is_reached", "[walk]") {
+	const Walked walked(
+		withFile(questFile(talkStep(
+			"Tear",
+			"{ words = \"awaken\", needs = { a = 0 }, has = { { id = 5 } } }, { words = \"awaken\", needs = { a = 0 }, gives = { { id = 5 "
+			"} } }"
+		))),
+		40
+	);
+	CHECK(walked.walks.not_reached.empty());
+	REQUIRE(walked.walks.walks.at(0).moves.size() == 1);
+	CHECK(walked.walks.walks[0].moves[0].after.items == std::map<uint32_t, int64_t>{{5, 1}});
+}
+
 namespace {
 
 	const std::string BY_A_FUNCTION

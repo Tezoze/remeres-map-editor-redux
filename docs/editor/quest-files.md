@@ -33,6 +33,7 @@ const std::vector<Finding> findings = CheckPlaces(book, [&](const Position& at) 
 - An answer that does something is a box. A step that changes no number and no item can be done whenever it fits (`Step::counts_always`).
 - For a `script` step the window believes the file, and leaves out the arms of that script which set the same.
 - A file without a number, or without a step to show, is not in the list. It is a finding.
+- What any answer of a talk asks for with `has` or `wears` counts as an item of the quest when a step gives it, also when that answer is no box.
 - `wears` is kept, like `has`. The pretend player puts on what they have: an item of the quest must be given first. The same item twice, or also in `takes`, is a mistake. So is what nobody can wear, alone or together. That comes from `items.ron` and its changes, not from the item list of the map, which lacks items without a picture.
   When those files cannot be read, `wears` is not compared, and one finding says so.
 - A talk with an NPC whose own rules cannot be read begins with "hi", but only when a quest file speaks for it.

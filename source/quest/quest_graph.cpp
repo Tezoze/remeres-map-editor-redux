@@ -6,6 +6,7 @@
 
 #include "quest/npc_links.h"
 #include "quest/quest_file_steps.h"
+#include "quest/quest_talk.h"
 
 #include <algorithm>
 #include <iterator>
@@ -373,6 +374,11 @@ namespace rme::quest {
 			void addTalk(const QuestStepRef& at, const QuestStep& step, const QuestTalk& talk) {
 				// Without any when its NPC cannot be read.
 				std::map<uint32_t, Candidate>& answers = file_answers_[at];
+				// Also of answers that are no step: "you have one already" decides who gets another.
+				std::set<uint32_t> asked;
+				for (const QuestAnswer& answer : talk.answers) {
+					asked.insert_range(KeptItems(answer.asks) | std::views::transform(&ChestItem::item));
+				}
 				for (const uint32_t answer : AnswersThatCount(talk)) {
 					const auto known = answers.find(answer);
 					if (known == answers.end()) {
@@ -382,6 +388,7 @@ namespace rme::quest {
 					candidate.file = at.quest;
 					candidate.step.title = step.name;
 					candidate.step.counts_always = true;
+					candidate.uses.insert_range(asked);
 					if (const auto item = LostItem(book_.quest_files.quests[at.quest], {.at = at, .answer = answer})) {
 						candidate.step.lacks_items.push_back(*item);
 					}
