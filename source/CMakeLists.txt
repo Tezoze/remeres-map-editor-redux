@@ -156,6 +156,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/io/server_house_xml.h
     ${CMAKE_CURRENT_LIST_DIR}/io/spawn_home_xml.h
     ${CMAKE_CURRENT_LIST_DIR}/io/tfs_rust_data.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/answer_titles.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/compare.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/lua_code.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/lua_reader.h
@@ -755,6 +756,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/io/server_house_xml.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/spawn_home_xml.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/tfs_rust_data.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/answer_titles.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/lua_code.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/lua_reader.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/lua_statements.cpp

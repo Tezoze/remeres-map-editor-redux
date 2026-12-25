@@ -7,8 +7,10 @@
 #include "quest/npc_answer.h"
 #include "quest/quest_checks.h"
 #include "quest/quest_draft_checks.h"
+#include "quest/quest_edits.h"
 #include "quest/quest_file_store.h"
 #include "quest/quest_file_writer.h"
+#include "quest/quest_form.h"
 #include "quest/quest_play.h"
 #include "quest/quest_talk.h"
 #include "quest/quest_walk.h"
@@ -539,6 +541,25 @@ TEST_CASE("shipped_quests_fit_the_item_list", "[.][real]") {
 	CHECK(std::ranges::any_of(book.items.items, [](const auto& item) { return item.second.slots != 0; }));
 	for (const FileProblem& problem : book.quest_files.problems) {
 		FAIL_CHECK(book.quest_files.files[problem.file].relative << ":" << problem.error.line << ": " << problem.error.message);
+	}
+}
+
+TEST_CASE("shipped_answers_can_be_told_apart", "[.][real]") {
+	const DraftSource source = realServer().draftSource(GENERATE(772U, 860U));
+	REQUIRE(source.items.isKnown());
+	for (const ServerFile& file : source.files.quests) {
+		INFO(file.path.string());
+		const auto opened = QuestFileStore::Open(file.path);
+		REQUIRE(opened);
+		const QuestFile quest = WithoutLines(opened->quest);
+		for (uint32_t step = 0; step < quest.steps.size(); ++step) {
+			std::set<std::string> titles;
+			for (uint32_t i = 0; i < CountBeside(quest, {.kind = QuestNode::Kind::Answer, .index = step}); ++i) {
+				const std::string title = NodeTitle(quest, {.kind = QuestNode::Kind::Answer, .index = step, .answer = i}, source.items);
+				INFO(quest.steps[step].name << ": " << title);
+				CHECK(titles.insert(title).second);
+			}
+		}
 	}
 }
 

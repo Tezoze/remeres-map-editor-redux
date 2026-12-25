@@ -29,6 +29,9 @@ namespace rme::quest {
 	struct ReadError {
 		std::string message;
 		uint32_t line = 1;
+		/// The field that is empty, 0 or not there, by its name in the format. Never a name that the user gave to a number.
+		/// Empty for another mistake.
+		std::string unfilled = {};
 	};
 
 	struct LuaToken {

@@ -9,6 +9,7 @@
 #include <wx/timer.h>
 
 #include <array>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -46,6 +47,9 @@ public:
 		bool include_creatures = false
 	);
 	~FindItemDialog() override;
+
+	/// Offers no other items. Call it before the dialog is shown.
+	void KeepOnly(const std::function<bool(uint32_t)>& wanted);
 
 	[[nodiscard]] const Brush* getResult() const {
 		return result_brush_;

@@ -78,7 +78,70 @@ namespace rme::quest {
 			return ReadQuestFiles(files, read, source.npcs, source.items, {});
 		}
 
+		/// What is not filled in, for somebody who does not see the file. Nothing for a field that has no words here.
+		std::optional<std::string> nameOfUnfilled(std::string_view field, const QuestFile& quest, const QuestNode& node) {
+			using Kind = QuestNode::Kind;
+			static constexpr std::pair<std::string_view, std::string_view> NAMES[] = {
+				{"npc", "the NPC"},
+				{"at", "the place on the map"},
+				{"teleport", "where the player is brought"},
+				{"otherwise.teleport", "where the others are brought"},
+				{"otherwise", "what the others are told"},
+				{"drops", "where the item falls"},
+				{"on", "the thing that is used"},
+				{"item", "the thing at this place"},
+				{"id", "the item in an empty row"},
+				{"once", "the number of the chest"},
+				{"number", "the number of the mission"},
+				{"texts", "a text for the mission"},
+				{"starts", "the number and the value the log starts with"},
+				{"missions", "a mission for the log"},
+				{"script", "the file of the script"},
+			};
+			static constexpr const char* EMPTY_ROW = "the text in an empty row";
+			if (field == "name") {
+				return node.kind == Kind::Quest ? "the name of the quest"
+					: node.kind == Kind::Step   ? "the name of the step"
+												: "the name of the mission";
+			}
+			if (field == "says") {
+				return node.kind == Kind::Answer ? EMPTY_ROW : "the text";
+			}
+			if (field == "words" && node.kind == Kind::Answer) {
+				const auto& words = std::get<QuestTalk>(quest.steps.at(node.index).what).answers.at(node.answer).words;
+				const auto is_blank = [](const std::string& word) { return word.find_first_not_of(" \t\r\n\v\f") == std::string::npos; };
+				return std::ranges::all_of(words, is_blank) ? "what the player says" : EMPTY_ROW;
+			}
+			const auto name = std::ranges::find(NAMES, field, &std::pair<std::string_view, std::string_view>::first);
+			return name == std::end(NAMES) ? std::nullopt : std::optional(std::string(name->second));
+		}
+
+		/// A mistake in the draft itself.
+		DraftMessage messageOf(const ReadError& error, const QuestFile& quest, const WrittenQuest& written) {
+			DraftMessage message{
+				.text = error.message.substr(0, error.message.rfind(LEFT_OUT)),
+				.at = NodeAt(written, error.line),
+				.stops = true
+			};
+			if (auto name = nameOfUnfilled(error.unfilled, quest, message.at)) {
+				const bool in_step = message.at.kind == QuestNode::Kind::Step || message.at.kind == QuestNode::Kind::Answer;
+				const std::string step = in_step ? quest.steps.at(message.at.index).name : std::string();
+				message.text = step.empty() ? std::move(*name) : std::format("step \"{}\": {}", step, *name);
+				message.unfilled = true;
+			}
+			return message;
+		}
+
 	} // namespace
+
+	std::string LineOf(const DraftMessage& message) {
+		return (message.unfilled ? "Missing: " : message.stops ? "Mistake: " : "Note: ") + message.text;
+	}
+
+	std::string SaveHint(std::span<const DraftMessage> messages) {
+		const auto count = std::ranges::count_if(messages, &DraftMessage::stops);
+		return count == 0 ? std::string() : std::format("{} {} to fix before saving", count, count == 1 ? "thing" : "things");
+	}
 
 	DraftSource MakeDraftSource(const fs::path& root, ServerFiles files, const QuestBook& book, ReadFile read) {
 		DraftSource source{
@@ -122,11 +185,15 @@ namespace rme::quest {
 		std::vector<DraftMessage> messages;
 		std::set<std::string> others = source.left_out;
 		for (const auto& [index, error] : set.problems) {
-			const std::string text = error.message.substr(0, error.message.rfind(LEFT_OUT));
 			const std::string& relative = set.files[index].relative;
 			if (relative == file.relative) {
-				messages.push_back({.text = text, .at = NodeAt(written, error.line), .stops = true});
+				DraftMessage message = messageOf(error, quest, written);
+				// Both halves of one place, or two empty rows.
+				if (!message.unfilled || !std::ranges::contains(messages, message)) {
+					messages.push_back(std::move(message));
+				}
 			} else if (others.insert(relative).second) {
+				const std::string text = error.message.substr(0, error.message.rfind(LEFT_OUT));
 				messages.push_back({.text = std::format("{} would be left out: {}", relative, text), .at = {}, .stops = true});
 			}
 		}

@@ -35,6 +35,12 @@ FindItemDialog::~FindItemDialog() {
 	savePersistedState();
 }
 
+void FindItemDialog::KeepOnly(const std::function<bool(uint32_t)>& wanted) {
+	std::erase_if(catalog_, [&](const AdvancedFinderCatalogRow& row) { return !row.isItem() || !wanted(row.server_id); });
+	// The views point into the catalog.
+	refreshResults();
+}
+
 void FindItemDialog::refreshResults() {
 	readQueryFromControls();
 

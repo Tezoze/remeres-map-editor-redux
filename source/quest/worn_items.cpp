@@ -115,6 +115,10 @@ namespace rme::quest {
 		return ReadItemList(files, read);
 	}
 
+	bool CanBeWorn(uint32_t id, const ServerItems& list) {
+		return !WornMistake(std::span(&id, 1), 0, list);
+	}
+
 	std::optional<std::string> WornMistake(std::span<const uint32_t> wears, size_t at, const ServerItems& list) {
 		if (!list.isKnown()) {
 			return std::nullopt;

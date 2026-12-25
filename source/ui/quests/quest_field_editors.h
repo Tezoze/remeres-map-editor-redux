@@ -36,6 +36,8 @@ struct FieldContext {
 	/// The items at the place of the step.
 	std::function<std::vector<uint32_t>()> look;
 	std::function<void(const Position&)> jump;
+	/// Whether a player can wear an item. Not there: nobody knows.
+	std::function<bool(uint32_t)> can_wear;
 };
 
 /// The controls for one field of a quest, whatever its type is.
@@ -49,6 +51,7 @@ public:
 	void Commit();
 
 private:
+	rme::quest::FieldId id_;
 	rme::quest::FieldValue value_;
 	FieldContext context_;
 	OnChange on_change_;
@@ -89,6 +92,8 @@ private:
 		std::function<void(std::optional<int64_t>)> set
 	);
 	void addNumberName(wxSizer* row, std::optional<uint32_t> number, std::function<void(uint32_t)> set);
+	/// Nothing for "Cancel", and when this editor is gone: then its members must not be touched.
+	[[nodiscard]] std::optional<uint32_t> chooseItem();
 	void addItem(wxSizer* row, uint32_t item, std::function<void(uint32_t)> set);
 	/// `item` finds the item in the value.
 	void addItemWithCount(wxSizer* row, const std::function<rme::quest::QuestItem&()>& item);
@@ -97,6 +102,9 @@ private:
 	void addRemover(wxSizer* row, std::function<void()> remove);
 	/// The button under the rows.
 	void addAdder(const wxString& label, bool enabled, std::function<void()> add);
+	/// So too, for a row that begins with choosing an item.
+	void addItemAdder(std::function<void(uint32_t)> add);
+	void addUnderRows(const wxString& label, bool enabled, std::function<void()> action);
 
 	[[nodiscard]] Position newPlace() const;
 	void chooseFromTile(const std::function<void(uint32_t)>& set);

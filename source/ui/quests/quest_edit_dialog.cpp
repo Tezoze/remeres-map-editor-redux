@@ -211,7 +211,7 @@ void QuestEditDialog::fillTree() {
 	tree_->DeleteAllItems();
 	items_.clear();
 	const auto add = [&](const wxTreeItemId& parent, const QuestNode& node) {
-		const wxString title = wxstr(NodeTitle(quest, node));
+		const wxString title = wxstr(NodeTitle(quest, node, task_.source.items));
 		auto* data = new NodeData(node);
 		return items_[node] = parent.IsOk() ? tree_->AppendItem(parent, title, -1, -1, data) : tree_->AddRoot(title, -1, -1, data);
 	};
@@ -239,7 +239,7 @@ void QuestEditDialog::fillTree() {
 
 void QuestEditDialog::showTitles() {
 	for (const auto& [node, item] : items_) {
-		if (const wxString title = wxstr(NodeTitle(task_.draft.quest(), node)); tree_->GetItemText(item) != title) {
+		if (const wxString title = wxstr(NodeTitle(task_.draft.quest(), node, task_.source.items)); tree_->GetItemText(item) != title) {
 			tree_->SetItemText(item, title);
 		}
 	}
@@ -261,6 +261,7 @@ FieldContext QuestEditDialog::context() {
 	}
 	context.ask_place = on_ask_place;
 	context.jump = on_jump;
+	context.can_wear = [this](uint32_t item) { return CanBeWorn(item, task_.source.items); };
 	context.look = [this]() -> std::vector<uint32_t> {
 		const QuestFile& now = task_.draft.quest();
 		const auto* place = node_.kind == Kind::Step ? std::get_if<PlaceStep>(&now.steps[node_.index].what) : nullptr;
@@ -377,7 +378,10 @@ void QuestEditDialog::showButtons() {
 	remove_->Enable(beside > 0 || node_.kind == Kind::Log);
 	undo_->Enable(task_.draft.canUndo());
 	redo_->Enable(task_.draft.canRedo());
-	save_->Enable(std::ranges::none_of(messages_, &DraftMessage::stops));
+	const std::string hint = SaveHint(messages_);
+	save_->Enable(hint.empty());
+	status_->SetForegroundColour(Theme::Get(hint.empty() ? Theme::Role::Text : Theme::Role::Warning));
+	status_->SetLabelText(wxstr(hint.empty() ? saved_note_ : hint));
 	SetTitle(wxstr(std::format("Edit quest: {}{}", task_.file.relative, task_.draft.isSaved() ? "" : " *")));
 }
 
@@ -429,7 +433,7 @@ void QuestEditDialog::onFieldChanged(FieldId id, const FieldValue& value, FieldC
 		is_typing ? typingKey(node_, id, at ? at->index : 0) : std::string()
 	);
 	showTitles();
-	status_->SetLabelText("");
+	saved_note_.clear();
 	showButtons();
 	if (is_typing) {
 		check_timer_.StartOnce(CHECK_AFTER_MS);
@@ -452,7 +456,7 @@ std::optional<std::string> QuestEditDialog::onNumbersEdited(const std::function<
 		return quest.error();
 	}
 	task_.draft.change(std::move(*quest));
-	status_->SetLabelText("");
+	saved_note_.clear();
 	check();
 	redrawForm();
 	return std::nullopt;
@@ -468,7 +472,7 @@ bool QuestEditDialog::commit() {
 
 void QuestEditDialog::changeParts(QuestFile quest, const QuestNode& node) {
 	task_.draft.change(std::move(quest));
-	status_->SetLabelText("");
+	saved_note_.clear();
 	node_ = node;
 	showAll();
 }
@@ -566,14 +570,14 @@ void QuestEditDialog::movePart(int by) {
 
 void QuestEditDialog::undo() {
 	if (commit() && task_.draft.undo()) {
-		status_->SetLabelText("");
+		saved_note_.clear();
 		showAll();
 	}
 }
 
 void QuestEditDialog::redo() {
 	if (commit() && task_.draft.redo()) {
-		status_->SetLabelText("");
+		saved_note_.clear();
 		showAll();
 	}
 }
@@ -590,7 +594,7 @@ void QuestEditDialog::check() {
 void QuestEditDialog::showMessages() {
 	wxArrayString lines;
 	for (const DraftMessage& message : messages_) {
-		lines.Add(wxstr((message.stops ? "Mistake: " : "Note: ") + message.text));
+		lines.Add(wxstr(LineOf(message)));
 	}
 	if (lines.empty()) {
 		lines.Add("No mistakes found.");
@@ -608,7 +612,7 @@ bool QuestEditDialog::save() {
 		DialogUtil::PopupDialog(
 			this,
 			"Save quest",
-			wxstr(std::format("The server would leave this quest out, so it is not saved:\n\n{}", wrong->text)),
+			wxstr(std::format("The server would leave this quest out, so it is not saved:\n\n{}", LineOf(*wrong))),
 			wxOK | wxICON_WARNING
 		);
 		return false;
@@ -640,8 +644,8 @@ bool QuestEditDialog::save() {
 	}
 	task_.draft.markSaved();
 	MarkDraftSaved(task_.source, task_.file, quest);
+	saved_note_ = "Saved. A server that runs reads it after \"/reload quests\".";
 	showButtons();
-	status_->SetLabelText("Saved. A server that runs reads it after \"/reload quests\".");
 	if (on_saved) {
 		on_saved(quest.numbers.empty() ? 0 : quest.numbers.front().number);
 	}
@@ -659,7 +663,7 @@ bool QuestEditDialog::MayClose() {
 	Raise();
 	wxMessageDialog dialog(
 		this,
-		wxstr(std::format("Save the changes to \"{}\"?", NodeTitle(task_.draft.quest(), {}))),
+		wxstr(std::format("Save the changes to \"{}\"?", NodeTitle(task_.draft.quest(), {}, task_.source.items))),
 		"Edit quest",
 		wxYES_NO | wxCANCEL | wxICON_QUESTION
 	);

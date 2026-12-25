@@ -43,6 +43,8 @@ namespace rme::quest {
 	/// Those of a data folder and its folders for the version.
 	[[nodiscard]] ServerItems ReadItemsOf(const std::filesystem::path& root, uint32_t version, const ReadFile& read);
 
+	/// Without a known list: everything.
+	[[nodiscard]] bool CanBeWorn(uint32_t id, const ServerItems& list);
 	/// Why wears[at] cannot be worn together with those before it, in the words of the server. Without a known list: nothing.
 	[[nodiscard]] std::optional<std::string> WornMistake(std::span<const uint32_t> wears, size_t at, const ServerItems& list);
 

@@ -19,6 +19,7 @@
 
 #include <wx/menu.h>
 #include <wx/valtext.h>
+#include <wx/weakref.h>
 
 #include <algorithm>
 #include <cstring>
@@ -187,7 +188,7 @@ namespace {
 } // namespace
 
 QuestFieldEditor::QuestFieldEditor(wxWindow* parent, const FormField& field, const FieldContext& context, OnChange on_change) :
-	wxPanel(parent), value_(field.value), context_(context), on_change_(std::move(on_change)) {
+	wxPanel(parent), id_(field.id), value_(field.value), context_(context), on_change_(std::move(on_change)) {
 	SetBackgroundColour(parent->GetBackgroundColour());
 	// The title of the section around it is bold.
 	SetFont(Theme::GetFont(9, false));
@@ -373,7 +374,7 @@ void QuestFieldEditor::build(const std::vector<QuestItem>& items, const FormFiel
 			all.erase(all.begin() + static_cast<ptrdiff_t>(i));
 		});
 	}
-	addAdder("Add an item", true, [this] { std::get<std::vector<QuestItem>>(value_).emplace_back(); });
+	addItemAdder([this](uint32_t id) { std::get<std::vector<QuestItem>>(value_).emplace_back().id = id; });
 }
 
 void QuestFieldEditor::build(const std::vector<ItemId>& items, const FormField&) {
@@ -385,7 +386,7 @@ void QuestFieldEditor::build(const std::vector<ItemId>& items, const FormField&)
 			all.erase(all.begin() + static_cast<ptrdiff_t>(i));
 		});
 	}
-	addAdder("Add an item", true, [this] { std::get<std::vector<ItemId>>(value_).emplace_back(); });
+	addItemAdder([this](uint32_t id) { std::get<std::vector<ItemId>>(value_).push_back({id}); });
 }
 
 void QuestFieldEditor::build(const std::vector<QuestDrop>& drops, const FormField&) {
@@ -399,7 +400,11 @@ void QuestFieldEditor::build(const std::vector<QuestDrop>& drops, const FormFiel
 		});
 		addPlace(addRow(), drops[i].at, [drop, i](const Position& at) { drop(i).at = at; });
 	}
-	addAdder("Add an item", true, [this] { std::get<std::vector<QuestDrop>>(value_).push_back({.item = QuestItem(), .at = newPlace()}); });
+	addItemAdder([this](uint32_t id) {
+		QuestDrop& drop = std::get<std::vector<QuestDrop>>(value_).emplace_back();
+		drop.item.id = id;
+		drop.at = newPlace();
+	});
 }
 
 void QuestFieldEditor::build(const std::map<int64_t, std::string>& texts, const FormField& field) {
@@ -566,6 +571,17 @@ void QuestFieldEditor::addNumberName(wxSizer* row, std::optional<uint32_t> numbe
 	row->Add(choice, wxSizerFlags(1).CentreVertical());
 }
 
+std::optional<uint32_t> QuestFieldEditor::chooseItem() {
+	const wxWeakRef<QuestFieldEditor> self(this);
+	const bool to_wear = id_ == FieldId::Wears && context_.can_wear;
+	FindItemDialog dialog(wxGetTopLevelParent(this), to_wear ? "Choose something to wear" : "Choose an item");
+	if (to_wear) {
+		dialog.KeepOnly(context_.can_wear);
+	}
+	const bool is_chosen = dialog.ShowModal() == wxID_OK && dialog.getResultID() != 0;
+	return is_chosen && self ? std::optional<uint32_t>(dialog.getResultID()) : std::nullopt;
+}
+
 void QuestFieldEditor::addItem(wxSizer* row, uint32_t item, std::function<void(uint32_t)> set) {
 	auto* button = new wxButton(this, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, wxBU_LEFT);
 	button->SetLabelText(wxstr(itemLabel(item)));
@@ -574,9 +590,8 @@ void QuestFieldEditor::addItem(wxSizer* row, uint32_t item, std::function<void(u
 		button->SetBitmap(picture);
 	}
 	button->Bind(wxEVT_BUTTON, [this, set = std::move(set)](wxCommandEvent&) {
-		FindItemDialog dialog(wxGetTopLevelParent(this), "Choose an item");
-		if (dialog.ShowModal() == wxID_OK && dialog.getResultID() != 0) {
-			set(dialog.getResultID());
+		if (const auto chosen = chooseItem()) {
+			set(*chosen);
 			tell(FieldChange::Redraw);
 		}
 	});
@@ -666,12 +681,27 @@ void QuestFieldEditor::addRemover(wxSizer* row, std::function<void()> remove) {
 }
 
 void QuestFieldEditor::addAdder(const wxString& label, bool enabled, std::function<void()> add) {
+	addUnderRows(label, enabled, [this, add = std::move(add)] {
+		add();
+		tell(FieldChange::Added);
+	});
+}
+
+void QuestFieldEditor::addItemAdder(std::function<void(uint32_t)> add) {
+	addUnderRows("Add an item", true, [this, add = std::move(add)] {
+		if (const auto chosen = chooseItem()) {
+			add(*chosen);
+			tell(FieldChange::Added);
+		}
+	});
+}
+
+void QuestFieldEditor::addUnderRows(const wxString& label, bool enabled, std::function<void()> action) {
 	auto* button = new wxButton(this, wxID_ANY, "+ " + label, wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
 	button->Enable(enabled);
-	button->Bind(wxEVT_BUTTON, [this, add = std::move(add)](wxCommandEvent&) {
+	button->Bind(wxEVT_BUTTON, [this, action = std::move(action)](wxCommandEvent&) {
 		if (!outdated_) {
-			add();
-			tell(FieldChange::Added);
+			action();
 		}
 	});
 	addRow()->Add(button);

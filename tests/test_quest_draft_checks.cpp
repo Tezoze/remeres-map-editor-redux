@@ -11,6 +11,7 @@
 #include <format>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace rme::quest;
@@ -250,4 +251,102 @@ TEST_CASE("worn_items_stop_saving", "[quest]") {
 	CHECK(source.left_out.contains("quests/q.lua"));
 	MarkDraftSaved(source, file("q.lua"), parsed(talk("X", "{ words = 'a', wears = { { id = 200 } } }")));
 	CHECK(source.left_out.empty());
+}
+
+TEST_CASE("new_parts_say_what_is_missing", "[quest]") {
+	using Lines = std::vector<std::string>;
+	const Server server;
+	const DraftSource source = sourceOf(server);
+	const auto lines_of = [&](const QuestFile& quest) {
+		Lines lines;
+		for (const DraftMessage& message : CheckDraft(source, file("own/q.lua"), quest)) {
+			if (message.stops) {
+				lines.push_back(LineOf(message));
+			}
+		}
+		std::ranges::sort(lines);
+		return lines;
+	};
+	const auto with_step = [](StepKind kind) {
+		return WithField(WithStep(NewQuest("Q", 50000), 0, kind), {.kind = Kind::Step}, FieldId::Name, std::string("S"));
+	};
+	const std::string place = "Missing: step \"S\": the place on the map";
+	CHECK(lines_of(with_step(StepKind::Talk)) == Lines{"Missing: step \"S\": the NPC", "Missing: step \"S\": what the player says"});
+	CHECK(lines_of(with_step(StepKind::Use)) == Lines{place, "Missing: step \"S\": the thing that is used"});
+	CHECK(
+		lines_of(with_step(StepKind::Chest))
+		== Lines{"Missing: step \"S\": the number of the chest", place, "Missing: step \"S\": the thing at this place"}
+	);
+	CHECK(lines_of(with_step(StepKind::Door)) == Lines{place, "Missing: step \"S\": the thing at this place"});
+	CHECK(lines_of(with_step(StepKind::Walk)) == Lines{place});
+	CHECK(lines_of(with_step(StepKind::Script)) == Lines{"Missing: step \"S\": the file of the script"});
+	CHECK(lines_of(NewQuest("", 50000)) == Lines{"Missing: the name of the quest"});
+	CHECK(
+		lines_of(WithStep(NewQuest("Q", 50000), 0, StepKind::Walk))
+		== Lines{"Missing: the name of the step", "Missing: the place on the map"}
+	);
+	CHECK(lines_of(WithLog(NewQuest("Q", 50000))) == Lines{"Missing: a text for the mission", "Missing: the name of the mission"});
+	QuestFile bare = NewQuest("Q", 50000);
+	bare.numbers.clear();
+	bare = WithLog(std::move(bare));
+	CHECK(std::ranges::contains(lines_of(bare), "Missing: the number and the value the log starts with"));
+	CHECK(lines_of(Without(WithLog(NewQuest("Q", 50000)), {.kind = Kind::Mission})) == Lines{"Missing: a mission for the log"});
+}
+
+TEST_CASE("unfilled_fields_lead_to_their_part", "[quest]") {
+	Server server;
+	server.npc("X", HELLO_RULE);
+	const DraftSource source = sourceOf(server);
+	const QuestNode answer{.kind = Kind::Answer};
+	const auto messages_with = [&](FieldId id, const FieldValue& value) {
+		return CheckDraft(source, file("q.lua"), WithField(parsed(talk("X", "{ words = 'a' }")), answer, id, value));
+	};
+	const auto missing = [&](const std::string& text) {
+		return std::vector<DraftMessage>{{.text = "step \"S\": " + text, .at = answer, .stops = true, .unfilled = true}};
+	};
+	CHECK(messages_with(FieldId::Words, std::vector<std::string>{"a", ""}) == missing("the text in an empty row"));
+	CHECK(messages_with(FieldId::Words, std::vector<std::string>{""}) == missing("what the player says"));
+	CHECK(messages_with(FieldId::Has, std::vector<QuestItem>(2)) == missing("the item in an empty row"));
+
+	// Filled in, but wrong: the words of the reader.
+	const auto wrong = messages_with(FieldId::Wears, std::vector<ItemId>{{70000}});
+	REQUIRE(wrong.size() == 1);
+	CHECK(LineOf(wrong[0]) == "Mistake: step \"S\": \"id\" must be 1 to 65535, not 70000");
+}
+
+TEST_CASE("two_empty_places_are_two_messages", "[quest]") {
+	const Server server;
+	const QuestNode step{.kind = Kind::Step};
+	QuestFile quest = parsed("return { name = 'Q', numbers = { a = 50010 }, steps = { { name = 'S', walk = { at = { 1, 1, 7 } } } } }");
+	QuestDrop drop;
+	drop.item.id = 5;
+	quest = WithField(quest, step, FieldId::Teleport, std::optional(Position(0, 0, 7)));
+	quest = WithField(quest, step, FieldId::Drops, std::vector{drop});
+	std::vector<std::string> texts;
+	for (const DraftMessage& message : CheckDraft(sourceOf(server), file("q.lua"), quest)) {
+		texts.push_back(message.text);
+	}
+	std::ranges::sort(texts);
+	CHECK(texts == std::vector<std::string>{"step \"S\": where the item falls", "step \"S\": where the player is brought"});
+}
+
+TEST_CASE("another_file_keeps_its_words", "[quest]") {
+	Server server;
+	server.npc("X", HELLO_RULE).quest("a.lua", talk("X", "{ words = 'a' }", 50011));
+	DraftSource source = sourceOf(server);
+	source.read = [&, read = source.read](const std::filesystem::path& path) {
+		return path == "quests/a.lua" ? std::optional(talk("X", "{ words = '' }", 50011)) : read(path);
+	};
+	const auto messages = CheckDraft(source, file("q.lua"), parsed(talk("X", "{ words = 'b' }")));
+	REQUIRE(messages.size() == 1);
+	CHECK(LineOf(messages[0]) == "Mistake: quests/a.lua would be left out: step \"S\": \"words\" is empty");
+}
+
+TEST_CASE("hint_counts_what_stops", "[quest]") {
+	const DraftMessage note{.text = "n", .at = {}, .stops = false};
+	const DraftMessage mistake{.text = "m", .at = {}, .stops = true};
+	CHECK(SaveHint({}).empty());
+	CHECK(SaveHint(std::vector{note, note}).empty());
+	CHECK(SaveHint(std::vector{note, mistake}) == "1 thing to fix before saving");
+	CHECK(SaveHint(std::vector{mistake, note, mistake}) == "2 things to fix before saving");
 }

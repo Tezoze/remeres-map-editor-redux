@@ -285,10 +285,13 @@ namespace rme::quest {
 			/// Those of `numbers` and `uses`.
 			std::vector<QuestNumber> numbers_;
 
-			void report(uint32_t line, std::string text) {
-				mistakes_.push_back(
-					{.message = step_.empty() ? std::move(text) : std::format("step \"{}\": {}", step_, text), .line = line}
-				);
+			/// `unfilled`: ReadError::unfilled.
+			void report(uint32_t line, std::string text, std::string_view unfilled = {}) {
+				mistakes_.push_back({
+					.message = step_.empty() ? std::move(text) : std::format("step \"{}\": {}", step_, text),
+					.line = line,
+					.unfilled = std::string(unfilled),
+				});
 			}
 
 			void wrongKind(const LuaValue& value, std::string_view name, std::string_view wanted) {
@@ -322,7 +325,7 @@ namespace rme::quest {
 			const LuaValue* needed(NamedFields& fields, std::string_view name) {
 				const LuaValue* value = fields.take(name);
 				if (!value) {
-					report(fields.line, std::format("\"{}\" is missing", name));
+					report(fields.line, std::format("\"{}\" is missing", name), name);
 				}
 				return value;
 			}
@@ -346,6 +349,10 @@ namespace rme::quest {
 			}
 
 			std::optional<std::string> textOf(const LuaValue* value, std::string_view name) {
+				return textOf(value, name, name);
+			}
+
+			std::optional<std::string> textOf(const LuaValue* value, std::string_view name, std::string_view unfilled) {
 				if (!value) {
 					return std::nullopt;
 				}
@@ -355,7 +362,7 @@ namespace rme::quest {
 					return std::nullopt;
 				}
 				if (trimmed(*text).empty()) {
-					report(value->place.line, std::format("\"{}\" is empty", name));
+					report(value->place.line, std::format("\"{}\" is empty", name), unfilled);
 					return std::nullopt;
 				}
 				return *text;
@@ -377,7 +384,7 @@ namespace rme::quest {
 					return texts;
 				}
 				if (const auto* fields = std::get_if<Fields>(&value->data); fields && fields->empty()) {
-					report(value->place.line, std::format("\"{}\" is empty", name));
+					report(value->place.line, std::format("\"{}\" is empty", name), name);
 				}
 				for (const LuaValue* one : listOf(*value, name)) {
 					add(one);
@@ -385,7 +392,9 @@ namespace rme::quest {
 				return texts;
 			}
 
-			std::optional<int64_t> numberOf(const LuaValue* value, std::string_view name, int64_t min, int64_t max) {
+			/// `unfilled`: the field that nobody has filled in yet when a 0 stands here and is too little.
+			std::optional<int64_t>
+			numberOf(const LuaValue* value, std::string_view name, int64_t min, int64_t max, std::string_view unfilled = {}) {
 				if (!value) {
 					return std::nullopt;
 				}
@@ -395,14 +404,18 @@ namespace rme::quest {
 					return std::nullopt;
 				}
 				if (*number < min || *number > max) {
-					report(value->place.line, std::format("\"{}\" must be {} to {}, not {}", name, min, max, *number));
+					report(
+						value->place.line,
+						std::format("\"{}\" must be {} to {}, not {}", name, min, max, *number),
+						*number == 0 ? unfilled : std::string_view()
+					);
 					return std::nullopt;
 				}
 				return *number;
 			}
 
 			std::optional<uint32_t> idOf(const LuaValue* value, std::string_view name) {
-				const auto id = numberOf(value, name, 1, LARGEST_ID);
+				const auto id = numberOf(value, name, 1, LARGEST_ID, name);
 				return id ? std::optional(static_cast<uint32_t>(*id)) : std::nullopt;
 			}
 
@@ -417,7 +430,7 @@ namespace rme::quest {
 				return answer && *answer;
 			}
 
-			std::optional<Position> placeOf(const LuaValue* value, std::string_view name) {
+			std::optional<Position> placeOf(const LuaValue* value, std::string_view name, std::string_view unfilled) {
 				if (!value) {
 					return std::nullopt;
 				}
@@ -426,8 +439,8 @@ namespace rme::quest {
 					report(value->place.line, std::format("\"{}\" must be {{ x, y, z }}", name));
 					return std::nullopt;
 				}
-				const auto x = numberOf(list[0], "x", 1, LARGEST_ID);
-				const auto y = numberOf(list[1], "y", 1, LARGEST_ID);
+				const auto x = numberOf(list[0], "x", 1, LARGEST_ID, unfilled);
+				const auto y = numberOf(list[1], "y", 1, LARGEST_ID, unfilled);
 				const auto z = numberOf(list[2], "z", 0, 15);
 				if (!x || !y || !z) {
 					return std::nullopt;
@@ -514,7 +527,7 @@ namespace rme::quest {
 				if (const LuaValue* missions = needed(*fields, "missions")) {
 					const std::vector<const LuaValue*> list = listOf(*missions, "missions");
 					if (const auto* entries = std::get_if<Fields>(&missions->data); entries && entries->empty()) {
-						report(missions->place.line, "\"missions\" is empty");
+						report(missions->place.line, "\"missions\" is empty", "missions");
 					}
 					if (list.size() > MOST_MISSIONS) {
 						report(missions->place.line, std::format("a log has at most {} missions, not {}", MOST_MISSIONS, list.size()));
@@ -533,12 +546,12 @@ namespace rme::quest {
 					return {};
 				}
 				if (fields->left.size() != 1) {
-					report(value.place.line, "\"starts\" needs exactly one number");
+					report(value.place.line, "\"starts\" needs exactly one number", fields->left.empty() ? "starts" : "");
 					return {};
 				}
 				const auto& [name, start] = fields->left.front();
 				// The log takes a number that was never set as missing, so 0 would never start.
-				return {knownNumber(name, start->place.line).value_or(0), numberOf(start, name, 1, LARGEST_VALUE).value_or(0)};
+				return {knownNumber(name, start->place.line).value_or(0), numberOf(start, name, 1, LARGEST_VALUE, "starts").value_or(0)};
 			}
 
 			QuestMission readMission(const LuaValue& value) {
@@ -573,7 +586,7 @@ namespace rme::quest {
 					return texts;
 				}
 				if (fields->empty()) {
-					report(value.place.line, "\"texts\" is empty");
+					report(value.place.line, "\"texts\" is empty", "texts");
 				}
 				for (const LuaField& field : *fields) {
 					const auto* key = std::get_if<int64_t>(&field.key);
@@ -675,7 +688,7 @@ namespace rme::quest {
 				step.kind = kind == "use" ? Kind::Use : kind == "chest" ? Kind::Chest : kind == "door" ? Kind::Door : Kind::Walk;
 				readOnce(step, fields);
 				if (auto place = fieldsOf(value, kind)) {
-					step.at = placeOf(needed(*place, "at"), "at").value_or(Position());
+					step.at = placeOf(needed(*place, "at"), "at", "at").value_or(Position());
 					if (step.kind == Kind::Use) {
 						step.item = idOf(needed(*place, "on"), "on").value_or(0);
 						step.tool = idOf(place->take("tool"), "tool");
@@ -692,7 +705,7 @@ namespace rme::quest {
 				step.asks = readAsks(fields);
 				step.does = readDoes(fields);
 				step.does.drops = readDrops(fields.take("drops"));
-				if (auto text = shortText(fields.take("says"), "says")) {
+				if (auto text = shortText(fields.take("says"), "says", "says")) {
 					step.does.says.push_back(std::move(*text));
 				}
 				if (const LuaValue* otherwise = fields.take("otherwise")) {
@@ -706,7 +719,7 @@ namespace rme::quest {
 				const LuaValue* once = fields.take("once");
 				if (step.kind == PlaceStep::Kind::Chest) {
 					if (!once) {
-						report(fields.line, "\"once\" is missing, the number that says who had the chest");
+						report(fields.line, "\"once\" is missing, the number that says who had the chest", "once");
 					} else if (const auto name = textOf(once, "once")) {
 						step.once = knownNumber(*name, once->place.line);
 					}
@@ -717,7 +730,7 @@ namespace rme::quest {
 
 			QuestOtherwise readOtherwise(const LuaValue& value) {
 				if (std::holds_alternative<std::string>(value.data)) {
-					return {.says = shortText(&value, "otherwise"), .teleport = std::nullopt};
+					return {.says = shortText(&value, "otherwise", "otherwise"), .teleport = std::nullopt};
 				}
 				if (!std::holds_alternative<Fields>(value.data)) {
 					wrongKind(value, "otherwise", "a text or a table");
@@ -730,12 +743,12 @@ namespace rme::quest {
 					report(value.place.line, "\"otherwise\" needs \"says\" or \"teleport\"");
 				}
 				noMore(fields);
-				return {.says = shortText(says, "says"), .teleport = placeOf(teleport, "teleport")};
+				return {.says = shortText(says, "says", "otherwise"), .teleport = placeOf(teleport, "teleport", "otherwise.teleport")};
 			}
 
 			/// The one text of a place.
-			std::optional<std::string> shortText(const LuaValue* value, std::string_view name) {
-				auto text = textOf(value, name);
+			std::optional<std::string> shortText(const LuaValue* value, std::string_view name, std::string_view unfilled) {
+				auto text = textOf(value, name, unfilled);
 				if (text) {
 					checkLength(*value, *text, LONGEST_SPOKEN_TEXT);
 				}
@@ -762,7 +775,7 @@ namespace rme::quest {
 				does.gives_experience = numberOf(fields.take("gives_experience"), "gives_experience", 1, LARGEST_VALUE).value_or(0);
 				does.sets = readSets(fields.take("sets"));
 				does.effect = numberOf(fields.take("effect"), "effect", 1, std::numeric_limits<uint8_t>::max());
-				does.teleport = placeOf(fields.take("teleport"), "teleport");
+				does.teleport = placeOf(fields.take("teleport"), "teleport", "teleport");
 				return does;
 			}
 
@@ -817,7 +830,7 @@ namespace rme::quest {
 				std::vector<QuestDrop> drops;
 				for (const LuaValue* one : value ? listOf(*value, "drops") : std::vector<const LuaValue*>()) {
 					if (auto fields = fieldsOf(*one, "drops")) {
-						const Position at = placeOf(needed(*fields, "at"), "at").value_or(Position());
+						const Position at = placeOf(needed(*fields, "at"), "at", "drops").value_or(Position());
 						drops.push_back({.item = readItem(*fields, 0), .at = at});
 					}
 				}

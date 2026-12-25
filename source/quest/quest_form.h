@@ -7,6 +7,7 @@
 
 #include "quest/quest_file.h"
 #include "quest/quest_file_writer.h"
+#include "quest/worn_items.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -112,8 +113,8 @@ namespace rme::quest {
 	[[nodiscard]] std::vector<std::string> QuestionsOf(const QuestFile& quest, uint32_t step);
 	/// What is special about an item, such as "key 3001, 2 inside". Empty for most.
 	[[nodiscard]] std::string DetailsOf(const QuestItem& item);
-	/// The line of a part in a tree.
-	[[nodiscard]] std::string NodeTitle(const QuestFile& quest, const QuestNode& node);
+	/// The line of a part in a tree. The items give their names to the title of an answer, see AnswerTitle.
+	[[nodiscard]] std::string NodeTitle(const QuestFile& quest, const QuestNode& node, const ServerItems& items);
 
 } // namespace rme::quest
 

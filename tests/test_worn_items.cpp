@@ -138,3 +138,13 @@ TEST_CASE("mistakes_in_the_words_of_the_server", "[quest]") {
 	}
 	CHECK_FALSE(WornMistake(std::vector<uint32_t>{9}, 0, {}));
 }
+
+TEST_CASE("what_can_be_worn", "[quest]") {
+	const ServerItems list = listOf({{"items.ron", BASE}});
+	for (const uint32_t id : {201u, 202u, 203u, 204u}) {
+		CHECK(CanBeWorn(id, list));
+	}
+	CHECK_FALSE(CanBeWorn(10, list));
+	CHECK_FALSE(CanBeWorn(9, list));
+	CHECK(CanBeWorn(10, {}));
+}

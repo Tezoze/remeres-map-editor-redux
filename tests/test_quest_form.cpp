@@ -171,15 +171,28 @@ TEST_CASE("naming_a_question_names_it_in_its_answers", "[quest]") {
 
 TEST_CASE("titles_of_the_tree", "[quest]") {
 	QuestFile quest = everything();
-	CHECK(NodeTitle(quest, {.kind = Kind::Quest}) == "The lost key");
-	CHECK(NodeTitle(quest, {.kind = Kind::Numbers}) == "Quest numbers");
-	CHECK(NodeTitle(quest, {.kind = Kind::Step, .index = 1}) == "Tree");
-	CHECK(NodeTitle(quest, {.kind = Kind::Answer, .index = 0, .answer = 0}) == "parrot, chest (after \"before\")");
-	CHECK(NodeTitle(quest, {.kind = Kind::Answer, .index = 0, .answer = 1}) == "yes");
-	CHECK(NodeTitle(quest, {.kind = Kind::Log}) == "Quest log");
-	CHECK(NodeTitle(quest, {.kind = Kind::Mission}) == "The key");
+	CHECK(NodeTitle(quest, {.kind = Kind::Quest}, {}) == "The lost key");
+	CHECK(NodeTitle(quest, {.kind = Kind::Numbers}, {}) == "Quest numbers");
+	CHECK(NodeTitle(quest, {.kind = Kind::Step, .index = 1}, {}) == "Tree");
+	CHECK(NodeTitle(quest, {.kind = Kind::Answer, .index = 0, .answer = 0}, {}) == "parrot, chest (after \"before\")");
+	CHECK(NodeTitle(quest, {.kind = Kind::Answer, .index = 0, .answer = 1}, {}) == "yes");
+	CHECK(NodeTitle(quest, {.kind = Kind::Log}, {}) == "Quest log");
+	CHECK(NodeTitle(quest, {.kind = Kind::Mission}, {}) == "The key");
 	quest = WithAnswer(quest, 0, 0);
-	CHECK(NodeTitle(quest, {.kind = Kind::Answer}) == "(no words)");
+	CHECK(NodeTitle(quest, {.kind = Kind::Answer}, {}) == "(no words)");
+
+	// The second one becomes a twin of the first, and then asks for something else.
+	const QuestNode first{.kind = Kind::Answer, .index = 0, .answer = 0};
+	const QuestNode second{.kind = Kind::Answer, .index = 0, .answer = 1};
+	quest = WithAnswer(WithAnswer(quest, 0, 0), 0, 0);
+	for (const QuestNode& node : {first, second}) {
+		quest = WithField(quest, node, Words, std::vector<std::string>{"yes$"});
+		quest = WithField(quest, node, After, Question{"a cookie"});
+	}
+	CHECK(NodeTitle(quest, first, {}) == NodeTitle(quest, second, {}));
+	quest = WithField(quest, first, Level, std::optional<int64_t>(20));
+	CHECK(NodeTitle(quest, first, {}) == "yes [level 20] (after \"a cookie\")");
+	CHECK(NodeTitle(quest, second, {}) == "yes [otherwise] (after \"a cookie\")");
 }
 
 TEST_CASE("details_of_an_item", "[quest]") {

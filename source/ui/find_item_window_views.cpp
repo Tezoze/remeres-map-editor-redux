@@ -89,6 +89,7 @@ void AdvancedFinderResultsView::SetNoMatches(std::string primary, std::string se
 	empty_state_ = EmptyState::NoMatches;
 	primary_message_ = std::move(primary);
 	secondary_message_ = std::move(secondary);
+	original_rows_.clear();
 	rows_.clear();
 	selected_index_ = -1;
 	updateLayoutMetrics(cached_width_ > 0 ? cached_width_ : GetClientSize().x);

@@ -75,6 +75,8 @@ private:
 	/// The part that the form shows.
 	rme::quest::QuestNode node_;
 	std::vector<rme::quest::DraftMessage> messages_;
+	/// Beside "Save" after saving, until something is changed.
+	std::string saved_note_;
 
 	/// Owned by this window.
 	wxTreeCtrl* tree_ = nullptr;
@@ -109,6 +111,7 @@ private:
 	/// With the cursor in the same field as before, or in the last row of `added`.
 	void showForm(std::optional<rme::quest::FieldId> added = std::nullopt);
 	void showNumbers();
+	/// With the reason why the quest cannot be saved.
 	void showButtons();
 	/// Shows the form again, later.
 	void redrawForm(std::optional<rme::quest::FieldId> added = std::nullopt);

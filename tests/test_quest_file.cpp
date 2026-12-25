@@ -257,6 +257,45 @@ TEST_CASE("wrong_values_are_mistakes", "[quest]") {
 	}
 }
 
+TEST_CASE("unfilled_fields_have_a_name", "[quest]") {
+	const std::vector<std::pair<std::string, std::vector<std::string>>> steps{
+		{"npc = 'X', answers = { {} }", {"words"}},
+		{"npc = 'X', answers = { { words = {} } }", {"words"}},
+		{"npc = '', answers = { { words = 'a', gives = { { id = 0 } } } }", {"npc", "id"}},
+		{"npc = 'X', answers = { { words = 'a', teleport = { 0, 0, 7 } } }", {"teleport", "teleport"}},
+		{"chest = { item = 0, at = { 0, 1, 7 } }", {"once", "at", "item"}},
+		{"use = { on = 0, at = { 1, 1, 7 } }, drops = { { id = 1, at = { 1, 0, 7 } } }", {"on", "drops"}},
+		{"walk = { at = { 1, 1, 7 } }, otherwise = { says = 'a', teleport = { 0, 1, 7 } }", {"otherwise.teleport"}},
+		{"walk = { at = { 1, 1, 7 } }, otherwise = ' '", {"otherwise"}},
+		{"walk = { at = { 1, 1, 7 } }, otherwise = { says = ' ', teleport = { 1, 1, 7 } }", {"otherwise"}},
+		// Filled in, but wrong.
+		{"npc = 5, answers = {}", {""}},
+		{"npc = 'X', answers = { { words = 'a', gives = { { id = 70000 } }, sets = { a = -1 } } }", {"", ""}},
+	};
+	for (const auto& [step, fields] : steps) {
+		INFO(step);
+		std::vector<std::string> unfilled;
+		for (const ReadError& mistake : mistakesOf(withStep(step))) {
+			unfilled.push_back(mistake.unfilled);
+		}
+		std::vector<std::string> wanted = fields;
+		std::ranges::sort(unfilled);
+		std::ranges::sort(wanted);
+		CHECK(unfilled == wanted);
+	}
+	// "id" is what the user calls a number here.
+	const auto of_log = [](std::string_view log) {
+		return mistakesOf(std::format("return {{ name = 'Q', numbers = {{ id = 5 }}, steps = {{}}, log = {{ {} }} }}", log)).at(0).unfilled;
+	};
+	const std::string missions = "missions = { { name = 'M', number = 'id', texts = { [1] = 'x' } } }";
+	CHECK(of_log("starts = { id = 0 }, " + missions) == "starts");
+	CHECK(of_log("starts = {}, " + missions) == "starts");
+	CHECK(of_log("starts = { id = 1, other = 2 }, " + missions).empty());
+	CHECK(of_log("starts = { id = 1 }, missions = {}") == "missions");
+	CHECK(of_log("starts = { id = 1 }, missions = { { name = 'M', number = 'id', texts = {} } }") == "texts");
+	CHECK(mistakesOf("return { name = 'Q', numbers = { id = 0 }, steps = {} }").at(0).unfilled.empty());
+}
+
 TEST_CASE("limits_of_the_client", "[quest]") {
 	const auto logged = [](const std::string& name, const std::string& mission, const std::string& text, size_t missions) {
 		return std::format(

@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -46,7 +47,14 @@ namespace rme::quest {
 		QuestNode at;
 		/// The server would leave out this quest or another one.
 		bool stops = false;
+		/// `text` names something that is not filled in yet.
+		bool unfilled = false;
+		bool operator==(const DraftMessage&) const = default;
 	};
+	/// "Missing: ...", "Mistake: ..." or "Note: ...".
+	[[nodiscard]] std::string LineOf(const DraftMessage& message);
+	/// How much there is to do before the quest can be saved. Empty when it can be.
+	[[nodiscard]] std::string SaveHint(std::span<const DraftMessage> messages);
 	/// The same checks as for the files, on what would be written.
 	[[nodiscard]] std::vector<DraftMessage> CheckDraft(const DraftSource& source, const ServerFile& file, const QuestFile& quest);
 	/// Call it when `quest` is in the file: another quest may count again now, and must not fall out unnoticed later.

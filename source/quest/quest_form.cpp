@@ -4,6 +4,7 @@
 
 #include "quest/quest_form.h"
 
+#include "quest/answer_titles.h"
 #include "quest/npc_dialogue.h"
 #include "quest/quest_edits.h"
 
@@ -393,17 +394,6 @@ namespace rme::quest {
 			}
 		}
 
-		std::string titleOf(const QuestAnswer& answer) {
-			std::string title;
-			for (const std::string& word : answer.words) {
-				title += (title.empty() ? "" : ", ") + (word.ends_with('$') ? word.substr(0, word.size() - 1) : word);
-			}
-			if (title.empty()) {
-				title = "(no words)";
-			}
-			return answer.after ? std::format("{} (after \"{}\")", title, *answer.after) : title;
-		}
-
 		std::string nameOr(const std::string& name, std::string_view otherwise) {
 			return name.empty() ? std::string(otherwise) : name;
 		}
@@ -504,7 +494,7 @@ namespace rme::quest {
 		return details;
 	}
 
-	std::string NodeTitle(const QuestFile& quest, const QuestNode& node) {
+	std::string NodeTitle(const QuestFile& quest, const QuestNode& node, const ServerItems& items) {
 		switch (node.kind) {
 			case Kind::Quest:
 				return nameOr(quest.name, "(no name)");
@@ -513,7 +503,7 @@ namespace rme::quest {
 			case Kind::Step:
 				return nameOr(quest.steps.at(node.index).name, "(no name)");
 			case Kind::Answer:
-				return titleOf(std::get<QuestTalk>(quest.steps.at(node.index).what).answers.at(node.answer));
+				return AnswerTitle(quest, node.index, node.answer, items);
 			case Kind::Log:
 				return "Quest log";
 			case Kind::Mission:
