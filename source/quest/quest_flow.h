@@ -48,7 +48,7 @@ namespace rme::quest {
 	};
 
 	struct FlowLane {
-		/// Empty, "or", "needs first: ...", "also possible", "not reached", "search stopped" or "see script".
+		/// Empty, "or", "needs first: ...", "also possible", "not reached", "search stopped", "see script" or "done by a script".
 		std::string label;
 		std::vector<FlowBox> boxes;
 		/// False: nobody knows in which order its steps come.

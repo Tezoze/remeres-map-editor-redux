@@ -70,9 +70,14 @@ namespace rme::quest {
 
 	std::string NameOfNumber(const QuestFile& quest, uint32_t number) {
 		if (quest.log) {
-			const auto mission = std::ranges::find(quest.log->missions, number, &QuestMission::number);
-			if (mission != quest.log->missions.end()) {
-				return mission->name;
+			const QuestMission* longest = nullptr;
+			for (const QuestMission& mission : quest.log->missions) {
+				if (mission.number == number && (!longest || mission.texts.size() > longest->texts.size())) {
+					longest = &mission;
+				}
+			}
+			if (longest) {
+				return longest->name;
 			}
 		}
 		const auto known = std::ranges::find(quest.numbers, number, &QuestNumber::number);
@@ -110,6 +115,11 @@ namespace rme::quest {
 		made.needs = TestsOf(script.needs);
 		made.sets = assignments(script.sets);
 		return made;
+	}
+
+	bool IsLeftToScript(const QuestFileSet& quests, const Step& step) {
+		const auto* file = std::get_if<FileRef>(&step.from);
+		return file && step.sets.empty() && std::holds_alternative<ScriptStep>(quests.quests[file->at.quest].steps[file->at.step].what);
 	}
 
 	std::vector<uint32_t> AnswersThatCount(const QuestTalk& talk) {

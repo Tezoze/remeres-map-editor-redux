@@ -18,13 +18,15 @@ namespace rme::quest {
 
 	/// The quest each number belongs to: the one that sets it, else the first with a mission for it.
 	[[nodiscard]] std::map<uint32_t, uint32_t> OwnersOfNumbers(const QuestFileSet& quests);
-	/// Of the first mission with the number, else that of the number itself. Empty when it is no number of the file.
+	/// Of the mission with the most texts for the number, else that of the number itself. Empty when it is no number of the file.
 	[[nodiscard]] std::string NameOfNumber(const QuestFile& quest, uint32_t number);
 
 	/// The step for something at a place, or for a script. The door in front of a chest is not looked for.
 	[[nodiscard]] Step StepAtPlace(const QuestStepRef& at, const QuestStep& step, const PlaceStep& place);
 	[[nodiscard]] Step StepOfScript(const QuestStepRef& at, const QuestStep& step, const ScriptStep& script);
 
+	/// A script does this step and the file does not say what it sets, so nobody can walk or play it.
+	[[nodiscard]] bool IsLeftToScript(const QuestFileSet& quests, const Step& step);
 	/// The answers that do something. When none does, the first, so that the step is not lost.
 	[[nodiscard]] std::vector<uint32_t> AnswersThatCount(const QuestTalk& talk);
 	/// The item an answer before this one takes and that decides alone between the two.

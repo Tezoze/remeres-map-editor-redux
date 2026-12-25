@@ -588,6 +588,9 @@ namespace rme::quest {
 
 	bool MoveFinder::canBeWalked(uint32_t step) const {
 		const Step& one = book_.steps[step];
+		if (IsLeftToScript(book_.quest_files, one)) {
+			return false;
+		}
 		return !std::holds_alternative<BranchRef>(one.from)
 			|| std::ranges::all_of(one.sets, [](const NumberAssignment& set) { return set.second.has_value(); });
 	}

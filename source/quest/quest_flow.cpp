@@ -4,6 +4,8 @@
 
 #include "quest/quest_flow.h"
 
+#include "quest/quest_file_steps.h"
+
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -167,6 +169,7 @@ namespace rme::quest {
 					FlowLane stopped{.label = "search stopped", .boxes = {}, .ordered = false};
 					FlowLane possible{.label = "also possible", .boxes = {}, .ordered = false};
 					FlowLane computed{.label = "see script", .boxes = {}, .ordered = false};
+					FlowLane scripted{.label = "done by a script", .boxes = {}, .ordered = false};
 					for (const uint32_t step : quest_.rows[index].steps) {
 						if (shown_.contains({step, 0, std::nullopt})) {
 							continue;
@@ -175,12 +178,14 @@ namespace rme::quest {
 							possible.boxes.push_back(boxOf(move->second));
 						} else if (IsComputed(book_.steps[step])) {
 							computed.boxes.push_back(boxOf(step));
+						} else if (IsLeftToScript(book_.quest_files, book_.steps[step])) {
+							scripted.boxes.push_back(boxOf(step));
 						} else {
 							const bool sure = walks_.complete || walks_.out_of_reach.contains(step);
 							(sure ? not_reached : stopped).boxes.push_back(boxOf(step));
 						}
 					}
-					for (FlowLane* lane : {&computed, &possible, &stopped, &not_reached}) {
+					for (FlowLane* lane : {&computed, &scripted, &possible, &stopped, &not_reached}) {
 						if (!lane->boxes.empty()) {
 							rowFor(index).lanes.push_back(std::move(*lane));
 						}
@@ -199,7 +204,7 @@ namespace rme::quest {
 
 			[[nodiscard]] FlowBox boxOf(uint32_t index) const {
 				const Step& step = book_.steps[index];
-				const bool computed = IsComputed(step);
+				const bool in_script = IsComputed(step) || IsLeftToScript(book_.quest_files, step);
 				return {
 					.step = index,
 					.picture = pictureOf(book_, step),
@@ -208,8 +213,8 @@ namespace rme::quest {
 					.line = {},
 					.effect = effectsOf(book_, index, item_name_),
 					.beside = false,
-					.reached = computed,
-					.certain = step.isCertain() && !computed,
+					.reached = in_script,
+					.certain = step.isCertain() && !in_script,
 				};
 			}
 		};

@@ -19,7 +19,7 @@ Do:
 - Put a new text into `quest_words` and a new box or rule of layout into `quest_flow`, with a test. The text report shows them too.
 - Change names through `QuestWindow::correct`. It saves at once, takes the change back when saving fails, and asks when somebody else changed the file.
 - Put a new check into `quest_checks`, with a test. When it depends on something nobody can read, its kind is `CannotTell`.
-- Say with words what a colour or border says: "see script", "not reached".
+- Say with words what a colour or border says: "see script", "done by a script", "not reached".
 Don't:
 - Don't read or walk on the main thread. Only `FindQuestPlaces` and `CheckPlaces` run there, because a map is not safe to read from another thread.
 - Don't write any file of the server except `<data>/editor/quests.json`, and quest files through `QuestFileStore`.

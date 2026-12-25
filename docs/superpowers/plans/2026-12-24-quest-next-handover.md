@@ -95,7 +95,8 @@ Players notice: Elvith, Karl, Sandra and Eremo speak about the quest only after 
 - `860/scripts/actions/map/shattered_isles.lua`: take the short file of part 7 and add `or BloodBrothers.burnTwines(player, target)` to the fire bug.
 - `docs/860/SHATTERED_ISLES_860.md`: take the one of part 7, without the line about Hjaern.
 
-Seen on the way: a `script` step that sets nothing reads "not reached" in the window, which is misleading. The editor writes `numbers` on one line, 420 characters here.
+Repaired in the window afterwards: a `script` step that sets nothing says "done by a script" and is no finding any more, and a row has the name of the mission with the most texts for its number.
+Seen on the way: the editor writes `numbers` on one line, 420 characters here.
 
 **Next:**
 

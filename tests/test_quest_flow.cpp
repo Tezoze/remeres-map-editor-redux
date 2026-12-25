@@ -211,6 +211,40 @@ TEST_CASE("stopped_search_has_its_own_lane", "[flow]") {
 	CHECK(labelsOf(flowOf(walked, 232).at(0)) == Lines{"", "search stopped", "not reached"});
 }
 
+TEST_CASE("step_left_to_a_script_says_so", "[flow]") {
+	Sample sample;
+	sample.server.script("storm.lua", "local storm = 1");
+	sample.server.quest(
+		"q.lua",
+		questFile(
+			useStep("Dig", "needs = { a = 0 }, sets = { a = 1 }")
+			+ "{ name = \"A storm\", script = \"scripts/storm.lua\", needs = { a = 1 } },\n"
+		)
+	);
+	const Walked walked(sample, 40);
+	CHECK(walked.walks.not_reached.empty());
+	const std::vector<FlowRow> flow = flowOf(walked, 40);
+	CHECK(labelsOf(flow.at(0)) == Lines{"", "done by a script"});
+	const FlowBox& box = flow[0].lanes[1].boxes.at(0);
+	CHECK(box.title == "A storm");
+	CHECK(box.reached);
+	CHECK_FALSE(box.certain);
+}
+
+TEST_CASE("row_is_named_by_the_mission_with_most_texts", "[flow]") {
+	Sample sample;
+	sample.server.quest(
+		"q.lua",
+		questFile(
+			useStep("Dig", "needs = { a = 0 }, sets = { a = 1 }"),
+			"log = { starts = { a = 1 }, missions = { { name = \"Access\", number = \"a\", texts = { [2] = \"x\" } }, "
+			"{ name = \"Missions\", number = \"a\", texts = { [1] = \"x\", [2] = \"y\" } }, "
+			"{ name = \"More\", number = \"a\", texts = { [1] = \"x\", [2] = \"y\" } } } }"
+		)
+	);
+	CHECK(flowOf(Walked(sample, 40), 40).at(0).name == "Missions");
+}
+
 TEST_CASE("computed_step_is_shown", "[flow]") {
 	Sample sample = kevin(rule(words("a") + asks(40, "=", 0), sets(40, 1)));
 	sample.server.script("tune.lua", onUse("id(9)", "player:setStorageValue(40, x and 1 or 0)"));

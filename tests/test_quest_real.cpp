@@ -444,18 +444,13 @@ TEST_CASE("way_to_meriana_can_be_played", "[.][real]") {
 		}
 	}
 	std::ranges::sort(not_reached);
-	// The player of a walk never loses the ring, the letter or the pillow. The others are scripts that set nothing.
+	// The player of a walk never loses the ring, the letter or the pillow.
 	CHECK(
 		not_reached
 		== std::vector<std::string>{
-			"A storm wrecks the ship to Thais",
 			"Bring the ring back",
-			"Four mushrooms in the basins under Ramoa",
 			"Morgan's letter",
-			"Sail to Nargor",
-			"The guard of the tavern",
 			"The pillow",
-			"The pirate outfit",
 		}
 	);
 }
