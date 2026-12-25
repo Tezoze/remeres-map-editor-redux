@@ -431,12 +431,33 @@ TEST_CASE("way_to_meriana_can_be_played", "[.][real]") {
 	}
 	CHECK(std::ranges::any_of(play.possible(), [&](const Move& move) { return book.steps[move.step].title == "Sail to Meriana"; }));
 
-	std::vector<uint32_t> not_reached = walks.not_reached;
-	std::erase_if(not_reached, [&](uint32_t step) { return book.steps[step].title.empty(); });
-	// The player of a walk never loses the ring.
-	REQUIRE(not_reached.size() == 1);
-	CHECK(book.steps[not_reached.front()].title == "Bring the ring back");
-	CHECK(book.steps[not_reached.front()].lacks_items == std::vector<uint32_t>{6093});
+	// Ray's last mission ends the whole quest.
+	CHECK(std::ranges::any_of(walks.walks, [](const Walk& walk) { return lastValue(walk, 87308) == 13; }));
+
+	std::vector<std::string> not_reached;
+	for (const uint32_t step : walks.not_reached) {
+		if (!book.steps[step].title.empty()) {
+			not_reached.push_back(book.steps[step].title);
+		}
+		if (book.steps[step].title == "Bring the ring back") {
+			CHECK(book.steps[step].lacks_items == std::vector<uint32_t>{6093});
+		}
+	}
+	std::ranges::sort(not_reached);
+	// The player of a walk never loses the ring, the letter or the pillow. The others are scripts that set nothing.
+	CHECK(
+		not_reached
+		== std::vector<std::string>{
+			"A storm wrecks the ship to Thais",
+			"Bring the ring back",
+			"Four mushrooms in the basins under Ramoa",
+			"Morgan's letter",
+			"Sail to Nargor",
+			"The guard of the tavern",
+			"The pillow",
+			"The pirate outfit",
+		}
+	);
 }
 
 TEST_CASE("no_talk_changes", "[.][real]") {
