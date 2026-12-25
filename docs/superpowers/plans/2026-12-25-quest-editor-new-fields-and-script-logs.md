@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: 25 December 2026, approved by the owner with option A. Built natively on `feature/quest-editor-script-logs`.
+Status: 25 December 2026, approved by the owner with option A. Built natively on `feature/quest-editor-script-logs`; only the comparison with the server is open, because it does not know the two fields yet.
 
 **Goal:** the quest window understands everything Blood Brothers needs as a quest file, and shows the quest logs that scripts make.
 

@@ -41,6 +41,7 @@ play_ = std::make_unique<QuestPlay>(*book, quest, StartsOf(*walks)[start]); // t
 - The findings of the walks come at the end, so the button says "so far" until then. The list holds texts and places, no pointers into the book.
 - `DetachEditor` stops the thread and must run before the map goes away. `MapTab` closes the window, `MapWindow` detaches it.
 - A quest from a quest file (`Quest::file`) can be hidden and edited; F2 opens its name in the file. Joining, taking apart and the menu of its rows are off.
+- Quest logs of scripts stand at the end of the list, with ids from `FIRST_LOG` on, above every quest number. The id is an index and changes when files change, so `ScriptLogKey` finds a selected log again. They have no steps: the text is on the right.
 - After saving, or before another file is opened, the book may be gone. `startEditing` waits for the new one.
 - The same step can stand in several boxes; `SelectStep` takes the first.
 - To try it, open a copy of the server's `data` folder and `config.lua`, never the real one.

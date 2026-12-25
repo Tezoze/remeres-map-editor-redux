@@ -9,6 +9,7 @@ All in `source/quest/`, without wxWidgets. Nothing runs Lua: files are read as t
 - `quest_words.h`, `quest_flow.h`: every text about quests and steps, and the boxes with their places. The window and the text report share them.
 - `quest_moves.h`, `quest_play.h`: which steps a player can do in a given state, and a game made of them.
 - `quest_file.h` and others: quest files, see [quest files](quest-files.md).
+- `script_logs.h`, `script_log_words.h`: quest logs that scripts make with `Game.createQuest`, below `scripts/quests/` only. They are shown, never changed.
 - `quest_loader.h`: all of this in the background. See `docs/ui/quest-window.md`.
 - `quest_places.h`, `map_quest_places.h`: NPCs, items with an action id and quest doors of the open map.
 
@@ -35,6 +36,8 @@ const QuestPlaces places = FindQuestPlaces(editor.map);
 - A quest value that was never set is 0 for NPCs, doors and quest files, but -1 for scripts.
 - A script branch has the conditions of every arm around it, and the opposite of earlier arms and of an early `return` before it.
 - `QuestWalks::complete` is false when a conversation or a search was cut short. Say so instead of "not reachable".
+- Of a script log only what is written counts: numbers, texts, a `local` at the top that names a number or the table. Everything else is `computed`. `has_more` says that code may change the log later. Only what is known to be harmless leaves it false, such as `local quest = Game.createQuest(...)` and `quest:register()`; when in doubt it is true.
+- `FreeNumber` takes every number in any quest file and script log of any version as used, also inside functions.
 - An answer from a shared file such as `guards-thais` belongs to every NPC that uses that file.
 - The readers follow the server. When its rules change, change them here too, and run the tests on the real files, which are skipped otherwise:
   `RME_TFS_DATA=<server>/data ctest --test-dir build-arch -R _real --output-on-failure`

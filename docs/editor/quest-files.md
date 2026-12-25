@@ -31,6 +31,9 @@ const std::vector<Finding> findings = CheckPlaces(book, [&](const Position& at) 
 - An answer that does something is a box. A step that changes no number and no item can be done whenever it fits (`Step::counts_always`).
 - For a `script` step the window believes the file, and leaves out the arms of that script which set the same.
 - A file without a number, or without a step to show, is not in the list. It is a finding.
+- `wears` is kept, like `has`. The pretend player puts on what they have: an item of the quest must be given first. The same item twice, or also in `takes`, is a mistake. Which slot an item needs only the server knows.
+- A talk with an NPC whose own rules cannot be read begins with "hi", but only when a quest file speaks for it.
+- A quest log that a quest file and a script both make under one name is a finding.
 - Of several steps at one place the first that fits is done, also across files.
 - Known limits: keys with different numbers look the same when playing. The pretend player is premium, has level 200 and never loses an item, so the answer for a lost one shows as "no way found".
   An answer that takes more than 1,000,000 gold is not reached. Neither is a step that only runs because an earlier one at its place asks for a number of another quest.

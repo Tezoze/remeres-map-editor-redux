@@ -12,7 +12,7 @@ The quest window edits [quest files](quest-files.md) of a TFS-RUST server. Every
 
 ## 2. When to Use It
 Do:
-- Add a new field of the format in this order: `quest_file` (read), `quest_file_writer` (write), `tests/support/quest_file_sample.h` (every field), `quest_form` (`FieldId`, `FormOf`, `WithField`). The dialog shows it by itself when its type is one of `FieldValue`.
+- Add a new field of the format in this order: `quest_file` (read), `quest_file_writer` (write), `tests/support/quest_file_sample.h` (every field), `quest_form` (`FieldId`, `FormOf`, `WithField`). The dialog shows it by itself when its type is one of `FieldValue`. A list of items without counts is `std::vector<ItemId>`, one with counts `std::vector<QuestItem>`.
 - Write a quest file only through `QuestFileStore`. It refuses to open what it could not write again as it is.
 Don't:
 - Don't change a `QuestFile` in the dialog. Use `quest_edits` or `WithField`, with a test.
