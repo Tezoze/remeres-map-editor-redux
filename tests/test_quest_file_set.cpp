@@ -245,17 +245,40 @@ TEST_CASE("npc_that_cannot_be_read_stops_no_quest", "[quest]") {
 	const std::string text = withAnswer("sets = { a = 1 }");
 	Server broken;
 	broken.npcFile("Kevin.lua", "local npc = NpcType(\"Kevin\"");
-	REQUIRE(notesOf(broken, text).size() == 1);
-	CHECK_THAT(notesOf(broken, text)[0].text, ContainsSubstring("\"kevin\" was not found, but not every NPC file can be read"));
+	const std::vector<QuestFileNote> not_found = notesOf(broken, text);
+	REQUIRE(not_found.size() == 1);
+	CHECK_THAT(not_found[0].text, ContainsSubstring("\"kevin\" was not found, but not every NPC file can be read"));
+	CHECK(not_found[0].line == 4);
+	CHECK(not_found[0].step.empty());
+	// The server refuses a quest whose NPC does not exist.
+	CHECK_FALSE(not_found[0].unread);
 
 	Server made;
 	made.npcFile("Kevin.lua", "local npc = NpcType(\"Kevin\")\nnpc:dialogue(makeTalk())\n");
-	REQUIRE(notesOf(made, text).size() == 1);
-	CHECK_THAT(notesOf(made, text)[0].text, ContainsSubstring("the own answers of kevin cannot be read"));
+	const std::vector<QuestFileNote> not_read = notesOf(made, text);
+	REQUIRE(not_read.size() == 1);
+	CHECK(not_read[0].text == "kevin has more answers in a script that cannot be read, they are not shown");
+	CHECK(not_read[0].line == 4);
+	CHECK(not_read[0].step.empty());
+	CHECK(not_read[0].unread);
 
 	Server empty;
 	empty.npc("Kevin", "");
 	CHECK(notesOf(empty, text).empty());
+}
+
+TEST_CASE("npc_is_noted_once", "[quest]") {
+	const std::string steps = "steps = {\n{ name = \"One\", npc = \"kevin\", answers = { { words = \"x\" } } },\n"
+							  "{ name = \"Two\", npc = \"kevin\", answers = { { words = \"y\" } } },\n"
+							  "{ name = \"Three\", npc = \"Kevin\", answers = { { words = \"z\" } } } }";
+	for (const std::string npc : {"local npc = NpcType(\"Kevin\")\nnpc:dialogue(makeTalk())\n", "local npc = NpcType(\"Kevin\""}) {
+		INFO(npc);
+		Server server;
+		server.npcFile("Kevin.lua", npc);
+		const std::vector<QuestFileNote> notes = notesOf(server, quest(steps));
+		REQUIRE(notes.size() == 1);
+		CHECK(notes[0].line == 4);
+	}
 }
 
 TEST_CASE("notes_do_not_stop_a_quest", "[quest]") {
@@ -291,6 +314,7 @@ TEST_CASE("notes_do_not_stop_a_quest", "[quest]") {
 		CHECK(notes[0].file == 0);
 		CHECK(notes[0].line == 4);
 		CHECK(notes[0].step == step);
+		CHECK_FALSE(notes[0].unread);
 		CHECK_THAT(notes[0].text, ContainsSubstring(part));
 	}
 	Server scripted = withKevin();

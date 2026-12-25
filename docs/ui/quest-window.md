@@ -8,7 +8,7 @@ Map > Quests... shows the quests of the TFS-RUST server a map belongs to. `sourc
 - `quest_play_bar`: "Play", the choice of starts, "Undo", "Start again", "Stop playing" and how far the player is.
 - `quest_return_bar`: "Back to the quest", above the map while a jump keeps the quest windows hidden.
 - `quest_edit_dialog`: edits one quest file, with its own undo. See `docs/editor/quest-files-writing.md`.
-- `quest_findings_dialog`: the list behind "N findings...". It stays open beside the window; closing hides it.
+- `quest_findings_dialog`: the list behind "N mistakes..." (`FindingsLabel`), or "Findings..." when nothing needs repair. It stays open beside the window; closing hides it.
 - `quest/quest_loader.h`: reads, checks and walks in the background, and keeps the book and the findings.
 - `quest/quest_checks.h`: finds mistakes (`CheckBook`, `CheckWalks`) and sorts them into the groups of the list (`GroupFindings`).
 - `quest/quest_place_checks.h`: compares the places of quest files with the open map. See `docs/editor/quest-files.md`.
@@ -19,7 +19,7 @@ Map > Quests... shows the quests of the TFS-RUST server a map belongs to. `sourc
 Do:
 - Put a new text into `quest_words` and a new box or rule of layout into `quest_flow`, with a test. The text report shows them too.
 - Change names through `QuestWindow::correct`. It saves at once, takes the change back when saving fails, and asks when somebody else changed the file.
-- Put a new check into `quest_checks`, with a test. When it depends on something nobody can read, its kind is `CannotTell`.
+- Put a new check into `quest_checks`, with a test. Mistakes hold only what somebody should repair. When nobody can say whether it is wrong, its kind is `CannotTell`; when nothing looks wrong but something was not read, `NotRead`.
 - Say with words what a colour or border says: "see script", "done by a script", "not reached".
 Don't:
 - Don't read or walk on the main thread. Only `FindQuestPlaces` and `CheckPlaces` run there, because a map is not safe to read from another thread.

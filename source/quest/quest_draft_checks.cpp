@@ -235,8 +235,9 @@ namespace rme::quest {
 
 		std::vector<DraftMessage> messages;
 		std::set<std::string> others = source.left_out;
-		for (const auto& [index, error] : set.problems) {
-			const std::string& relative = set.files[index].relative;
+		for (const FileProblem& problem : set.problems) {
+			const ReadError& error = problem.error;
+			const std::string& relative = set.files[problem.file].relative;
 			if (relative == file.relative) {
 				DraftMessage message = messageOf(error, quest, written);
 				// Both halves of one place, or two empty rows of one field.

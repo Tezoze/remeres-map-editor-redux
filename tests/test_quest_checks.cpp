@@ -10,6 +10,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace rme::quest;
@@ -65,6 +66,22 @@ namespace {
 	}
 
 	using Texts = std::vector<std::string>;
+	using Group = FindingGroup::Kind;
+
+	/// The lines of one group of the list that have `part` in them.
+	Texts linesWith(const QuestBook& book, Group kind, const std::string& part) {
+		Texts lines;
+		for (const FindingGroup& group : GroupFindings(CheckBook(book), ReadingGaps(book), itemName)) {
+			for (const FindingLine& line : group.lines) {
+				if (group.kind == kind && line.text.contains(part)) {
+					lines.push_back(line.text + " | " + line.where);
+				}
+			}
+		}
+		return lines;
+	}
+
+	const std::string MADE_BY_A_LIBRARY = "Guard.make(\"Barry\")\n";
 
 } // namespace
 
@@ -184,6 +201,133 @@ TEST_CASE("broken_npc_file_means_cannot_tell", "[checks]") {
 		textsOf(CheckBook(brokenBook(sample)))
 		== Texts{"253 is asked for, but nothing sets it", "cannot tell whether 252 = 1 can be true: code sets the number"}
 	);
+}
+
+TEST_CASE("broken_file_with_short_forms_means_cannot_tell", "[checks]") {
+	for (const std::string code : {"setQuest(252, 1)", "quest(252, 1)"}) {
+		INFO(code);
+		Sample sample = kevin(rule(words("a") + asks(252, "=", 1), sets(40, 1)));
+		sample.server.npcFile("Anna.lua", "local npc = NpcType(\"Anna\"\n" + code + "\n");
+		CHECK(textsOf(CheckBook(brokenBook(sample))) == Texts{"cannot tell whether 252 = 1 can be true: code sets the number"});
+	}
+}
+
+TEST_CASE("short_form_means_cannot_tell", "[checks]") {
+	Sample sample = kevin(rule(words("a") + asks(252, "=", 1), sets(40, 1)));
+	sample.server.npcFile(
+		"Cael.lua",
+		"local rule, setQuest = NpcTalk.rule, NpcTalk.setQuest\nlocal X = 252\nlocal npc = NpcType(\"Cael\")\n"
+		"npc:dialogue(NpcDialogue({ rules = { rule({ \"a\" }, { setQuest(X, 1) }) } }))\n"
+	);
+	CHECK(textsOf(sample) == Texts{"cannot tell whether 252 = 1 can be true: code sets the number"});
+}
+
+TEST_CASE("left_out_quest_is_a_mistake", "[checks]") {
+	Sample sample = kevin(rule(words("a") + asks(252, "=", 1), sets(50, 1)));
+	sample.server.quest(
+		"q.lua",
+		"return { name = 'Q', numbers = { a = 40 }, steps = {\n{ name = 'S', npc = 'Kevn', answers = { { words = 'x' } } } } }"
+	);
+	const QuestBook book = brokenBook(sample);
+	const std::vector<FindingGroup> groups = GroupFindings(CheckBook(book), ReadingGaps(book), itemName);
+	REQUIRE(groups.size() == 1);
+	CHECK(groups[0].kind == Group::Mistakes);
+	REQUIRE(groups[0].lines.size() == 2);
+	CHECK(groups[0].lines[0].text == "step \"S\": there is no NPC \"Kevn\" in this version. This quest is left out.");
+	CHECK(groups[0].lines[0].where == "quests/q.lua:2");
+	CHECK(groups[0].lines[1].text == "Kevin: 252 is asked for, but nothing sets it");
+}
+
+TEST_CASE("broken_npc_file_is_a_mistake", "[checks]") {
+	Sample sample = kevin("");
+	sample.server.npcFile("Anna.lua", "local npc = NpcType(\"Anna\"\n");
+	const QuestBook book = brokenBook(sample);
+	const std::vector<FindingGroup> groups = GroupFindings(CheckBook(book), ReadingGaps(book), itemName);
+	REQUIRE(groups.size() == 1);
+	CHECK(groups[0].kind == Group::Mistakes);
+	REQUIRE(groups[0].lines.size() == 1);
+	CHECK(groups[0].lines[0].source->name == "npc/scripts/Anna.lua");
+}
+
+TEST_CASE("npc_made_by_a_library_is_no_mistake", "[checks]") {
+	Sample sample = kevin("");
+	sample.server.npcFile("Barry.lua", MADE_BY_A_LIBRARY);
+	const QuestBook book = brokenBook(sample);
+	const std::vector<FindingGroup> groups = GroupFindings(CheckBook(book), ReadingGaps(book), itemName);
+	REQUIRE(groups.size() == 1);
+	CHECK(groups[0].kind == Group::CannotBeRead);
+	CHECK(groups[0].lines.at(0).text == "no NpcType(\"name\") in this file");
+}
+
+TEST_CASE("unknown_npc_is_a_mistake", "[checks]") {
+	Sample sample = kevin("");
+	sample.server.npcFile("Barry.lua", MADE_BY_A_LIBRARY);
+	sample.server.quest(
+		"q.lua",
+		"return { name = 'Q', numbers = { a = 40 }, steps = {\n{ name = 'S', npc = 'Kevn', answers = { { words = 'x' } } },\n"
+		"{ name = 'T', npc = 'Kevn', answers = { { words = 'y' } } } } }"
+	);
+	const QuestBook book = brokenBook(sample);
+	CHECK(
+		linesWith(book, Group::Mistakes, "was not found")
+		== Texts{"Q: the NPC \"Kevn\" was not found, but not every NPC file can be read | quests/q.lua:2"}
+	);
+	CHECK(linesWith(book, Group::CannotBeRead, "was not found").empty());
+}
+
+TEST_CASE("unread_npc_is_no_mistake", "[checks]") {
+	Sample sample;
+	sample.server.npcFile("Kevin.lua", "local npc = NpcType(\"Kevin\")\nnpc:dialogue(makeTalk())\n");
+	sample.server.quest(
+		"q.lua",
+		questFile(talkStep("S", "{ words = \"a\", sets = { a = 1 } }") + talkStep("T", "{ words = \"b\", sets = { b = 1 } }"))
+	);
+	const QuestBook book = sample.book();
+	const std::vector<FindingGroup> groups = GroupFindings(CheckBook(book), ReadingGaps(book), itemName);
+	REQUIRE(groups.size() == 1);
+	CHECK(groups[0].kind == Group::CannotBeRead);
+	REQUIRE(groups[0].lines.size() == 2);
+	CHECK(groups[0].lines[0].text == "Q: Kevin has more answers in a script that cannot be read, they are not shown");
+	CHECK(groups[0].lines[0].where == "quests/q.lua:2");
+	const std::vector<FindingGroup> of_quest = FindingsOf(groups, std::vector<uint32_t>{40});
+	REQUIRE(of_quest.size() == 1);
+	CHECK(of_quest[0].lines.size() == 1);
+}
+
+TEST_CASE("unread_npc_is_said_in_each_quest", "[checks]") {
+	Sample sample;
+	sample.server.npcFile("Kevin.lua", "local npc = NpcType(\"Kevin\")\nnpc:dialogue(makeTalk())\n");
+	sample.server.quest("a.lua", questFile(talkStep("S", "{ words = \"a\", sets = { a = 1 } }")));
+	sample.server.quest(
+		"b.lua",
+		"return { name = 'R', numbers = { d = 70 }, steps = { { name = 'S', npc = 'Kevin', answers = { { words = 'b', sets = { d = 1 } } } "
+		"} } }"
+	);
+	const QuestBook book = sample.book();
+	const std::vector<FindingGroup> groups = GroupFindings(CheckBook(book), ReadingGaps(book), itemName);
+	const std::string text = ": Kevin has more answers in a script that cannot be read, they are not shown";
+	for (const auto& [number, name] : {std::pair<uint32_t, std::string>{40, "Q"}, {70, "R"}}) {
+		const std::vector<FindingGroup> of_quest = FindingsOf(groups, std::vector{number});
+		REQUIRE(of_quest.size() == 1);
+		REQUIRE(of_quest[0].lines.size() == 1);
+		CHECK(of_quest[0].lines[0].text == name + text);
+	}
+}
+
+TEST_CASE("label_counts_mistakes", "[checks]") {
+	const auto label = [](size_t mistakes, bool all_checked) {
+		std::vector<FindingGroup> groups;
+		if (mistakes > 0) {
+			groups.push_back({.kind = Group::Mistakes, .title = {}, .lines = std::vector<FindingLine>(mistakes)});
+		}
+		groups.push_back({.kind = Group::Hints, .title = {}, .lines = std::vector<FindingLine>(3)});
+		return FindingsLabel(groups, all_checked);
+	};
+	CHECK(label(2, true) == "2 mistakes...");
+	CHECK(label(2, false) == "2 mistakes so far...");
+	CHECK(label(1, true) == "1 mistake...");
+	CHECK(label(0, true) == "Findings...");
+	CHECK(label(0, false) == "Findings so far...");
 }
 
 TEST_CASE("code_that_may_set_it_means_cannot_tell", "[checks]") {
@@ -479,7 +623,7 @@ TEST_CASE("unread_item_list_is_one_finding", "[checks]") {
 		QuestBook book = sample.book();
 		book.items = items;
 		std::vector<Finding> findings = CheckBook(book);
-		std::erase_if(findings, [](const Finding& finding) { return finding.kind != Kind::QuestFile; });
+		std::erase_if(findings, [](const Finding& finding) { return finding.kind != Kind::NotRead; });
 		return findings;
 	};
 	const std::string wears = "wears = { { id = 200 } }, ";
@@ -488,6 +632,7 @@ TEST_CASE("unread_item_list_is_one_finding", "[checks]") {
 	const std::vector<Finding> findings = findings_with(wears, unread);
 	REQUIRE(textsOf(findings) == Texts{"worn items were not checked: items.ron: line 3: no"});
 	CHECK(placesOf(findings[0]) == Texts{"Item list"});
+	CHECK(GroupFindings(findings, {}, itemName).at(0).kind == Group::CannotBeRead);
 	CHECK(findings_with("", unread).empty());
 	CHECK(findings_with(wears, known).empty());
 }

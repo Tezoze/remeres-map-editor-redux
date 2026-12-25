@@ -71,8 +71,10 @@ namespace rme::quest {
 		std::string text;
 		/// A quest value is part of it, or may be.
 		bool hides_quest = false;
+		/// Somebody should repair the file.
+		bool is_mistake = false;
 	};
-	/// Files with a mistake first, then what hides a quest value, then the rest.
+	/// Files that are missing as a whole first, then what hides a quest value, then the rest.
 	[[nodiscard]] std::vector<ReadingGap> ReadingGaps(const QuestBook& book);
 
 	struct StepText {

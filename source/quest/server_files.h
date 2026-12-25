@@ -83,6 +83,8 @@ namespace rme::quest {
 	struct FileProblem {
 		uint32_t file = 0;
 		ReadError error;
+		/// Somebody should repair it.
+		bool is_mistake = true;
 	};
 
 	/// The content of a file, or nothing when it cannot be read.

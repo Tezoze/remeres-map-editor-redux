@@ -383,9 +383,19 @@ namespace rme::quest {
 			const ServerFiles& files_;
 			const QuestStep* step_ = nullptr;
 			std::vector<QuestFileNote> notes_;
+			/// The NPCs with a note about themselves.
+			std::vector<std::string> noted_npcs_;
 
 			void note(uint32_t line, std::string text) {
 				notes_.push_back({.file = quest_.file, .line = line, .step = step_ ? step_->name : "", .text = std::move(text)});
+			}
+
+			/// Once for the whole quest, at its first step with that NPC.
+			void noteNpc(const std::string& npc, std::string text, bool unread) {
+				if (std::ranges::none_of(noted_npcs_, [&](const std::string& noted) { return SameName(noted, npc); })) {
+					noted_npcs_.push_back(npc);
+					notes_.push_back({.file = quest_.file, .line = step_->line, .step = {}, .text = std::move(text), .unread = unread});
+				}
 			}
 
 			void checkText(uint32_t line, std::string_view text) {
@@ -397,9 +407,14 @@ namespace rme::quest {
 			void checkTalk(const QuestTalk& talk) {
 				const auto npc = FindNpc(npcs_, talk.npc);
 				if (!npc) {
-					note(step_->line, std::format("the NPC \"{}\" was not found, but not every NPC file can be read", talk.npc));
+					// The server refuses a quest without its NPC, so this counts as a mistake until somebody has looked.
+					noteNpc(talk.npc, std::format("the NPC \"{}\" was not found, but not every NPC file can be read", talk.npc), false);
 				} else if (npcs_.npcs[*npc].rules.empty() && !npcs_.npcs[*npc].unreadable.empty()) {
-					note(step_->line, std::format("the own answers of {} cannot be read, only those of quest files are shown", talk.npc));
+					noteNpc(
+						talk.npc,
+						std::format("{} has more answers in a script that cannot be read, they are not shown", talk.npc),
+						true
+					);
 				}
 				const std::vector<const QuestAnswer*> all = answersOf(quest_, talk.npc);
 				for (const QuestAnswer& answer : talk.answers) {

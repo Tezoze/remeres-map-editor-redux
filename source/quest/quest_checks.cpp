@@ -193,7 +193,8 @@ namespace rme::quest {
 					const auto quest = std::ranges::find(set.quests, note.file, &QuestFile::file);
 					if (quest != set.quests.end()) {
 						const auto index = static_cast<uint32_t>(quest - set.quests.begin());
-						addAboutFile(note.step.empty() ? quest->name : note.step, index, note.line, note.text);
+						const auto kind = note.unread ? Finding::Kind::NotRead : Finding::Kind::QuestFile;
+						addAboutFile(note.step.empty() ? quest->name : note.step, index, note.line, note.text, kind);
 					}
 				}
 			}
@@ -203,7 +204,7 @@ namespace rme::quest {
 					return;
 				}
 				Finding finding;
-				finding.kind = Finding::Kind::QuestFile;
+				finding.kind = Finding::Kind::NotRead;
 				finding.text = "worn items were not checked: " + book_.items.error;
 				finding.places.push_back({.what = "Item list", .source = std::nullopt, .at = std::nullopt});
 				found_.push_back(std::move(finding));
@@ -237,9 +238,15 @@ namespace rme::quest {
 				}
 			}
 
-			void addAboutFile(const std::string& what, uint32_t quest, uint32_t line, std::string text) {
+			void addAboutFile(
+				const std::string& what,
+				uint32_t quest,
+				uint32_t line,
+				std::string text,
+				Finding::Kind kind = Finding::Kind::QuestFile
+			) {
 				Finding finding;
-				finding.kind = Finding::Kind::QuestFile;
+				finding.kind = kind;
 				finding.text = std::move(text);
 				finding.quest = valueOf(quest_of_file_, quest);
 				finding.places.push_back({.what = what, .source = SourceInQuestFile(book_, quest, line), .at = std::nullopt});
@@ -339,6 +346,8 @@ namespace rme::quest {
 				case Finding::Kind::CannotTell:
 				case Finding::Kind::NoWayFound:
 					return FindingGroup::Kind::CannotTell;
+				case Finding::Kind::NotRead:
+					return FindingGroup::Kind::CannotBeRead;
 				case Finding::Kind::NobodyGives:
 					break;
 			}
@@ -409,6 +418,7 @@ namespace rme::quest {
 			case Finding::Kind::EntryWithoutChest:
 				return "entries without a chest on the map";
 			case Finding::Kind::QuestFile:
+			case Finding::Kind::NotRead:
 				return finding.text;
 			case Finding::Kind::CannotTell:
 				return finding.test ? std::format("cannot tell whether {} can be true: code sets the number", TestText(*finding.test))
@@ -440,6 +450,21 @@ namespace rme::quest {
 			{.kind = Group::CannotBeRead, .title = "Cannot be read", .lines = {}},
 			{.kind = Group::Hints, .title = "Hints", .lines = {}},
 		};
+		const auto addGaps = [&](bool mistakes) {
+			std::vector<FindingLine>& lines = groups[static_cast<size_t>(mistakes ? Group::Mistakes : Group::CannotBeRead)].lines;
+			for (const ReadingGap& gap : gaps) {
+				if (gap.is_mistake == mistakes) {
+					lines.push_back({
+						.text = gap.text,
+						.where = whereText(gap.source),
+						.source = gap.source,
+						.at = std::nullopt,
+						.quest = std::nullopt,
+					});
+				}
+			}
+		};
+		addGaps(true);
 		for (const Finding& finding : findings) {
 			const Group kind = groupOf(finding.kind);
 			std::vector<FindingLine>& lines = groups[static_cast<size_t>(kind)].lines;
@@ -461,17 +486,16 @@ namespace rme::quest {
 				}
 			}
 		}
-		for (const ReadingGap& gap : gaps) {
-			groups[static_cast<size_t>(Group::CannotBeRead)].lines.push_back({
-				.text = gap.text,
-				.where = whereText(gap.source),
-				.source = gap.source,
-				.at = std::nullopt,
-				.quest = std::nullopt,
-			});
-		}
+		addGaps(false);
 		std::erase_if(groups, [](const FindingGroup& group) { return group.lines.empty(); });
 		return groups;
+	}
+
+	std::string FindingsLabel(std::span<const FindingGroup> groups, bool all_checked) {
+		const auto mistakes = std::ranges::find(groups, FindingGroup::Kind::Mistakes, &FindingGroup::kind);
+		const size_t count = mistakes == groups.end() ? 0 : mistakes->lines.size();
+		const std::string what = count == 0 ? "Findings" : std::format("{} {}", count, count == 1 ? "mistake" : "mistakes");
+		return what + (all_checked ? "..." : " so far...");
 	}
 
 	std::vector<FindingGroup> FindingsOf(std::span<const FindingGroup> groups, std::span<const uint32_t> numbers) {

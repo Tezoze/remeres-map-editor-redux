@@ -97,6 +97,23 @@ TEST_CASE("note_does_not_stop", "[quest]") {
 	CHECK_THAT(messages[0].text, ContainsSubstring("nobody can answer"));
 }
 
+TEST_CASE("unread_npc_is_one_message", "[quest]") {
+	Server server;
+	server.npcFile("X.lua", "local npc = NpcType(\"X\")\nnpc:dialogue(makeTalk())\n");
+	const auto messages = CheckDraft(
+		sourceOf(server),
+		file("q.lua"),
+		parsed(
+			"return { name = 'Q', numbers = { a = 50010 }, steps = { { name = 'S', npc = 'X', answers = { { words = 'a' } } }, "
+			"{ name = 'T', npc = 'X', answers = { { words = 'b' } } } } }"
+		)
+	);
+	REQUIRE(messages.size() == 1);
+	CHECK_FALSE(messages[0].stops);
+	CHECK(messages[0].at == QuestNode{.kind = Kind::Step});
+	CHECK(messages[0].text == "X has more answers in a script that cannot be read, they are not shown");
+}
+
 TEST_CASE("joined_talks_do_not_confuse", "[quest]") {
 	Server server;
 	server.npc("Good", HELLO_RULE + REPEATS);

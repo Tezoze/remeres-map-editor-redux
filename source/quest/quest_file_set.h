@@ -26,6 +26,8 @@ namespace rme::quest {
 		/// The name of the step, or empty.
 		std::string step;
 		std::string text;
+		/// Nothing looks wrong, but something could not be read.
+		bool unread = false;
 	};
 
 	struct QuestFileSet {

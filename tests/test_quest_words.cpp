@@ -312,7 +312,7 @@ TEST_CASE("gaps_name_file_and_line", "[words]") {
 			"scripts/c.lua, line 2: a block is not closed",
 			"versions/860/npc/scripts/b.lua, line 7: a table is not closed",
 			"scripts/c.lua, line 9: the quest number is calculated",
-			"npc/scripts/a.lua, line 3: the price is calculated, no quest value in it",
+			"npc/scripts/a.lua, line 3: the price is calculated, no quest value seen in it",
 		}
 	);
 }
@@ -376,9 +376,9 @@ TEST_CASE("gaps_say_why_and_come_in_order", "[words]") {
 			"b.lua, line 9: answers are made by a function",
 			"b.lua, line 10: the shared answers are missing",
 			"b.lua, line 11: it depends on a condition that cannot be read",
-			"a.lua, line 7: a value is calculated, no quest value in it",
+			"a.lua, line 7: a value is calculated, no quest value seen in it",
 			"a.lua, line 8: the quest number is calculated, but nothing is set",
-			"b.lua, line 1: the price is calculated, no quest value in it",
+			"b.lua, line 1: the price is calculated, no quest value seen in it",
 		}
 	);
 }

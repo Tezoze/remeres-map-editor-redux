@@ -153,7 +153,7 @@ namespace rme::quest {
 			if (unread.hides_quest) {
 				return text;
 			}
-			return text + (unread.kind == Unread::Kind::Number ? ", but nothing is set" : ", no quest value in it");
+			return text + (unread.kind == Unread::Kind::Number ? ", but nothing is set" : ", no quest value seen in it");
 		}
 
 		/// Several NPCs share the same answers, so each place counts once.
@@ -557,13 +557,16 @@ namespace rme::quest {
 	}
 
 	std::vector<ReadingGap> ReadingGaps(const QuestBook& book) {
-		std::vector<ReadingGap> mistakes;
+		std::vector<ReadingGap> whole_files;
 		std::vector<ReadingGap> gaps;
 		const auto addFrom = [&](const std::vector<ServerFile>& files, const std::vector<FileProblem>& problems) {
 			for (const FileProblem& problem : problems) {
-				mistakes.push_back(
-					{.source = sourceIn(files[problem.file], problem.error.line), .text = problem.error.message, .hides_quest = true}
-				);
+				whole_files.push_back({
+					.source = sourceIn(files[problem.file], problem.error.line),
+					.text = problem.error.message,
+					.hides_quest = true,
+					.is_mistake = problem.is_mistake,
+				});
 			}
 		};
 		const auto addUnreadable = [&](const std::vector<ServerFile>& files, const std::vector<Unread>& unreadable) {
@@ -583,10 +586,10 @@ namespace rme::quest {
 			addUnreadable(book.npcs.files, npc.unreadable);
 		}
 		addUnreadable(book.scripts.files, book.scripts.unreadable);
-		sortOnce(mistakes);
+		sortOnce(whole_files);
 		sortOnce(gaps);
-		mistakes.append_range(std::move(gaps));
-		return mistakes;
+		whole_files.append_range(std::move(gaps));
+		return whole_files;
 	}
 
 	StepText DescribeStep(const QuestBook& book, const Quest& quest, const QuestWalks& walks, uint32_t step, const ItemName& item_name) {

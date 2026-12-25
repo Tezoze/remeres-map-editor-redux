@@ -29,7 +29,7 @@ const std::vector<Finding> findings = CheckPlaces(book, [&](const Position& at) 
 ```
 
 ## 4. Invariants & Pitfalls
-- What the server leaves out is left out here, and stands under "Cannot be read" with file and line. Of what needs the server's items only `wears` is checked; the rest stays with its `--check-data`.
+- What the server leaves out is left out here, and stands first under "Mistakes" with file and line (`FileProblem::is_mistake`). Of what needs the server's items only `wears` is checked; the rest stays with its `--check-data`.
 - One file is one quest with a closed group of numbers. Its names come from the file; the user can only hide it. Steps of others that set its numbers are shown in it.
 - An answer that does something is a box. A step that changes no number and no item can be done whenever it fits (`Step::counts_always`).
 - For a `script` step the window believes the file, and leaves out the arms of that script which set the same.
@@ -38,10 +38,12 @@ const std::vector<Finding> findings = CheckPlaces(book, [&](const Position& at) 
 - What any answer of a talk asks for with `has` or `wears` counts as an item of the quest when a step gives it, also when that answer is no box.
 - `wears` is kept, like `has`. The pretend player puts on what they have: an item of the quest must be given first. The same item twice, or also in `takes`, is a mistake. So is what nobody can wear, alone or together. That comes from `items.ron` and its changes, not from the item list of the map, which lacks items without a picture.
   When those files cannot be read, `wears` is not compared, and one finding says so.
-- A talk with an NPC whose own rules cannot be read begins with "hi", but only when a quest file speaks for it.
+- A talk with an NPC whose own rules cannot be read begins with "hi", but only when a quest file speaks for it. The quest says so once per NPC, as a `QuestFileNote` with `unread`: no mistake.
+  An NPC that is not found stays a mistake, also when it may be in a file nobody can read: the server refuses such a quest.
 - A quest log that a quest file and a script both make under one name is a finding.
 - A step belongs to the mission whose text fits a number that the step sets, else a number that it needs. A step that has neither follows the step before it in the file. What fits no mission stands in "Other steps", and what the walks do not need and sets no number of a mission in "Also possible"; both begin folded. `Quest::rows` is not changed by this, so a mission or group has no `FlowRow::row` and no row menu.
 - Of several steps at one place the first that fits is done, also across files.
-- Known limits: keys with different numbers look the same when playing. The pretend player is premium, has level 200 and never loses an item, so the answer for a lost one shows as "no way found".
+- Known limits: a quest value that only a helper of a library writes, or a function called by another one, is not seen in the script of an NPC. A number named by a library, such as `Isles.OUTFIT`, is not known either, so "nothing sets it" can be wrong there.
+  Keys with different numbers look the same when playing. The pretend player is premium, has level 200 and never loses an item, so the answer for a lost one shows as "no way found".
   An answer that takes more than 1,000,000 gold is not reached. Neither is a step that only runs because an earlier one at its place asks for a number of another quest.
   A chest behind a door that asks for more than numbers, or in several ways, is uncertain.

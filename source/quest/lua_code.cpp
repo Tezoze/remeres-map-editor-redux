@@ -113,9 +113,14 @@ namespace rme::quest {
 			}
 		}
 
-		bool isQuestWord(const LuaToken& token) {
+		/// Also `quest(...)` and `setQuest(...)`, with which the library NpcTalk of the server writes the same shorter.
+		bool isQuestWord(std::span<const LuaToken> tokens, size_t at) {
 			static constexpr std::array WORDS{"questValue", "setQuestValue", "getStorageValue", "setStorageValue"};
-			return std::ranges::any_of(WORDS, [&](const char* word) { return IsCode(token, word); });
+			static constexpr std::array SHORT_WORDS{"quest", "setQuest"};
+			const auto is = [&](const char* word) { return IsCode(tokens[at], word); };
+			return std::ranges::any_of(WORDS, is)
+				|| (std::ranges::any_of(SHORT_WORDS, is)
+					&& (Follows(tokens, at + 1, {"("}) || (at >= 2 && Follows(tokens, at - 2, {"NpcTalk", "."}))));
 		}
 
 		/// Looks for the statements that make something with a quest value.
@@ -136,12 +141,17 @@ namespace rme::quest {
 				const bool names = std::ranges::any_of(statement.names, [&](const TokenRange& name) { return isNamed(name.begin); });
 				const bool changes
 					= names || (statement.kind == LuaStatement::Kind::Call && !givesAnswers(statement) && mentions(statement));
-				return (changes && std::ranges::any_of(tokensOf(statement.range), isQuestWord))
+				return (changes && hasQuestWord(statement.range))
 					|| std::ranges::any_of(statement.arms, [&](const LuaArm& arm) { return isAnyIn(arm.body); });
 			}
 
-			[[nodiscard]] std::span<const LuaToken> tokensOf(const TokenRange& range) const {
-				return tokens_.subspan(range.begin, range.end - range.begin);
+			[[nodiscard]] bool hasQuestWord(const TokenRange& range) const {
+				for (size_t i = range.begin; i < range.end; ++i) {
+					if (isQuestWord(tokens_, i)) {
+						return true;
+					}
+				}
+				return false;
 			}
 
 			[[nodiscard]] bool isNamed(size_t at) const {
@@ -230,7 +240,7 @@ namespace rme::quest {
 		const auto end = std::ranges::lower_bound(lua.tokens, piece.end, {}, [](const LuaToken& token) { return token.place.begin; });
 		std::set<std::string_view> names;
 		for (auto token = begin; token != end; ++token) {
-			if (isQuestWord(*token)) {
+			if (isQuestWord(lua.tokens, static_cast<size_t>(token - lua.tokens.begin()))) {
 				return true;
 			}
 			if (token->kind == LuaToken::Kind::Name) {
@@ -274,7 +284,7 @@ namespace rme::quest {
 	}
 
 	void AddPossibleSets(const FileProblem& problem, std::string_view source, std::vector<UnreadSet>& to) {
-		static constexpr std::array WORDS{"questValue", "QuestValue", "storageValue", "StorageValue"};
+		static constexpr std::array WORDS{"questValue", "QuestValue", "storageValue", "StorageValue", "quest(", "setQuest"};
 		if (std::ranges::none_of(WORDS, [&](const char* word) { return source.contains(word); })) {
 			return;
 		}

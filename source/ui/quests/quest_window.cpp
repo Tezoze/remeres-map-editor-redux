@@ -397,11 +397,7 @@ void QuestWindow::check() {
 		}
 	}
 	finding_groups_ = GroupFindings(findings, ReadingGaps(book), itemName);
-	size_t count = 0;
-	for (const FindingGroup& group : finding_groups_) {
-		count += group.kind == FindingGroup::Kind::Hints ? 0 : group.lines.size();
-	}
-	findings_button_->SetLabel(wxstr(std::format("{} {}{}...", count, count == 1 ? "finding" : "findings", all_checked_ ? "" : " so far")));
+	findings_button_->SetLabel(wxstr(FindingsLabel(finding_groups_, all_checked_)));
 	findings_button_->Show(!finding_groups_.empty());
 	findings_button_->Enable();
 	Layout();

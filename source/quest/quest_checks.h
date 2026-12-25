@@ -28,6 +28,8 @@ namespace rme::quest {
 			EntryWithoutChest,
 			/// Something in a quest file looks wrong, or its quest cannot be shown.
 			QuestFile,
+			/// Nothing looks wrong, but something was not read.
+			NotRead,
 			CannotTell,
 			/// No proof: the search may not have tried the right order.
 			NoWayFound,
@@ -44,7 +46,7 @@ namespace rme::quest {
 		std::optional<NumberTest> test;
 		/// The values the number gets, with the one it has from the start.
 		std::set<int64_t> known;
-		/// Of QuestFile.
+		/// Of QuestFile and NotRead.
 		std::string text;
 		/// Of NobodyGives.
 		std::vector<uint32_t> items;
@@ -75,11 +77,14 @@ namespace rme::quest {
 		std::string title;
 		std::vector<FindingLine> lines;
 	};
-	/// What the window lists: a line for each place of a finding, and one for a hint. Groups without lines are left out.
+	/// What the window lists: a line for each place of a finding, and one for a hint. Files with a mistake stand first in
+	/// their group. Groups without lines are left out.
 	[[nodiscard]] std::vector<FindingGroup>
 	GroupFindings(std::span<const Finding> findings, std::span<const ReadingGap> gaps, const ItemName& item_name);
 	/// The lines that belong to the quest with these numbers. Groups without lines are left out.
 	[[nodiscard]] std::vector<FindingGroup> FindingsOf(std::span<const FindingGroup> groups, std::span<const uint32_t> numbers);
+	/// The button that opens the list. It counts what somebody should repair.
+	[[nodiscard]] std::string FindingsLabel(std::span<const FindingGroup> groups, bool all_checked);
 
 } // namespace rme::quest
 

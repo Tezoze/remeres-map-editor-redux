@@ -523,7 +523,10 @@ namespace rme::quest {
 					set_.problems.push_back({.file = index, .error = std::move(*error)});
 					AddPossibleSets(set_.problems.back(), source->text, set_.unread_sets);
 				} else if (set_.npcs.size() == npcs_before) {
-					set_.problems.push_back({.file = index, .error = {.message = "no NpcType(\"name\") in this file", .line = 1}});
+					// A function of a library may make the NPC.
+					set_.problems.push_back(
+						{.file = index, .error = {.message = "no NpcType(\"name\") in this file", .line = 1}, .is_mistake = false}
+					);
 					AddPossibleSets(set_.problems.back(), source->text, set_.unread_sets);
 				}
 			}

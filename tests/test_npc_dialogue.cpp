@@ -575,6 +575,25 @@ TEST_CASE("answers_made_by_a_function", "[npc]") {
 	CHECK(inside.hides_quest);
 }
 
+TEST_CASE("short_forms_hide_quest_values", "[npc]") {
+	const auto hides = [](const std::string& before, const std::string& rules) {
+		INFO(rules);
+		const Unread unread = onlyUnread("local X = 5\n" + before + dialogue(rules));
+		CHECK(unread.kind == Unread::Kind::Answers);
+		return unread.hides_quest;
+	};
+	const std::string names = "local rule, quest, setQuest = NpcTalk.rule, NpcTalk.quest, NpcTalk.setQuest\n";
+	CHECK(hides("", "NpcTalk.join({ rule({ quest(X, 1) }, { \"a\" }) })"));
+	CHECK(hides("", "rule({ \"a\" }, { setQuest(X, 1) })"));
+	CHECK(hides("", "rule({ \"a\" }, { NpcTalk.setQuest(X, 1) })"));
+	CHECK(hides("local more = { rule({ quest(X, 1) }, {}) }\n", "NpcTalk.join(more)"));
+	CHECK_FALSE(hides("", "rule({ \"a\" }, { \"b\" })"));
+	CHECK_FALSE(hides("", "rule({ \"quest\" }, { \"setQuest(\" })"));
+	CHECK_FALSE(hides("local quest = NpcTalk.quest\n", "rule({ \"a\" }, { \"b\" })"));
+	// Names given together are not told apart.
+	CHECK(hides(names, "rule({ \"a\" }, { \"b\" })"));
+}
+
 TEST_CASE("missing_shared_answers", "[npc]") {
 	const Unread missing = onlyUnread(
 		"local npc = NpcType(\"Suzy\")\nlocal rules = {}\nNpcAppendRules(rules, NpcCatalogs[\"nowhere\"])\n"
