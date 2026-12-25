@@ -5,26 +5,12 @@
 #include "quest/quest_loader.h"
 
 #include "quest/quest_talk.h"
+#include "quest/whole_file.h"
 
 #include <exception>
-#include <fstream>
-#include <iterator>
 #include <utility>
 
 namespace rme::quest {
-
-	namespace {
-
-		std::optional<std::string> readFile(const std::filesystem::path& path) {
-			std::ifstream file(path, std::ios::binary);
-			if (!file) {
-				return std::nullopt;
-			}
-			std::string text(std::istreambuf_iterator<char>(file), {});
-			return file.bad() ? std::nullopt : std::optional(std::move(text));
-		}
-
-	} // namespace
 
 	QuestLoader::QuestLoader(std::function<void()> on_news) : on_news_(std::move(on_news)) {}
 
@@ -38,11 +24,18 @@ namespace rme::quest {
 		start(std::nullopt, std::move(corrections));
 	}
 
+	void QuestLoader::readAgain(Corrections corrections) {
+		stop();
+		start(std::nullopt, std::move(corrections));
+	}
+
 	void QuestLoader::rebuild(Corrections corrections) {
 		stop();
 		// Without a book the files were not read to the end.
 		start(
-			book_ ? std::optional(FilesRead{std::move(book_->npcs), std::move(book_->scripts), std::move(book_->quest_files)})
+			book_ ? std::optional(
+						FilesRead{std::move(files_), std::move(book_->npcs), std::move(book_->scripts), std::move(book_->quest_files)}
+					)
 				  : std::nullopt,
 			std::move(corrections)
 		);
@@ -53,6 +46,7 @@ namespace rme::quest {
 		walks_.clear();
 		findings_.clear();
 		book_.reset();
+		files_ = {};
 		error_.clear();
 	}
 
@@ -67,6 +61,12 @@ namespace rme::quest {
 	const QuestBook* QuestLoader::book() const {
 		const std::scoped_lock lock(mutex_);
 		return book_.get();
+	}
+
+	const ServerFiles& QuestLoader::files() const {
+		// Like the findings, they change only together with the book.
+		const std::scoped_lock lock(mutex_);
+		return files_;
 	}
 
 	const std::vector<Finding>& QuestLoader::findings() const {
@@ -114,11 +114,17 @@ namespace rme::quest {
 
 	void QuestLoader::work(std::optional<FilesRead> files, const Corrections& corrections, std::stop_token stop) {
 		if (!files) {
-			const ServerFiles list = ListServerFiles(source_.root, source_.version);
-			NpcSet npcs = ReadNpcs(list, readFile, stop);
-			QuestFileSet quest_files = ReadQuestFiles(list, readFile, npcs, stop);
+			ServerFiles list = ListServerFiles(source_.root, source_.version);
+			NpcSet npcs = ReadNpcs(list, ReadWholeFile, stop);
+			QuestFileSet quest_files = ReadQuestFiles(list, ReadWholeFile, npcs, stop);
 			JoinTalks(npcs, quest_files);
-			files = {.npcs = std::move(npcs), .scripts = ReadScripts(list, readFile, stop), .quest_files = std::move(quest_files)};
+			ScriptSet scripts = ReadScripts(list, ReadWholeFile, stop);
+			files = {
+				.files = std::move(list),
+				.npcs = std::move(npcs),
+				.scripts = std::move(scripts),
+				.quest_files = std::move(quest_files),
+			};
 		}
 		if (stop.stop_requested()) {
 			return;
@@ -133,6 +139,7 @@ namespace rme::quest {
 			const std::scoped_lock lock(mutex_);
 			walks_.resize(book.quests.size());
 			findings_ = std::move(findings);
+			files_ = std::move(files->files);
 			book_ = std::move(made);
 		}
 		on_news_();

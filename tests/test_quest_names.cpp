@@ -20,7 +20,6 @@ namespace fs = std::filesystem;
 using namespace rme::quest;
 using namespace rme::quest::samples;
 using Catch::Matchers::ContainsSubstring;
-using SaveResult = QuestNames::SaveResult;
 
 namespace {
 

@@ -1,5 +1,7 @@
 #include "quest/quest_file.h"
 
+#include "support/quest_file_sample.h"
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
@@ -50,67 +52,10 @@ namespace {
 		return mistakesOf(text).empty();
 	}
 
-	const std::string EVERYTHING = R"(-- a comment
-return {
-	name = "The lost key",
-	numbers = { key = 50001, chest = 50002 },
-	uses = { other = 7 },
-	steps = {
-		{
-			name = "Talk",
-			npc = "Eleonore",
-			answers = {
-				{
-					words = { "parrot$", "chest$" },
-					after = "before",
-					needs = { key = { max = 1 }, chest = 2, other = { min = 3 } },
-					level = 8,
-					premium = true,
-					has = { { id = 100 } },
-					takes = { { id = 2970, key = 4711 } },
-					takes_money = 20,
-					gives = {
-						{ id = 2853, inside = { { id = 3031, count = 50 }, { id = 2874, fluid = "Wine" } } },
-						{ id = 3200, charges = 5, text = "read me" },
-					},
-					gives_money = 30,
-					says = { "One.", "Two." },
-					effect = 15,
-					sets = { key = 1, chest = 0 },
-					asks = "key found",
-				},
-				{ words = "yes$", says = "Bye.", ends = true, teleport = { 10, 20, 7 } },
-			},
-		},
-		{
-			name = "Tree",
-			use = { on = 6094, at = { 101, 100, 7 }, tool = 3452 },
-			needs = { key = 0 },
-			drops = { { id = 3004, at = { 102, 100, 7 } } },
-			says = "Something falls.",
-			otherwise = "Nothing.",
-		},
-		{ name = "Chest", chest = { item = 2472, at = { 100, 101, 7 } }, once = "chest", gives_money = 50 },
-		{ name = "Door", door = { item = 1642, at = { 99, 100, 7 } } },
-		{
-			name = "Barrier",
-			walk = { at = { 98, 100, 0 } },
-			teleport = { 110, 100, 7 },
-			otherwise = { says = "No.", teleport = { 99, 101, 7 } },
-		},
-		{ name = "Script", script = "scripts/rake.lua", needs = { other = 1 }, sets = { key = 2 } },
-	},
-	log = {
-		starts = { key = 1 },
-		missions = { { name = "The key", number = "key", texts = { [1] = "Find it.", [3] = "Done." } } },
-	},
-};
-)";
-
 } // namespace
 
 TEST_CASE("reads_every_field", "[quest]") {
-	const QuestFile quest = parsed(EVERYTHING);
+	const QuestFile quest = parsed(samples::EVERYTHING);
 	CHECK(quest.name == "The lost key");
 	REQUIRE(quest.numbers.size() == 2);
 	CHECK(quest.numbers[0].name == "key");
@@ -349,4 +294,76 @@ TEST_CASE("counts_characters", "[quest]") {
 	for (const std::string_view wrong : {"\xC3", "\x80", "\xC0\x80", "\xED\xA0\x80", "\xF5\x80\x80\x80", "\xE2\x82"}) {
 		CHECK_FALSE(CharacterCount(wrong));
 	}
+}
+
+TEST_CASE("keeps_the_comments_of_steps", "[quest]") {
+	const QuestFile quest = parsed(R"(return { name = "Q", numbers = { a = 1 },
+	steps = {
+		-- before the step
+		-- and a second line
+
+		{ -- behind the brace
+			-- and below it
+			name = "S",
+			npc = "X",
+			answers = {
+				-- before the answer
+				{ words = "a" },
+				{ -- lost on the way
+					words = "b",
+				},
+				{ words = "c" },
+			},
+		},
+	},
+	log = { starts = { a = 1 }, missions = {
+		-- the mission
+		{ name = "M", number = "a", texts = { [1] = "t" } },
+	} },
+})");
+	using Lines = std::vector<std::string>;
+	CHECK(quest.steps[0].comments == Lines{"-- before the step", "-- and a second line", "-- behind the brace", "-- and below it"});
+	const auto& answers = std::get<QuestTalk>(quest.steps[0].what).answers;
+	CHECK(answers[0].comments == Lines{"-- before the answer"});
+	CHECK(answers[1].comments == Lines{"-- lost on the way"});
+	CHECK(answers[2].comments.empty());
+	CHECK(quest.log->missions[0].comments == Lines{"-- the mission"});
+	CHECK(quest.lost_comments.empty());
+}
+
+TEST_CASE("names_comments_it_cannot_keep", "[quest]") {
+	const QuestFile quest = parsed(R"(return { -- 1
+	name = "Q",
+	steps = {
+		{ name = "S", npc = "X", answers = { { words = "a", -- 4
+			asks = "b" } } }, -- 5
+		--[[ 6 ]]
+		{ name = "T", npc = "X", answers = {} },
+		-- 8
+	},
+	-- 10
+	numbers = { a = 1 }
+}
+-- 13
+)");
+	CHECK(quest.lost_comments == std::vector<uint32_t>{1, 4, 5, 6, 8, 10, 13});
+	CHECK(quest.steps[1].comments.empty());
+}
+
+TEST_CASE("keeps_the_head", "[quest]") {
+	const QuestFile quest = parsed("\xEF\xBB\xBF-- one\r\n--[[ two ]]\r\n\r\nreturn { name = 'Q', steps = {} }");
+	CHECK(quest.head == "-- one\n--[[ two ]]\n\n");
+	CHECK(quest.lost_comments.empty());
+	CHECK(parsed("return { name = 'Q', steps = {} }").head.empty());
+}
+
+TEST_CASE("compares_without_lines", "[quest]") {
+	const QuestFile quest = parsed(samples::EVERYTHING);
+	std::string longer = samples::EVERYTHING;
+	for (size_t at = longer.find('{'); at != std::string::npos; at = longer.find('{', at + 2)) {
+		longer.insert(at + 1, "\n");
+	}
+	const QuestFile same = parsed(longer);
+	CHECK_FALSE(quest == same);
+	CHECK(WithoutLines(quest) == WithoutLines(same));
 }

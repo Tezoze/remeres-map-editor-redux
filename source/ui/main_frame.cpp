@@ -311,7 +311,11 @@ bool MainFrame::DoQuerySave(bool doclose) {
     if (!editor) {
         return true;
     }
-    return DoQuerySave(*editor, g_editors.GetCurrentMapTab(), doclose);
+	MapTab* map_tab = g_editors.GetCurrentMapTab();
+	if (map_tab && !map_tab->MayCloseQuestDialog()) {
+		return false;
+	}
+	return DoQuerySave(*editor, map_tab, doclose);
 }
 
 bool MainFrame::DoQuerySave(Editor& editor, MapTab* map_tab, bool doclose)

@@ -178,3 +178,19 @@ TEST_CASE("very_deep_table_is_an_error", "[lua]") {
 	const std::string deep = std::string(150, '{') + std::string(150, '}');
 	CHECK(std::holds_alternative<std::vector<LuaField>>(parsed(deep).data));
 }
+
+TEST_CASE("comments_are_found", "[lua]") {
+	const auto comments = ReadLuaComments("-- one\r\nreturn { a = '-- none', --[[ two\nlines ]] b = 1 } --[=[x]=]\n--[three");
+	REQUIRE(comments);
+	REQUIRE(comments->size() == 4);
+	CHECK((*comments)[0].text == "-- one");
+	CHECK_FALSE((*comments)[0].is_block);
+	CHECK((*comments)[1].text == "--[[ two\nlines ]]");
+	CHECK((*comments)[1].is_block);
+	CHECK((*comments)[1].place.line == 2);
+	CHECK((*comments)[2].is_block);
+	CHECK((*comments)[3].text == "--[three");
+	CHECK_FALSE((*comments)[3].is_block);
+	CHECK((*comments)[3].place.line == 4);
+	CHECK_FALSE(ReadLuaComments("--[[ x"));
+}

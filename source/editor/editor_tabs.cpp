@@ -76,6 +76,13 @@ void MapTabbook::OnNotebookPageClose(wxAuiNotebookEvent& evt) {
         .live_connected = liveTab && liveTab->IsConnected(),
     });
 
+	const bool closes_map_tab
+		= mapTab && (decision.action == TabCloseAction::AllowNativeClose || decision.action == TabCloseAction::CloseThroughManager);
+	if (closes_map_tab && !mapTab->MayCloseQuestDialog()) {
+		evt.Veto();
+		return;
+	}
+
     switch (decision.action) {
         case TabCloseAction::Ignore:
         case TabCloseAction::VetoAndLeaveOpen:

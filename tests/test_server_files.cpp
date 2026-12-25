@@ -212,3 +212,61 @@ TEST_CASE("notes_are_no_scripts", "[quest]") {
 	tree.write("npc/scripts/kevin.lua");
 	CHECK(names(ListServerFiles(tree.data, 772).npcs) == Names{"npc/scripts/kevin.lua"});
 }
+
+TEST_CASE("new_quest_file_gets_its_place", "[quest]") {
+	ServerFiles files;
+	for (const std::string name : {"quests/a.lua", "quests/own/key.lua", "quests/own.lua"}) {
+		files.quests.push_back({.path = name, .relative = name, .layer = 0});
+	}
+	AddQuestFile(files, {.path = "new", .relative = "quests/own/lamp.lua", .layer = 860});
+	CHECK(names(files.quests) == Names{"quests/a.lua", "quests/own/key.lua", "quests/own/lamp.lua", "quests/own.lua"});
+	AddQuestFile(files, {.path = "other", .relative = "quests/a.lua", .layer = 860});
+	CHECK(files.quests.size() == 4);
+	CHECK(files.quests[0].path == "other");
+	AddQuestFile(files, {.path = "last", .relative = "quests/z.lua", .layer = 0});
+	CHECK(files.quests.back().path == "last");
+}
+
+TEST_CASE("all_quest_files_of_all_versions", "[quest]") {
+	const ServerTree tree;
+	for (const char* name :
+		 {"quests/a.lua",
+		  "versions/860/quests/a.lua",
+		  "versions/800/quests/own/b.lua",
+		  "versions/860/npc/scripts/x.lua",
+		  "versions/old/quests/c.lua"}) {
+		tree.write(name);
+	}
+	const std::vector<ServerFile> all = AllQuestFiles(tree.data);
+	CHECK(names(all) == Names{"quests/a.lua", "quests/own/b.lua", "quests/a.lua"});
+	CHECK(all[1].layer == 800);
+	CHECK(all[2].layer == 860);
+	CHECK(AllQuestFiles(tree.data / "none").empty());
+	CHECK(LayersOf(772) == std::vector<uint32_t>{0});
+	CHECK(LayersOf(860) == std::vector<uint32_t>{0, 800, 860});
+}
+
+TEST_CASE("new_file_goes_in_a_folder_that_exists", "[quest]") {
+	const ServerTree tree;
+	CHECK(ExistingLayersOf(tree.data, 860) == std::vector<uint32_t>{0});
+	tree.write("versions/860/quests/a.lua");
+	CHECK(ExistingLayersOf(tree.data, 860) == std::vector<uint32_t>{0, 860});
+	CHECK(ExistingLayersOf(tree.data / "none", 860).empty());
+}
+
+TEST_CASE("other_versions_are_named", "[quest]") {
+	const ServerTree tree;
+	const auto others = [&](const std::string& relative, uint32_t layer, uint32_t version) {
+		return OtherVersionsOf(tree.data, {.path = {}, .relative = relative, .layer = layer}, version);
+	};
+	using Versions = std::vector<uint32_t>;
+	// Nothing is saved yet.
+	CHECK(others("quests/a.lua", 0, 860) == Versions{740, 772, 800});
+	CHECK(others("quests/a.lua", 860, 860).empty());
+	CHECK(others("quests/a.lua", 800, 800) == Versions{860});
+	tree.write("versions/860/quests/a.lua");
+	CHECK(others("quests/a.lua", 0, 772) == Versions{740, 800});
+	tree.write("versions/800/removed.txt", "quests/\n");
+	CHECK(others("quests/a.lua", 0, 772) == Versions{740});
+	CHECK(others("quests/b.lua", 0, 772) == Versions{740});
+}

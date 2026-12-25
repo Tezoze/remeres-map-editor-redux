@@ -20,13 +20,7 @@ namespace rme::quest {
 		constexpr size_t MAX_DEPTH = 32;
 		/// Bags in bags.
 		constexpr int MAX_BAGS = 8;
-		// What the 8.60 client shows. It cuts off the rest without a word.
-		constexpr size_t LONGEST_LOG_NAME = 49;
-		constexpr size_t LONGEST_LOG_TEXT = 199;
-		/// The server adds this to the name of a mission.
-		constexpr size_t LONGEST_MISSION_NAME = LONGEST_LOG_NAME - std::string_view(" (completed)").size();
 		constexpr size_t MOST_MISSIONS = 60;
-		constexpr size_t LONGEST_PLACE_TEXT = 255;
 		constexpr int64_t LARGEST_ID = std::numeric_limits<uint16_t>::max();
 		constexpr int64_t LARGEST_VALUE = std::numeric_limits<int32_t>::max();
 		constexpr int64_t MOST_OF_AN_ITEM = 500;
@@ -131,8 +125,14 @@ namespace rme::quest {
 			return std::nullopt;
 		}
 
+		struct RootTable {
+			LuaValue value;
+			/// Where the word `return` begins.
+			uint32_t begin = 0;
+		};
+
 		/// The table of `return { ... }`.
-		std::expected<LuaValue, ReadError> readTable(std::string_view text) {
+		std::expected<RootTable, ReadError> readTable(std::string_view text) {
 			const auto mistake = [](std::string message, uint32_t line) {
 				return std::unexpected(ReadError{.message = std::move(message), .line = line});
 			};
@@ -157,7 +157,7 @@ namespace rme::quest {
 			}
 			auto table = ReadLuaValue(*tokens, at, text);
 			if (!table) {
-				return table;
+				return std::unexpected(std::move(table.error()));
 			}
 			at += Follows(*tokens, at, {";"}) ? 1 : 0;
 			if (auto strange = strangeValue(*table, 0)) {
@@ -166,8 +166,72 @@ namespace rme::quest {
 			if ((*tokens)[at].kind != LuaToken::Kind::End) {
 				return mistake("nothing may follow after the table", (*tokens)[at].place.line);
 			}
-			return table;
+			return RootTable{.value = std::move(*table), .begin = tokens->front().place.begin};
 		}
+
+		/// Gives the comments of a file to the tables they belong to.
+		class CommentKeeper {
+		public:
+			CommentKeeper(std::string_view source, std::vector<LuaComment> comments) : source_(source), comments_(std::move(comments)) {}
+
+			/// Those on the lines before the table, then those between its brace and its first field.
+			std::vector<std::string> take(const SourcePlace& table) {
+				const auto after
+					= std::ranges::lower_bound(comments_, table.begin, {}, [](const LuaComment& one) { return one.place.begin; });
+				auto first = after;
+				uint32_t next = table.begin;
+				while (first != comments_.begin() && isOwnLine(*std::prev(first)) && isBlank(std::prev(first)->place.end, next)) {
+					--first;
+					next = first->place.begin;
+				}
+				auto last = after;
+				next = table.begin + 1;
+				while (last != comments_.end() && !last->is_block && isBlank(next, last->place.begin)) {
+					next = last->place.end;
+					++last;
+				}
+				std::vector<std::string> taken;
+				for (const LuaComment& comment : std::ranges::subrange(first, last)) {
+					taken.push_back(comment.text);
+				}
+				comments_.erase(first, last);
+				return taken;
+			}
+
+			/// Everything before `end`.
+			std::string takeHead(uint32_t end) {
+				std::erase_if(comments_, [end](const LuaComment& comment) { return comment.place.begin < end; });
+				std::string head(source_.substr(0, end));
+				if (head.starts_with("\xEF\xBB\xBF")) {
+					head.erase(0, 3);
+				}
+				std::erase(head, '\r');
+				return head;
+			}
+
+			/// The lines of those that nobody took.
+			[[nodiscard]] std::vector<uint32_t> left() const {
+				std::vector<uint32_t> lines;
+				for (const LuaComment& comment : comments_) {
+					lines.push_back(comment.place.line);
+				}
+				return lines;
+			}
+
+		private:
+			std::string_view source_;
+			/// In the order of the file.
+			std::vector<LuaComment> comments_;
+
+			[[nodiscard]] bool isBlank(uint32_t begin, uint32_t end) const {
+				return trimmed(source_.substr(begin, end - begin)).empty();
+			}
+			[[nodiscard]] bool isOwnLine(const LuaComment& comment) const {
+				const size_t line_end = source_.substr(0, comment.place.begin).find_last_of("\r\n");
+				return !comment.is_block
+					&& isBlank(line_end == std::string_view::npos ? 0 : static_cast<uint32_t>(line_end), comment.place.begin);
+			}
+		};
 
 		std::string_view kindOf(const LuaValue& value) {
 			return std::holds_alternative<Fields>(value.data)     ? "a table"
@@ -200,8 +264,13 @@ namespace rme::quest {
 		/// Turns a plain table into a quest and notes every mistake on the way.
 		class QuestReader {
 		public:
-			std::expected<QuestFile, std::vector<ReadError>> read(const LuaValue& root) {
-				QuestFile quest = readQuest(root);
+			explicit QuestReader(CommentKeeper comments) : comments_(std::move(comments)) {}
+
+			std::expected<QuestFile, std::vector<ReadError>> read(const RootTable& root) {
+				std::string head = comments_.takeHead(root.begin);
+				QuestFile quest = readQuest(root.value);
+				quest.head = std::move(head);
+				quest.lost_comments = comments_.left();
 				if (!mistakes_.empty()) {
 					return std::unexpected(std::move(mistakes_));
 				}
@@ -209,6 +278,7 @@ namespace rme::quest {
 			}
 
 		private:
+			CommentKeeper comments_;
 			std::vector<ReadError> mistakes_;
 			/// Of the step that is read.
 			std::string step_;
@@ -474,6 +544,7 @@ namespace rme::quest {
 			QuestMission readMission(const LuaValue& value) {
 				QuestMission mission;
 				mission.line = value.place.line;
+				mission.comments = comments_.take(value.place);
 				auto fields = fieldsOf(value, "missions");
 				if (!fields) {
 					return mission;
@@ -530,6 +601,7 @@ namespace rme::quest {
 				}
 				QuestStep step;
 				step.line = value.place.line;
+				step.comments = comments_.take(value.place);
 				step.name = textOf(needed(*fields, "name"), "name").value_or("");
 				step_ = step.name;
 				std::string_view kind;
@@ -584,6 +656,7 @@ namespace rme::quest {
 				}
 				QuestAnswer answer;
 				answer.line = value.place.line;
+				answer.comments = comments_.take(value.place);
 				answer.words = textsOf(needed(*fields, "words"), "words");
 				answer.after = textOf(fields->take("after"), "after");
 				answer.asks_question = textOf(fields->take("asks"), "asks");
@@ -664,7 +737,7 @@ namespace rme::quest {
 			std::optional<std::string> shortText(const LuaValue* value, std::string_view name) {
 				auto text = textOf(value, name);
 				if (text) {
-					checkLength(*value, *text, LONGEST_PLACE_TEXT);
+					checkLength(*value, *text, LONGEST_SPOKEN_TEXT);
 				}
 				return text;
 			}
@@ -811,6 +884,23 @@ namespace rme::quest {
 			}
 		};
 
+		void forgetLines(std::vector<QuestItem>& items) {
+			for (QuestItem& item : items) {
+				item.line = 0;
+				forgetLines(item.inside);
+			}
+		}
+
+		void forgetLines(QuestAsks& asks, QuestDoes& does) {
+			forgetLines(asks.has);
+			forgetLines(does.takes);
+			forgetLines(does.gives);
+			for (QuestDrop& drop : does.drops) {
+				drop.item.line = 0;
+				forgetLines(drop.item.inside);
+			}
+		}
+
 	} // namespace
 
 	std::expected<QuestFile, std::vector<ReadError>> ReadQuestFile(std::string_view text) {
@@ -818,7 +908,39 @@ namespace rme::quest {
 		if (!table) {
 			return std::unexpected(std::vector{std::move(table.error())});
 		}
-		return QuestReader().read(*table);
+		auto comments = ReadLuaComments(text);
+		if (!comments) {
+			return std::unexpected(std::vector{std::move(comments.error())});
+		}
+		return QuestReader(CommentKeeper(text, std::move(*comments))).read(*table);
+	}
+
+	QuestFile WithoutLines(QuestFile quest) {
+		quest.file = 0;
+		quest.lost_comments.clear();
+		for (std::vector<QuestNumber>* numbers : {&quest.numbers, &quest.uses}) {
+			for (QuestNumber& number : *numbers) {
+				number.line = 0;
+			}
+		}
+		for (QuestStep& step : quest.steps) {
+			step.line = 0;
+			if (auto* talk = std::get_if<QuestTalk>(&step.what)) {
+				for (QuestAnswer& answer : talk->answers) {
+					answer.line = 0;
+					forgetLines(answer.asks, answer.does);
+				}
+			} else if (auto* place = std::get_if<PlaceStep>(&step.what)) {
+				forgetLines(place->asks, place->does);
+			}
+		}
+		if (quest.log) {
+			quest.log->line = 0;
+			for (QuestMission& mission : quest.log->missions) {
+				mission.line = 0;
+			}
+		}
+		return quest;
 	}
 
 	std::optional<size_t> CharacterCount(std::string_view text) {

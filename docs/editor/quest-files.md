@@ -1,7 +1,7 @@
 # Quest Files in the Editor
 
 ## 1. Pattern & Key Files
-A quest file is a Lua table of a TFS-RUST server that holds one whole quest. The editor reads it as text and shows, checks and plays it. The format is `docs/QUEST_FILES.md` in the server. All in `source/quest/`:
+A quest file is a Lua table of a TFS-RUST server that holds one whole quest. The editor reads it as text and shows, checks and plays it. How it writes them: [writing quest files](quest-files-writing.md). The format is `docs/QUEST_FILES.md` in the server. All in `source/quest/`:
 - `quest_file.h`: one file to typed data, or its mistakes. `quest_file_set.h`: all files of a version, compared with the NPCs and with each other.
 - `quest_talk.h`: `JoinTalks` puts the answers before the rules of the NPC, as the server does.
 - `quest_file_steps.h`: what a file means for steps, quests, doors and scripts. `quest_file_words.h`: what only a file knows about a step.

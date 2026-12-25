@@ -7,6 +7,7 @@
 
 #include "editor/persistence/save_guard.h"
 #include "quest/quest_graph.h"
+#include "quest/whole_file.h"
 
 #include <cstdint>
 #include <expected>
@@ -47,12 +48,6 @@ namespace rme::quest {
 		/// Says which door the chest is behind. Without a door it takes back what was said before.
 		void linkDoor(std::string_view map_file_name, const Position& chest, std::optional<Position> door);
 
-		enum class SaveResult : uint8_t {
-			Saved,
-			/// The file is not the one that was read or written last. Nothing was written.
-			ChangedByOthers,
-			Failed,
-		};
 		[[nodiscard]] SaveResult save(bool overwrite_changes = false);
 
 	private:

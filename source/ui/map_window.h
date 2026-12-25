@@ -125,6 +125,8 @@ public:
 
 	void ShowQuestDialog();
 	void CloseQuestDialog();
+	/// Asks about unsaved changes to a quest file. False when the map must stay open.
+	[[nodiscard]] bool MayCloseQuestDialog();
 	void DetachQuestDialog();
 	void ForgetQuestDialog();
 

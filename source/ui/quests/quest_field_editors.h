@@ -1,0 +1,104 @@
+//////////////////////////////////////////////////////////////////////
+// This file is part of Remere's Map Editor
+//////////////////////////////////////////////////////////////////////
+
+#ifndef RME_UI_QUESTS_QUEST_FIELD_EDITORS_H_
+#define RME_UI_QUESTS_QUEST_FIELD_EDITORS_H_
+
+#include "quest/quest_form.h"
+
+#include <wx/wx.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+enum class FieldChange : uint8_t {
+	Typing,
+	Done,
+	/// The field must be made again to show it.
+	Redraw,
+	/// So too, and the user goes on in the last row.
+	Added,
+};
+
+/// What the fields offer to choose from. A function may be missing.
+struct FieldContext {
+	std::vector<rme::quest::QuestNumber> numbers;
+	std::vector<std::string> npcs;
+	std::vector<std::string> questions;
+	/// The middle of the map view.
+	std::function<std::optional<Position>()> ask_place;
+	/// The items at the place of the step.
+	std::function<std::vector<uint32_t>()> look;
+	std::function<void(const Position&)> jump;
+};
+
+/// The controls for one field of a quest, whatever its type is.
+class QuestFieldEditor : public wxPanel {
+public:
+	using OnChange = std::function<void(const rme::quest::FieldValue& value, FieldChange change)>;
+
+	QuestFieldEditor(wxWindow* parent, const rme::quest::FormField& field, const FieldContext& context, OnChange on_change);
+
+	/// Takes over what was typed and is not finished. This also happens when a control loses the focus.
+	void Commit();
+
+private:
+	rme::quest::FieldValue value_;
+	FieldContext context_;
+	OnChange on_change_;
+	std::vector<std::function<void()>> commits_;
+	/// The rows no longer fit the value, until the field is made again.
+	bool outdated_ = false;
+
+	void tell(FieldChange change);
+	void addCommit(wxWindow* control, std::function<void()> commit);
+
+	// Each fills its part of the panel.
+	void build(const std::string& text, const rme::quest::FormField& field);
+	void build(const std::vector<std::string>& texts, const rme::quest::FormField& field);
+	void build(const std::optional<int64_t>& number, const rme::quest::FormField& field);
+	void build(const bool& is_on, const rme::quest::FormField& field);
+	void build(const std::optional<Position>& at, const rme::quest::FormField& field);
+	void build(const rme::quest::NumberName& number, const rme::quest::FormField& field);
+	void build(const rme::quest::ItemId& item, const rme::quest::FormField& field);
+	void build(const rme::quest::Question& question, const rme::quest::FormField& field);
+	void build(const std::vector<rme::quest::QuestNeed>& needs, const rme::quest::FormField& field);
+	void build(const std::vector<rme::quest::QuestNumberValue>& values, const rme::quest::FormField& field);
+	void build(const std::vector<rme::quest::QuestItem>& items, const rme::quest::FormField& field);
+	void build(const std::vector<rme::quest::QuestDrop>& drops, const rme::quest::FormField& field);
+	void build(const std::map<int64_t, std::string>& texts, const rme::quest::FormField& field);
+
+	wxBoxSizer* addRow();
+	void addLabel(wxSizer* row, const wxString& label);
+	/// `when_finished`: not while the user types. Only for a field that is one text.
+	void addText(wxSizer* row, const std::string& text, size_t longest, bool when_finished, std::function<void(std::string)> set);
+	/// An empty text is no number. `when_finished`: not while the user types, and the field is shown again.
+	void addNumber(
+		wxSizer* row,
+		std::optional<int64_t> number,
+		const wxString& hint,
+		int64_t largest,
+		bool when_finished,
+		std::function<void(std::optional<int64_t>)> set
+	);
+	void addNumberName(wxSizer* row, std::optional<uint32_t> number, std::function<void(uint32_t)> set);
+	void addItem(wxSizer* row, uint32_t item, std::function<void(uint32_t)> set);
+	/// `item` finds the item in the value.
+	void addItemWithCount(wxSizer* row, const std::function<rme::quest::QuestItem&()>& item);
+	void addPlace(wxSizer* row, const Position& at, std::function<void(const Position&)> set);
+	void addButton(wxSizer* row, const wxString& label, const wxString& tooltip, std::function<void()> action);
+	void addRemover(wxSizer* row, std::function<void()> remove);
+	/// The button under the rows.
+	void addAdder(const wxString& label, bool enabled, std::function<void()> add);
+
+	[[nodiscard]] Position newPlace() const;
+	void chooseFromTile(const std::function<void(uint32_t)>& set);
+};
+
+#endif // RME_UI_QUESTS_QUEST_FIELD_EDITORS_H_

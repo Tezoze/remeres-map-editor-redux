@@ -165,11 +165,17 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_dialogue.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_links.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_checks.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_draft.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_draft_checks.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_edits.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_file.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_file_set.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_file_steps.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_file_store.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_file_words.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_file_writer.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_flow.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_form.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_graph.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_loader.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_moves.h
@@ -184,6 +190,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_words.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/script_condition.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/server_files.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/whole_file.h
     ${CMAKE_CURRENT_LIST_DIR}/io/xml_file_loader.h
     ${CMAKE_CURRENT_LIST_DIR}/io/otbm/item_serialization_otbm.h
     ${CMAKE_CURRENT_LIST_DIR}/io/otbm/header_serialization_otbm.h
@@ -405,8 +412,11 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/goto_position_dialog.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/remove_unreachable_dialog.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/spawn_validator_window.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_edit_dialog.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_field_editors.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_findings_dialog.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_flow_canvas.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_numbers_panel.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_play_bar.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_step_panel.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_window.h
@@ -750,11 +760,17 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_dialogue.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_links.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_checks.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_draft.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_draft_checks.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_edits.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_file.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_file_set.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_file_steps.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_file_store.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_file_words.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_file_writer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_flow.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_form.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_graph.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_loader.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_moves.cpp
@@ -768,6 +784,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_words.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/script_condition.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/server_files.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/whole_file.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/xml_file_loader.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/otbm/item_serialization_otbm.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/otbm/header_serialization_otbm.cpp
@@ -933,8 +950,11 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/goto_position_dialog.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/remove_unreachable_dialog.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/spawn_validator_window.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_edit_dialog.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_field_editors.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_findings_dialog.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_flow_canvas.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_numbers_panel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_play_bar.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_step_panel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/quests/quest_window.cpp

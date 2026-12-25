@@ -85,6 +85,17 @@ namespace rme::quest {
 
 	[[nodiscard]] ServerFiles ListServerFiles(const std::filesystem::path& root, uint32_t version);
 
+	/// Puts a quest file where the server would read it, or in the place of the one with the same `relative`.
+	void AddQuestFile(ServerFiles& files, ServerFile file);
+	/// The quest files in the folders of all versions, whether another one replaces them or not.
+	[[nodiscard]] std::vector<ServerFile> AllQuestFiles(const std::filesystem::path& root);
+	/// The version folders that a version reads, from the bottom up. 0 is the data folder itself.
+	[[nodiscard]] std::vector<uint32_t> LayersOf(uint32_t version);
+	/// Those of them that the server has a folder for.
+	[[nodiscard]] std::vector<uint32_t> ExistingLayersOf(const std::filesystem::path& root, uint32_t version);
+	/// The other versions of VersionChoices that read this file, or would once it is there.
+	[[nodiscard]] std::vector<uint32_t> OtherVersionsOf(const std::filesystem::path& root, const ServerFile& file, uint32_t version);
+
 	/// The version a config.lua asks for: mechanicsVersion if set, else clientVersion, else 1098 as in the server.
 	[[nodiscard]] uint32_t ConfiguredVersion(std::string_view config_lua);
 

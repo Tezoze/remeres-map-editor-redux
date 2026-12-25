@@ -334,6 +334,10 @@ bool EditorManager::CloseAllEditors() {
 		if (!mapTab) {
 			continue;
 		}
+		if (!mapTab->MayCloseQuestDialog()) {
+			spdlog::info("EditorManager::CloseAllEditors - Cancelled by user");
+			return false;
+		}
 		Editor* editor = mapTab->GetEditor();
 		if (!editor || !visited_editors.insert(editor).second) {
 			continue;

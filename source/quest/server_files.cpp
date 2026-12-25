@@ -5,11 +5,10 @@
 #include "quest/server_files.h"
 
 #include "io/tfs_rust_data.h"
+#include "quest/whole_file.h"
 
 #include <algorithm>
 #include <charconv>
-#include <fstream>
-#include <iterator>
 #include <ranges>
 #include <system_error>
 #include <utility>
@@ -56,11 +55,6 @@ namespace rme::quest {
 			return std::string(text.begin(), text.end());
 		}
 
-		std::string readWhole(const fs::path& path) {
-			std::ifstream in(path, std::ios::binary);
-			return std::string(std::istreambuf_iterator<char>(in), {});
-		}
-
 		std::string_view trimmed(std::string_view text) {
 			static constexpr std::string_view BLANK = " \t\r\n";
 			const size_t begin = text.find_first_not_of(BLANK);
@@ -69,7 +63,7 @@ namespace rme::quest {
 
 		std::vector<std::string> readRemoved(const fs::path& file) {
 			std::vector<std::string> removed;
-			const std::string text = readWhole(file);
+			const std::string text = ReadWholeFile(file).value_or("");
 			std::string_view rest = text;
 			if (rest.starts_with("\xEF\xBB\xBF")) {
 				rest.remove_prefix(3);
@@ -143,6 +137,11 @@ namespace rme::quest {
 			return list;
 		}
 
+		/// Folder by folder: "own/key.lua" comes before "own.lua".
+		fs::path questOrder(const ServerFile& file) {
+			return file.relative;
+		}
+
 		std::optional<uint32_t> assignedNumber(std::span<const LuaToken> tokens, std::string_view name) {
 			std::optional<uint32_t> number;
 			for (size_t i = 0; i + 2 < tokens.size(); ++i) {
@@ -168,14 +167,76 @@ namespace rme::quest {
 		files.npcs = listOf(filesIn(layers, std::span(&NPC_FOLDER, 1)));
 		files.scripts = listOf(filesIn(layers, SCRIPT_FOLDERS));
 		files.quests = listOf(filesIn(layers, std::span(&QUEST_FOLDER, 1)));
-		// Folder by folder: "own/key.lua" comes before "own.lua".
-		std::ranges::sort(files.quests, {}, [](const ServerFile& file) { return fs::path(file.relative); });
+		std::ranges::sort(files.quests, {}, questOrder);
 		for (ServerFile& file : listOf(filesIn(layers, std::span(&CATALOG_FOLDER, 1)))) {
 			std::string name = utf8(file.path.stem());
 			std::ranges::replace(name, '_', '-');
 			files.catalogs.insert_or_assign(std::move(name), std::move(file));
 		}
 		return files;
+	}
+
+	void AddQuestFile(ServerFiles& files, ServerFile file) {
+		const auto place = std::ranges::lower_bound(files.quests, questOrder(file), {}, questOrder);
+		if (place != files.quests.end() && place->relative == file.relative) {
+			*place = std::move(file);
+		} else {
+			files.quests.insert(place, std::move(file));
+		}
+	}
+
+	std::vector<ServerFile> AllQuestFiles(const fs::path& root) {
+		std::vector<Layer> layers{{.path = root, .version = 0, .removed = {}}};
+		std::error_code ec;
+		for (fs::directory_iterator entry(root / "versions", ec), end; !ec && entry != end; entry.increment(ec)) {
+			const std::string name = utf8(entry->path().filename());
+			uint32_t version = 0;
+			if (std::from_chars(name.data(), name.data() + name.size(), version).ptr == name.data() + name.size() && version > 0) {
+				layers.push_back({.path = entry->path(), .version = version, .removed = {}});
+			}
+		}
+		std::ranges::sort(layers, {}, &Layer::version);
+		std::vector<ServerFile> all;
+		for (const Layer& layer : layers) {
+			all.append_range(listOf(filesIn(std::span(&layer, 1), std::span(&QUEST_FOLDER, 1))));
+		}
+		return all;
+	}
+
+	std::vector<uint32_t> LayersOf(uint32_t version) {
+		std::vector<uint32_t> layers{0};
+		layers.append_range(tfs_rust::VersionChain(version));
+		return layers;
+	}
+
+	std::vector<uint32_t> ExistingLayersOf(const fs::path& root, uint32_t version) {
+		std::vector<uint32_t> layers;
+		for (const Layer& layer : layersOf(root, version)) {
+			if (std::error_code ec; fs::is_directory(layer.path, ec)) {
+				layers.push_back(layer.version);
+			}
+		}
+		return layers;
+	}
+
+	std::vector<uint32_t> OtherVersionsOf(const fs::path& root, const ServerFile& file, uint32_t version) {
+		std::vector<uint32_t> others;
+		for (const VersionChoice& choice : VersionChoices()) {
+			bool reads = false;
+			for (const Layer& layer : layersOf(root, choice.version)) {
+				const auto takes_away = [&](const std::string& removed) { return isRemoved(file.relative, removed); };
+				std::error_code ec;
+				if (layer.version == file.layer) {
+					reads = true;
+				} else if (std::ranges::any_of(layer.removed, takes_away) || fs::exists(layer.path / file.relative, ec)) {
+					reads = false;
+				}
+			}
+			if (reads && choice.version != version) {
+				others.push_back(choice.version);
+			}
+		}
+		return others;
 	}
 
 	uint32_t ConfiguredVersion(std::string_view config_lua) {
@@ -199,7 +260,7 @@ namespace rme::quest {
 	}
 
 	uint32_t StartVersion(const fs::path& root) {
-		const uint32_t version = ConfiguredVersion(readWhole(root.parent_path() / "config.lua"));
+		const uint32_t version = ConfiguredVersion(ReadWholeFile(root.parent_path() / "config.lua").value_or(""));
 		return std::ranges::contains(VersionChoices(), version, &VersionChoice::version) ? version : 772;
 	}
 

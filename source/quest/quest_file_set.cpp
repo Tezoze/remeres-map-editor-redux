@@ -21,8 +21,6 @@ namespace rme::quest {
 
 	namespace {
 
-		/// The server drops a longer line without a word.
-		constexpr size_t LONGEST_LINE = 255;
 		/// The longest name of a player.
 		constexpr size_t LONGEST_NAME = 30;
 		constexpr size_t LONGEST_TIME = std::string_view("12:00 am").size();
@@ -52,10 +50,10 @@ namespace rme::quest {
 				}
 				length += at + 1 == text.size() ? 0 : (kind == 'N' ? LONGEST_NAME : LONGEST_TIME) - 2;
 			}
-			if (length <= LONGEST_LINE) {
+			if (length <= LONGEST_SPOKEN_TEXT) {
 				return std::nullopt;
 			}
-			return std::format("a text can have {} characters, at most {} are said; make two of it", length, LONGEST_LINE);
+			return std::format("a text can have {} characters, at most {} are said; make two of it", length, LONGEST_SPOKEN_TEXT);
 		}
 
 		/// Whether one object can be meant by both.
@@ -472,6 +470,24 @@ namespace rme::quest {
 		return std::filesystem::path(script.file).lexically_normal().generic_string();
 	}
 
+	NpcSet FirstRules(const NpcSet& npcs) {
+		NpcSet first;
+		first.files = npcs.files;
+		first.problems = npcs.problems;
+		for (const NpcScript& npc : npcs.npcs) {
+			const auto own = std::ranges::find_if(npc.rules, [](const NpcRule& rule) { return !rule.of_file; });
+			first.npcs.push_back({
+				.name = npc.name,
+				.file = npc.file,
+				.has_dialogue = npc.has_dialogue,
+				.rules = own == npc.rules.end() ? std::vector<NpcRule>() : std::vector{*own},
+				.catalogs = {},
+				.unreadable = npc.unreadable,
+			});
+		}
+		return first;
+	}
+
 	QuestFileSet ReadQuestFiles(const ServerFiles& files, const ReadFile& read, const NpcSet& npcs, std::stop_token stop) {
 		QuestFileSet set;
 		set.files = files.quests;
@@ -479,7 +495,7 @@ namespace rme::quest {
 			auto quest = readOne(set.files[file], read, npcs, set.quests);
 			if (!quest) {
 				for (ReadError& mistake : quest.error()) {
-					mistake.message += ". This quest is left out.";
+					mistake.message += LEFT_OUT;
 					set.problems.push_back({.file = file, .error = std::move(mistake)});
 				}
 				continue;

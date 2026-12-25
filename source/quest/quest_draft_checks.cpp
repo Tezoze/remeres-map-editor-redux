@@ -1,0 +1,183 @@
+//////////////////////////////////////////////////////////////////////
+// This file is part of Remere's Map Editor
+//////////////////////////////////////////////////////////////////////
+
+#include "quest/quest_draft_checks.h"
+
+#include <algorithm>
+#include <format>
+#include <utility>
+
+namespace fs = std::filesystem;
+
+namespace rme::quest {
+
+	namespace {
+
+		// The server keeps these for the owner, see its docs/OWN_CONTENT.md.
+		constexpr uint32_t FIRST_OWN_NUMBER = 50000;
+		constexpr uint32_t LAST_OWN_NUMBER = 59999;
+
+		/// "The lost key" becomes "the_lost_key". Empty when nothing is left.
+		std::string fileNameOf(std::string_view name) {
+			static constexpr std::pair<std::string_view, std::string_view> SPELLED[] = {
+				{"\xC3\xA4", "ae"},
+				{"\xC3\x84", "ae"},
+				{"\xC3\xB6", "oe"},
+				{"\xC3\x96", "oe"},
+				{"\xC3\xBC", "ue"},
+				{"\xC3\x9C", "ue"},
+				{"\xC3\x9F", "ss"},
+				{"'", ""},
+			};
+			std::string file;
+			while (!name.empty()) {
+				const auto spelled = std::ranges::find_if(SPELLED, [&](const auto& one) { return name.starts_with(one.first); });
+				if (spelled != std::end(SPELLED)) {
+					file += spelled->second;
+					name.remove_prefix(spelled->first.size());
+					continue;
+				}
+				const char c = name.front();
+				if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+					file += c;
+				} else if (c >= 'A' && c <= 'Z') {
+					file += static_cast<char>(c - 'A' + 'a');
+				} else if (!file.empty() && !file.ends_with('_')) {
+					file += '_';
+				}
+				name.remove_prefix(1);
+			}
+			if (file.ends_with('_')) {
+				file.pop_back();
+			}
+			return file;
+		}
+
+		/// Also of a file with a mistake, so every whole number counts.
+		void addNumbersIn(std::string_view text, std::set<uint32_t>& numbers) {
+			const auto tokens = ReadLuaTokens(text);
+			for (const LuaToken& token : tokens ? *tokens : std::vector<LuaToken>()) {
+				if (const auto number = IntegerOf(token); number && *number >= FIRST_OWN_NUMBER && *number <= LAST_OWN_NUMBER) {
+					numbers.insert(static_cast<uint32_t>(*number));
+				}
+			}
+		}
+
+		/// All quest files as they would be with this text in one of them.
+		QuestFileSet readWith(const DraftSource& source, const ServerFile& file, const std::string& text) {
+			ServerFiles files = source.files;
+			AddQuestFile(files, file);
+			const ReadFile read = [&](const fs::path& path) { return path == file.path ? std::optional(text) : source.read(path); };
+			return ReadQuestFiles(files, read, source.npcs, {});
+		}
+
+	} // namespace
+
+	DraftSource MakeDraftSource(const fs::path& root, ServerFiles files, const QuestBook& book, ReadFile read) {
+		DraftSource source{
+			.root = root,
+			.files = std::move(files),
+			.all_quests = AllQuestFiles(root),
+			.npcs = FirstRules(book.npcs),
+			.used_numbers = {},
+			.left_out = {},
+			.read = std::move(read),
+		};
+		std::set<uint32_t>& used = source.used_numbers;
+		for (const Quest& quest : book.quests) {
+			used.insert(quest.numbers.begin(), quest.numbers.end());
+		}
+		for (const Step& step : book.steps) {
+			for (const auto& [number, value] : step.sets) {
+				used.insert(number);
+			}
+		}
+		for (const QuestPlaces::Door& door : book.places.doors) {
+			used.insert(door.number);
+		}
+		for (const std::vector<UnreadSet>* sets : {&book.npcs.unread_sets, &book.scripts.unread_sets}) {
+			for (const UnreadSet& set : *sets) {
+				used.insert(set.number);
+			}
+		}
+		for (const FileProblem& problem : book.quest_files.problems) {
+			source.left_out.insert(book.quest_files.files[problem.file].relative);
+		}
+		return source;
+	}
+
+	std::vector<DraftMessage> CheckDraft(const DraftSource& source, const ServerFile& file, const QuestFile& quest) {
+		const WrittenQuest written = WriteQuestFile(quest);
+		const QuestFileSet set = readWith(source, file, written.text);
+
+		std::vector<DraftMessage> messages;
+		std::set<std::string> others = source.left_out;
+		for (const auto& [index, error] : set.problems) {
+			const std::string text = error.message.substr(0, error.message.rfind(LEFT_OUT));
+			const std::string& relative = set.files[index].relative;
+			if (relative == file.relative) {
+				messages.push_back({.text = text, .at = NodeAt(written, error.line), .stops = true});
+			} else if (others.insert(relative).second) {
+				messages.push_back({.text = std::format("{} would be left out: {}", relative, text), .at = {}, .stops = true});
+			}
+		}
+		for (const QuestFileNote& note : set.notes) {
+			if (set.files[note.file].relative == file.relative) {
+				messages.push_back({
+					.text = note.step.empty() ? note.text : std::format("step \"{}\": {}", note.step, note.text),
+					.at = NodeAt(written, note.line),
+					.stops = false,
+				});
+			}
+		}
+		return messages;
+	}
+
+	void MarkDraftSaved(DraftSource& source, const ServerFile& file, const QuestFile& quest) {
+		const QuestFileSet set = readWith(source, file, WriteQuestFile(quest).text);
+		source.left_out.clear();
+		for (const FileProblem& problem : set.problems) {
+			source.left_out.insert(set.files[problem.file].relative);
+		}
+	}
+
+	std::optional<uint32_t> FreeNumber(const DraftSource& source, const QuestFile& draft) {
+		std::set<uint32_t> used = source.used_numbers;
+		for (const std::vector<QuestNumber>* numbers : {&draft.numbers, &draft.uses}) {
+			for (const QuestNumber& number : *numbers) {
+				used.insert(number.number);
+			}
+		}
+		for (const ServerFile& file : source.all_quests) {
+			addNumbersIn(source.read(file.path).value_or(""), used);
+		}
+		for (uint32_t number = FIRST_OWN_NUMBER; number <= LAST_OWN_NUMBER; ++number) {
+			if (!used.contains(number)) {
+				return number;
+			}
+		}
+		return std::nullopt;
+	}
+
+	std::expected<ServerFile, std::string> PlaceOfNewQuest(const DraftSource& source, uint32_t layer, std::string_view name) {
+		const std::string file = fileNameOf(name);
+		if (file.empty()) {
+			return std::unexpected("The name needs a letter from a to z or a digit, because the file gets its name from it.");
+		}
+		std::string relative = std::format("quests/own/{}.lua", file);
+		if (std::ranges::contains(source.all_quests, relative, &ServerFile::relative)) {
+			return std::unexpected(std::format("There is a file {} already. Please choose another name.", relative));
+		}
+		const fs::path folder = layer == 0 ? source.root : source.root / "versions" / std::to_string(layer);
+		return ServerFile{.path = folder / "quests" / "own" / (file + ".lua"), .relative = std::move(relative), .layer = layer};
+	}
+
+	QuestFile NewQuest(std::string name, uint32_t number) {
+		QuestFile quest;
+		quest.name = std::move(name);
+		quest.numbers.push_back({.line = 0, .name = "state", .number = number});
+		return quest;
+	}
+
+} // namespace rme::quest

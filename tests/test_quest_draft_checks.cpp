@@ -1,0 +1,188 @@
+#include "quest/quest_draft_checks.h"
+
+#include "quest/quest_edits.h"
+#include "support/quest_samples.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include <algorithm>
+#include <format>
+#include <string>
+#include <string_view>
+#include <vector>
+
+using namespace rme::quest;
+using namespace rme::quest::samples;
+using Catch::Matchers::ContainsSubstring;
+
+namespace {
+
+	using Kind = QuestNode::Kind;
+
+	const std::string HELLO_RULE
+		= "{ when = { { situation = \"address\" }, { words = { \"hi$\" } } }, actions = { { say = \"Hello.\" } } },";
+	const std::string REPEATS = "{ when = { { words = { \"x\" } } }, actions = { { repeatPrevious = true } } },";
+
+	QuestFile parsed(std::string_view text) {
+		auto quest = ReadQuestFile(text);
+		REQUIRE(quest);
+		return WithoutLines(std::move(*quest));
+	}
+
+	std::string talk(std::string_view npc, std::string_view answers, uint32_t number = 50010) {
+		return std::format(
+			"return {{ name = 'Q', numbers = {{ a = {} }}, steps = {{ {{ name = 'S', npc = '{}', answers = {{ {} }} }} }} }}",
+			number,
+			npc,
+			answers
+		);
+	}
+
+	DraftSource sourceOf(const Server& server) {
+		NpcSet npcs = ReadNpcs(server.files(), server.reader(), {});
+		QuestFileSet quests = ReadQuestFiles(server.files(), server.reader(), npcs, {});
+		JoinTalks(npcs, quests);
+		const QuestBook book = BuildQuestBook(std::move(npcs), server.scripts(), std::move(quests), {}, {});
+		DraftSource source = MakeDraftSource("/no/such/folder", server.files(), book, server.reader());
+		source.all_quests = server.files().quests;
+		return source;
+	}
+
+	ServerFile file(const std::string& name) {
+		return {.path = "quests/" + name, .relative = "quests/" + name, .layer = 0};
+	}
+
+} // namespace
+
+TEST_CASE("message_leads_to_its_part", "[quest]") {
+	Server server;
+	server.npc("X", HELLO_RULE);
+	const DraftSource source = sourceOf(server);
+	QuestFile quest = parsed(talk("X", "{ words = 'a' }, { words = 'b' }"));
+	CHECK(CheckDraft(source, file("q.lua"), quest).empty());
+
+	std::get<QuestTalk>(quest.steps[0].what).answers[1].words = {"\xC3\xA4"};
+	auto messages = CheckDraft(source, file("q.lua"), quest);
+	REQUIRE(messages.size() == 1);
+	CHECK(messages[0].stops);
+	CHECK(messages[0].at == QuestNode{.kind = Kind::Answer, .index = 0, .answer = 1});
+	CHECK_THAT(messages[0].text, ContainsSubstring("must start with a letter"));
+	CHECK_FALSE(messages[0].text.contains("left out"));
+
+	std::get<QuestTalk>(quest.steps[0].what).npc = "";
+	messages = CheckDraft(source, file("q.lua"), quest);
+	REQUIRE_FALSE(messages.empty());
+	CHECK(messages[0].at == QuestNode{.kind = Kind::Step, .index = 0});
+
+	quest = WithLog(parsed(talk("X", "{ words = 'a' }")));
+	quest.log->missions[0].name = "M";
+	quest.log->missions[0].texts = {{1, std::string(200, 'x')}};
+	messages = CheckDraft(source, file("q.lua"), quest);
+	REQUIRE(messages.size() == 1);
+	CHECK(messages[0].at == QuestNode{.kind = Kind::Mission, .index = 0});
+}
+
+TEST_CASE("note_does_not_stop", "[quest]") {
+	Server server;
+	server.npc("X", HELLO_RULE);
+	const auto messages = CheckDraft(sourceOf(server), file("q.lua"), parsed(talk("X", "{ words = 'a', asks = 'who' }")));
+	REQUIRE(messages.size() == 1);
+	CHECK_FALSE(messages[0].stops);
+	CHECK(messages[0].at == QuestNode{.kind = Kind::Answer});
+	CHECK_THAT(messages[0].text, ContainsSubstring("nobody can answer"));
+}
+
+TEST_CASE("joined_talks_do_not_confuse", "[quest]") {
+	Server server;
+	server.npc("Good", HELLO_RULE + REPEATS);
+	server.npc("Bad", REPEATS + HELLO_RULE);
+	server.quest("a.lua", talk("Good", "{ words = 'a' }"));
+	const DraftSource source = sourceOf(server);
+	CHECK(CheckDraft(source, file("a.lua"), parsed(talk("Good", "{ words = 'b' }"))).empty());
+	const auto messages = CheckDraft(source, file("b.lua"), parsed(talk("Bad", "{ words = 'b' }", 50011)));
+	REQUIRE(messages.size() == 1);
+	CHECK_THAT(messages[0].text, ContainsSubstring("repeatPrevious"));
+}
+
+TEST_CASE("other_quest_that_would_fall_out", "[quest]") {
+	Server server;
+	server.npc("X", HELLO_RULE);
+	server.quest("a.lua", talk("X", "{ words = 'a' }", 50001));
+	server.quest("b.lua", "return { broken");
+	server.quest("c.lua", talk("X", "{ words = 'c' }", 50003));
+	const DraftSource source = sourceOf(server);
+	CHECK(CheckDraft(source, file("a.lua"), parsed(talk("X", "{ words = 'a' }", 50001))).empty());
+	const auto messages = CheckDraft(source, file("a.lua"), parsed(talk("X", "{ words = 'a' }", 50003)));
+	REQUIRE(messages.size() == 1);
+	CHECK(messages[0].stops);
+	CHECK(messages[0].text == "quests/c.lua would be left out: the number 50003 already belongs to \"Q\"");
+}
+
+TEST_CASE("quest_that_counts_again_may_not_fall_out_again", "[quest]") {
+	Server server;
+	server.npc("X", HELLO_RULE);
+	const QuestFile clash = parsed(talk("X", "{ words = 'a' }", 50003));
+	const QuestFile solved = parsed(talk("X", "{ words = 'a' }", 50001));
+	server.quest("a.lua", talk("X", "{ words = 'a' }", 50003));
+	server.quest("c.lua", talk("X", "{ words = 'c' }", 50003));
+	DraftSource source = sourceOf(server);
+	// It is out already, so that is not the fault of the draft.
+	CHECK(CheckDraft(source, file("a.lua"), clash).empty());
+	CHECK(CheckDraft(source, file("a.lua"), solved).empty());
+	MarkDraftSaved(source, file("a.lua"), solved);
+	const auto messages = CheckDraft(source, file("a.lua"), clash);
+	REQUIRE(messages.size() == 1);
+	CHECK(messages[0].stops);
+}
+
+TEST_CASE("free_number", "[quest]") {
+	Server server;
+	server.npc("X", HELLO_RULE + std::format("{{ when = {{ {} }}, actions = {{ {} }} }},", words("a"), sets(50001, 1)));
+	server.script("s.lua", onUse("id(5)", "player:setStorageValue(50002, 1)"));
+	server.quest("a.lua", "return { numbers = { a = 50000 }, colour = 1 }");
+	DraftSource source = sourceOf(server);
+	CHECK(FreeNumber(source, {}) == 50003U);
+	Server other;
+	other.quest("own/z.lua", talk("X", "", 50003));
+	source.all_quests = other.files().quests;
+	source.read = [&, first = server.reader(), second = other.reader()](const std::filesystem::path& path) {
+		const auto text = second(path);
+		return text ? text : first(path);
+	};
+	source.all_quests.push_back(file("a.lua"));
+	CHECK(FreeNumber(source, {}) == 50004U);
+	CHECK(FreeNumber(source, NewQuest("N", 50004)) == 50005U);
+	for (uint32_t number = 50000; number < 60000; ++number) {
+		source.used_numbers.insert(number);
+	}
+	CHECK_FALSE(FreeNumber(source, {}));
+}
+
+TEST_CASE("file_name_of_a_new_quest", "[quest]") {
+	Server server;
+	server.quest("own/key.lua", "");
+	const DraftSource source = sourceOf(server);
+	const auto name = [&](std::string_view quest) {
+		const auto place = PlaceOfNewQuest(source, 0, quest);
+		return place ? place->relative : "";
+	};
+	CHECK(name("The lost key") == "quests/own/the_lost_key.lua");
+	CHECK(name("\xC3\x84pfel & Birnen!") == "quests/own/aepfel_birnen.lua");
+	CHECK(name("Eleonore's 2nd ring") == "quests/own/eleonores_2nd_ring.lua");
+	CHECK(name("  ../..") == "");
+	CHECK_THAT(PlaceOfNewQuest(source, 860, "Key").error(), ContainsSubstring("quests/own/key.lua already"));
+	const auto place = PlaceOfNewQuest(source, 860, "Lamp");
+	REQUIRE(place);
+	CHECK(place->path == std::filesystem::path("/no/such/folder/versions/860/quests/own/lamp.lua"));
+	CHECK(place->layer == 860);
+	CHECK(PlaceOfNewQuest(source, 0, "Lamp")->path == std::filesystem::path("/no/such/folder/quests/own/lamp.lua"));
+}
+
+TEST_CASE("new_quest_can_be_saved", "[quest]") {
+	const Server server;
+	const QuestFile quest = NewQuest("The lost key", 50000);
+	const auto messages = CheckDraft(sourceOf(server), file("own/key.lua"), quest);
+	CHECK(std::ranges::none_of(messages, &DraftMessage::stops));
+	CHECK(quest.numbers.front().name == "state");
+}

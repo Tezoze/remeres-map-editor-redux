@@ -11,6 +11,7 @@
 #include "quest/quest_play.h"
 #include "quest/quest_words.h"
 
+#include <wx/weakref.h>
 #include <wx/wx.h>
 
 #include <cstddef>
@@ -26,12 +27,14 @@ class Editor;
 class MapWindow;
 class NanoVGTableCtrl;
 class PaletteSearchCtrl;
+class QuestEditDialog;
 class QuestFindingsDialog;
 class QuestFlowCanvas;
 class QuestPlayBar;
 class QuestStepPanel;
+struct QuestEditTask;
 
-/// Shows the quests of the TFS-RUST server the map belongs to. Writes only names and corrections, never the files of the server.
+/// Shows the quests of the TFS-RUST server the map belongs to. It writes only names and corrections; QuestEditDialog writes quest files.
 class QuestWindow : public wxDialog {
 public:
 	QuestWindow(MapWindow* parent, Editor* editor);
@@ -39,6 +42,8 @@ public:
 
 	/// The map goes away: nothing uses it from now on.
 	void DetachEditor();
+	/// Asks about unsaved changes to a quest file. False when the user wants to go on, so the map must stay open.
+	[[nodiscard]] bool MayClose();
 
 	/// The list of findings goes away with the window.
 	bool Show(bool show = true) override;
@@ -50,6 +55,7 @@ private:
 	wxChoice* version_ = nullptr;
 	wxCheckBox* show_hidden_ = nullptr;
 	wxButton* read_again_ = nullptr;
+	wxButton* new_quest_ = nullptr;
 	wxButton* findings_button_ = nullptr;
 	NanoVGTableCtrl* list_ = nullptr;
 	QuestPlayBar* play_bar_ = nullptr;
@@ -57,9 +63,15 @@ private:
 	QuestStepPanel* details_ = nullptr;
 	/// Made when it is wanted for the first time.
 	QuestFindingsDialog* findings_ = nullptr;
+	/// At most one quest file is edited at a time. The window goes away by itself.
+	wxWeakRef<QuestEditDialog> edit_;
+	/// Opens a quest file as soon as the book is there again.
+	std::function<void()> open_when_read_;
 
 	std::filesystem::path root_;
 	std::string map_name_;
+	/// The one that is chosen in the list of versions.
+	int version_read_ = wxNOT_FOUND;
 	/// Nothing when the file cannot be read. It is left alone then.
 	std::optional<rme::quest::QuestNames> names_;
 
@@ -119,13 +131,27 @@ private:
 	[[nodiscard]] const rme::quest::Quest* selectedQuest() const;
 	/// Changes the names, saves them and groups the quests again.
 	void correct(const std::function<void(rme::quest::QuestNames&)>& change);
-	void showQuestMenu(const wxPoint& at);
+	using AddEntry = std::function<void(const wxString& label, bool enabled, const std::function<void()>& action)>;
+	void addQuestEntries(const rme::quest::Quest& quest, const AddEntry& add);
+	void showQuestMenu(const wxPoint& at, bool on_quest);
 	void renameQuest();
 	void joinQuest();
 	void takeQuestApart();
 	void showRowMenu(uint32_t row, const wxPoint& at);
 	void joinRow(uint32_t row);
 	void chooseDoor();
+
+	/// False when the user goes on with the quest file that is open.
+	[[nodiscard]] bool closeEdit();
+	/// Closes the quest file that is open, and then calls `open` with the book there.
+	void startEditing(std::function<void()> open);
+	void editQuest(bool at_name);
+	void editFile(const rme::quest::ServerFile& file, bool at_name);
+	void editAnotherFile();
+	void newQuest();
+	void showEdit(QuestEditTask task);
+	void onQuestSaved(uint32_t number);
+	void onVersionChosen();
 
 	void onClose(wxCloseEvent& event);
 	void onCharHook(wxKeyEvent& event);

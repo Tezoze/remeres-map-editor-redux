@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <stop_token>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // All quest files of a version, compared with the NPCs and with each other. The rules are those of the server's
@@ -37,6 +38,13 @@ namespace rme::quest {
 
 	/// The script of a step as ServerFile::relative writes it.
 	[[nodiscard]] std::string ScriptPath(const ScriptStep& script);
+
+	/// The end of each message in QuestFileSet::problems.
+	inline constexpr std::string_view LEFT_OUT = ". This quest is left out.";
+
+	/// Every NPC with its first own rule only, without the talks of quest files. That is all ReadQuestFiles looks at, so a
+	/// quest can be compared with the NPCs of a finished book.
+	[[nodiscard]] NpcSet FirstRules(const NpcSet& npcs);
 
 	[[nodiscard]] QuestFileSet ReadQuestFiles(const ServerFiles& files, const ReadFile& read, const NpcSet& npcs, std::stop_token stop);
 

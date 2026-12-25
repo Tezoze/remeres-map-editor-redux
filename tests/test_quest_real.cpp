@@ -6,6 +6,9 @@
 #include "quest/map_quest_places.h"
 #include "quest/npc_answer.h"
 #include "quest/quest_checks.h"
+#include "quest/quest_draft_checks.h"
+#include "quest/quest_file_store.h"
+#include "quest/quest_file_writer.h"
 #include "quest/quest_play.h"
 #include "quest/quest_talk.h"
 #include "quest/quest_walk.h"
@@ -94,6 +97,12 @@ namespace {
 			QuestFileSet quest_files = ReadQuestFiles(files, READ, npcs, {});
 			JoinTalks(npcs, quest_files);
 			return BuildQuestBook(std::move(npcs), ReadScripts(files, READ, {}), std::move(quest_files), places_, corrections);
+		}
+		[[nodiscard]] ServerFiles files(uint32_t version) const {
+			return ListServerFiles(folder_, version);
+		}
+		[[nodiscard]] DraftSource draftSource(uint32_t version) const {
+			return MakeDraftSource(folder_, files(version), book(version), READ);
 		}
 		[[nodiscard]] double secondsToRead(uint32_t version) const {
 			return seconds_.at(version);
@@ -449,7 +458,7 @@ TEST_CASE("no_talk_changes", "[.][real]") {
 		QuestAnswer& answer = talk.answers.emplace_back();
 		answer.words = words[i];
 		answer.asks.level = 100'000;
-		quest.steps.push_back({.line = 1, .name = "Never", .what = std::move(talk)});
+		quest.steps.push_back({.line = 1, .comments = {}, .name = "Never", .what = std::move(talk)});
 	}
 	NpcSet after = before;
 	JoinTalks(after, quests);
@@ -480,6 +489,41 @@ TEST_CASE("no_talk_changes", "[.][real]") {
 	}
 	CHECK(compared > 1000);
 	CHECK(changed == 0);
+}
+
+TEST_CASE("quest_files_can_be_written", "[.][real]") {
+	const uint32_t version = GENERATE(772U, 860U);
+	const DraftSource source = realServer().draftSource(version);
+	for (const ServerFile& file : source.files.quests) {
+		INFO(file.path.string());
+		const auto opened = QuestFileStore::Open(file.path);
+		REQUIRE(opened);
+		const auto again = ReadQuestFile(WriteQuestFile(opened->quest).text);
+		REQUIRE(again);
+		CHECK(WithoutLines(*again) == WithoutLines(opened->quest));
+
+		const auto start = Clock::now();
+		const std::vector<DraftMessage> messages = CheckDraft(source, file, opened->quest);
+		const double seconds = secondsSince(start);
+		INFO(std::format("checked in {:.4f} s", seconds));
+		CHECK(std::ranges::any_of(messages, &DraftMessage::stops) == source.left_out.contains(file.relative));
+		// The window does this between two keys.
+		CHECK(seconds < 0.1);
+	}
+}
+
+TEST_CASE("shipped_layout_stays", "[.][real]") {
+	const std::vector<ServerFile> files = realServer().files(860).quests;
+	const auto file = std::ranges::find(files, std::string("quests/the_shattered_isles.lua"), &ServerFile::relative);
+	if (file == files.end()) {
+		SKIP("This server has no quests/the_shattered_isles.lua.");
+	}
+	const std::string before = contentOf(file->path);
+	auto opened = QuestFileStore::Open(file->path);
+	REQUIRE(opened);
+	CHECK_FALSE(opened->changes_layout);
+	REQUIRE(opened->store.save(opened->quest) == SaveResult::Saved);
+	CHECK(contentOf(file->path) == before);
 }
 
 TEST_CASE("writes_the_quest_report", "[.][real]") {

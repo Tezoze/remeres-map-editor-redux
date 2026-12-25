@@ -225,3 +225,29 @@ TEST_CASE("findings_are_new_after_a_correction", "[loader]") {
 	REQUIRE(loader.findings().size() == 1);
 	CHECK(loader.findings()[0].quest == 40);
 }
+
+TEST_CASE("read_again_sees_a_new_file", "[loader]") {
+	const DataFolder folder;
+	folder.npc("Kevin", TWO_QUESTS);
+	QuestLoader loader([] {});
+	QuestSource source = folder.source();
+	source.places.doors.push_back({.number = 40, .value = 1, .at = Position(1, 2, 7)});
+	loader.read(source, {});
+	REQUIRE(waitFor(loader));
+	CHECK(loader.files().npcs.size() == 1);
+	CHECK(loader.files().quests.empty());
+	fs::create_directories(folder.data / "quests");
+	std::ofstream(folder.data / "quests" / "q.lua") << "return { name = 'Q', numbers = { a = 60 }, steps = { { name = 'S', npc = 'Kevin', "
+													   "answers = { { words = 'q', sets = { a = 1 } } } } } }";
+	loader.readAgain({});
+	REQUIRE(waitFor(loader));
+	REQUIRE(loader.book());
+	CHECK(loader.book()->quests.size() == 3);
+	CHECK(loader.book()->places.doors.size() == 1);
+	CHECK(loader.files().quests.size() == 1);
+	loader.rebuild({});
+	REQUIRE(waitFor(loader));
+	CHECK(loader.files().quests.size() == 1);
+	loader.clear();
+	CHECK(loader.files().quests.empty());
+}

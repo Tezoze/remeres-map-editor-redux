@@ -388,6 +388,7 @@ rme_add_catch2_test(
 	test_server_files
 	tests/test_server_files.cpp
 	source/quest/server_files.cpp
+	source/quest/whole_file.cpp
 	source/quest/lua_reader.cpp
 	source/io/tfs_rust_data.cpp
 )
@@ -401,11 +402,16 @@ set(RME_QUEST_SOURCES
 	source/quest/npc_dialogue.cpp
 	source/quest/npc_links.cpp
 	source/quest/quest_checks.cpp
+	source/quest/quest_draft.cpp
+	source/quest/quest_draft_checks.cpp
+	source/quest/quest_edits.cpp
 	source/quest/quest_file.cpp
 	source/quest/quest_file_set.cpp
 	source/quest/quest_file_steps.cpp
 	source/quest/quest_file_words.cpp
+	source/quest/quest_file_writer.cpp
 	source/quest/quest_flow.cpp
+	source/quest/quest_form.cpp
 	source/quest/quest_graph.cpp
 	source/quest/quest_loader.cpp
 	source/quest/quest_moves.cpp
@@ -418,6 +424,7 @@ set(RME_QUEST_SOURCES
 	source/quest/quest_words.cpp
 	source/quest/script_condition.cpp
 	source/quest/server_files.cpp
+	source/quest/whole_file.cpp
 	source/io/tfs_rust_data.cpp
 )
 function(rme_add_quest_test target)
@@ -427,10 +434,17 @@ endfunction()
 rme_add_quest_test(test_npc_answer)
 rme_add_quest_test(test_npc_dialogue)
 rme_add_quest_test(test_quest_checks)
+rme_add_quest_test(test_quest_draft)
+rme_add_quest_test(test_quest_draft_checks)
+rme_add_quest_test(test_quest_edits)
 rme_add_quest_test(test_quest_file)
 rme_add_quest_test(test_quest_file_set)
+rme_add_quest_test(test_quest_file_store)
+target_sources(test_quest_file_store PRIVATE source/quest/quest_file_store.cpp source/editor/persistence/save_guard.cpp source/editor/persistence/crash_marker.cpp)
+rme_add_quest_test(test_quest_file_writer)
 rme_add_quest_test(test_quest_talk)
 rme_add_quest_test(test_quest_flow)
+rme_add_quest_test(test_quest_form)
 rme_add_quest_test(test_quest_graph)
 rme_add_quest_test(test_quest_loader)
 rme_add_quest_test(test_quest_names)

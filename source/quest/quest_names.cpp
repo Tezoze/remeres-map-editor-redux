@@ -9,8 +9,6 @@
 #include <algorithm>
 #include <exception>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <stdexcept>
 #include <system_error>
 #include <utility>
@@ -125,27 +123,11 @@ namespace rme::quest {
 			return std::ranges::find_first_of(a, b) != a.end();
 		}
 
-		/// Writes a file beside it first, so a full disk cannot leave half a file.
-		bool writeFile(const fs::path& file, std::string_view text) {
+		/// Only the folder "editor" is made. A server folder that is gone stays gone.
+		bool makeFolder(const fs::path& folder) {
 			std::error_code ec;
-			// Only the folder "editor" is made. A server folder that is gone stays gone.
-			fs::create_directory(file.parent_path(), ec);
-			if (ec) {
-				return false;
-			}
-			fs::path beside = file;
-			beside += ".tmp";
-			std::ofstream out(beside, std::ios::binary | std::ios::trunc);
-			out << text;
-			out.close();
-			if (out) {
-				fs::rename(beside, file, ec);
-				if (!ec) {
-					return true;
-				}
-			}
-			fs::remove(beside, ec);
-			return false;
+			fs::create_directory(folder, ec);
+			return !ec;
 		}
 
 	} // namespace
@@ -157,21 +139,15 @@ namespace rme::quest {
 		if (!names.stamp_.existed) {
 			return names;
 		}
-		std::error_code ec;
-		std::ifstream in;
-		if (fs::is_regular_file(names.file_, ec)) {
-			in.open(names.file_, std::ios::binary);
-		}
-		if (!in.is_open()) {
+		const auto text = ReadWholeFile(names.file_);
+		if (!text) {
 			return std::unexpected("The file cannot be opened.");
 		}
-		std::string text;
 		try {
-			text.assign(std::istreambuf_iterator<char>(in), {});
-			names.read(text);
+			names.read(*text);
 		} catch (const Json::parse_error& error) {
-			const size_t before = std::min(error.byte > 0 ? error.byte - 1 : 0, text.size());
-			const auto line = 1 + std::ranges::count(std::string_view(text).substr(0, before), '\n');
+			const size_t before = std::min(error.byte > 0 ? error.byte - 1 : 0, text->size());
+			const auto line = 1 + std::ranges::count(std::string_view(*text).substr(0, before), '\n');
 			return std::unexpected(std::format("The file is damaged at line {}.", line));
 		} catch (const std::exception& error) {
 			return std::unexpected(std::string(error.what()));
@@ -258,12 +234,12 @@ namespace rme::quest {
 		return root.dump(1, '\t', false, Json::error_handler_t::replace) + '\n';
 	}
 
-	QuestNames::SaveResult QuestNames::save(bool overwrite_changes) {
+	SaveResult QuestNames::save(bool overwrite_changes) {
 		if (!overwrite_changes && !FilesChangedSince({&stamp_, 1}, {&file_, 1}).empty()) {
 			return SaveResult::ChangedByOthers;
 		}
 		sort();
-		if (!writeFile(file_, write())) {
+		if (!makeFolder(file_.parent_path()) || !WriteWholeFile(file_, write())) {
 			return SaveResult::Failed;
 		}
 		stamp_ = StampFile(file_);

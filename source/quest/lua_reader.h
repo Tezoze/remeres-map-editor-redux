@@ -39,11 +39,22 @@ namespace rme::quest {
 		SourcePlace place;
 	};
 
+	struct LuaComment {
+		/// As written, with its dashes.
+		std::string text;
+		SourcePlace place;
+		/// `--[[ ... ]]`, not `-- ...` to the end of the line.
+		bool is_block = false;
+	};
+	[[nodiscard]] std::expected<std::vector<LuaComment>, ReadError> ReadLuaComments(std::string_view source);
+
 	/// Ends with one token of kind End.
 	[[nodiscard]] std::expected<std::vector<LuaToken>, ReadError> ReadLuaTokens(std::string_view source);
 
 	/// A name or symbol with that text, not a quoted text.
 	[[nodiscard]] bool IsCode(const LuaToken& token, std::string_view text);
+	/// Whether it is a word of the language that cannot be a name.
+	[[nodiscard]] bool IsLuaKeyword(std::string_view word);
 	/// Whether the tokens from `at` are these names, numbers and symbols.
 	[[nodiscard]] bool Follows(std::span<const LuaToken> tokens, size_t at, std::initializer_list<std::string_view> texts);
 	/// The value of a whole number.

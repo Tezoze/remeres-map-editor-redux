@@ -42,6 +42,8 @@ namespace rme::quest {
 
 		/// Reads the files. What was read before is gone, and so is every pointer to it.
 		void read(QuestSource source, Corrections corrections);
+		/// Reads the files again, with the same version and the same places on the map.
+		void readAgain(Corrections corrections);
 		/// Groups the quests again, from the files already read.
 		void rebuild(Corrections corrections);
 		/// Stops, and forgets what was read.
@@ -51,6 +53,8 @@ namespace rme::quest {
 
 		/// Nullptr until the files are read.
 		[[nodiscard]] const QuestBook* book() const;
+		/// Which files it was read from, there together with the book. Empty before.
+		[[nodiscard]] const ServerFiles& files() const;
 		/// Of CheckBook, there together with the book. Empty before.
 		[[nodiscard]] const std::vector<Finding>& findings() const;
 		/// By the index into QuestBook::quests. Nullptr until the quest has been walked.
@@ -61,6 +65,7 @@ namespace rme::quest {
 
 	private:
 		struct FilesRead {
+			ServerFiles files;
 			/// With the talks of the quest files.
 			NpcSet npcs;
 			ScriptSet scripts;
@@ -71,6 +76,7 @@ namespace rme::quest {
 		QuestSource source_;
 		mutable std::mutex mutex_;
 		std::unique_ptr<QuestBook> book_;
+		ServerFiles files_;
 		std::vector<Finding> findings_;
 		std::vector<std::unique_ptr<const QuestWalks>> walks_;
 		bool busy_ = false;

@@ -227,8 +227,13 @@ void MapWindow::ShowQuestDialog() {
 void MapWindow::CloseQuestDialog() {
 	if (quest_dialog_) {
 		quest_dialog_->DetachEditor();
-		quest_dialog_->Close();
+		// Nobody can cancel any more. See MayCloseQuestDialog.
+		quest_dialog_->Close(true);
 	}
+}
+
+bool MapWindow::MayCloseQuestDialog() {
+	return !quest_dialog_ || quest_dialog_->MayClose();
 }
 
 void MapWindow::DetachQuestDialog() {

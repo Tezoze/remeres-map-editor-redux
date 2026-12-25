@@ -61,7 +61,9 @@ namespace rme::quest {
 
 		class Lexer {
 		public:
-			explicit Lexer(std::string_view source) : source_(source), at_(source.starts_with("\xEF\xBB\xBF") ? 3 : 0) {}
+			/// `comments` may be null when nobody needs them.
+			explicit Lexer(std::string_view source, std::vector<LuaComment>* comments = nullptr) :
+				source_(source), comments_(comments), at_(source.starts_with("\xEF\xBB\xBF") ? 3 : 0) {}
 
 			std::expected<std::vector<LuaToken>, ReadError> read() {
 				std::vector<LuaToken> tokens;
@@ -85,6 +87,7 @@ namespace rme::quest {
 
 		private:
 			std::string_view source_;
+			std::vector<LuaComment>* comments_;
 			size_t at_ = 0;
 			uint32_t line_ = 1;
 			ReadError error_;
@@ -114,20 +117,33 @@ namespace rme::quest {
 					} else if (isSpace(peek())) {
 						++at_;
 					} else if (source_.substr(at_).starts_with("--")) {
-						const uint32_t begin = line_;
-						at_ += 2;
-						if (const auto level = longBracket()) {
-							if (!readLongText(*level, nullptr)) {
-								return fail("a comment that never ends", begin);
-							}
-						} else {
-							while (at_ < source_.size() && !isNewline(peek())) {
-								++at_;
-							}
+						if (!skipComment()) {
+							return false;
 						}
 					} else {
 						return true;
 					}
+				}
+				return true;
+			}
+
+			bool skipComment() {
+				const size_t begin = at_;
+				const uint32_t line = line_;
+				at_ += 2;
+				const auto level = longBracket();
+				if (level && !readLongText(*level, nullptr)) {
+					return fail("a comment that never ends", line);
+				}
+				while (!level && at_ < source_.size() && !isNewline(peek())) {
+					++at_;
+				}
+				if (comments_) {
+					comments_->push_back({
+						.text = std::string(source_.substr(begin, at_ - begin)),
+						.place = {.begin = static_cast<uint32_t>(begin), .end = static_cast<uint32_t>(at_), .line = line},
+						.is_block = level.has_value(),
+					});
 				}
 				return true;
 			}
@@ -639,8 +655,21 @@ namespace rme::quest {
 		return Lexer(source).read();
 	}
 
+	std::expected<std::vector<LuaComment>, ReadError> ReadLuaComments(std::string_view source) {
+		std::vector<LuaComment> comments;
+		if (auto tokens = Lexer(source, &comments).read(); !tokens) {
+			return std::unexpected(std::move(tokens.error()));
+		}
+		return comments;
+	}
+
 	bool IsCode(const LuaToken& token, std::string_view text) {
 		return token.kind != LuaToken::Kind::Text && token.text == text;
+	}
+
+	bool IsLuaKeyword(std::string_view word) {
+		return word == "true" || word == "false" || word == "nil"
+			|| isKeyword({.kind = LuaToken::Kind::Name, .text = std::string(word), .place = {}});
 	}
 
 	bool Follows(std::span<const LuaToken> tokens, size_t at, std::initializer_list<std::string_view> texts) {
