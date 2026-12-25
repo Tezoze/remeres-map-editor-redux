@@ -39,6 +39,16 @@ namespace rme::quest {
 			};
 		}
 
+		bool wantsWornItems(const QuestFile& quest) {
+			return std::ranges::any_of(quest.steps, [](const QuestStep& step) {
+				if (const auto* talk = std::get_if<QuestTalk>(&step.what)) {
+					return std::ranges::any_of(talk->answers, [](const QuestAnswer& answer) { return !answer.asks.wears.empty(); });
+				}
+				const auto* place = std::get_if<PlaceStep>(&step.what);
+				return place && !place->asks.wears.empty();
+			});
+		}
+
 		class BookCheck {
 		public:
 			explicit BookCheck(const QuestBook& book) : book_(book), values_(book) {
@@ -62,6 +72,7 @@ namespace rme::quest {
 				checkAnswers();
 				checkScripts();
 				checkQuestFiles();
+				checkItemList();
 				checkDoors();
 				checkChests();
 				checkItems();
@@ -185,6 +196,17 @@ namespace rme::quest {
 						addAboutFile(note.step.empty() ? quest->name : note.step, index, note.line, note.text);
 					}
 				}
+			}
+
+			void checkItemList() {
+				if (book_.items.error.empty() || !std::ranges::any_of(book_.quest_files.quests, wantsWornItems)) {
+					return;
+				}
+				Finding finding;
+				finding.kind = Finding::Kind::QuestFile;
+				finding.text = "worn items were not checked: " + book_.items.error;
+				finding.places.push_back({.what = "Item list", .source = std::nullopt, .at = std::nullopt});
+				found_.push_back(std::move(finding));
 			}
 
 			/// The server puts the logs of quest files and those of scripts into one list.

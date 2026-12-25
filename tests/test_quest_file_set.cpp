@@ -5,6 +5,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
+#include <format>
 #include <stop_token>
 #include <string>
 #include <string_view>
@@ -81,7 +82,7 @@ TEST_CASE("file_that_cannot_be_opened_is_left_out", "[quest]") {
 	ServerFiles files;
 	files.quests.push_back({.path = "a.lua", .relative = "quests/a.lua", .layer = 0});
 	const ReadFile nothing = [](const std::filesystem::path&) { return std::nullopt; };
-	const QuestFileSet set = ReadQuestFiles(files, nothing, {}, {});
+	const QuestFileSet set = ReadQuestFiles(files, nothing, {}, {}, {});
 	REQUIRE(set.problems.size() == 1);
 	CHECK_THAT(set.problems[0].error.message, ContainsSubstring("cannot be read"));
 }
@@ -90,7 +91,7 @@ TEST_CASE("reading_quests_stops_on_request", "[quest]") {
 	const Server server = withKevin().quest("a.lua", withAnswer("sets = { a = 1 }"));
 	std::stop_source stop;
 	stop.request_stop();
-	CHECK(ReadQuestFiles(server.files(), server.reader(), server.npcs(), stop.get_token()).quests.empty());
+	CHECK(ReadQuestFiles(server.files(), server.reader(), server.npcs(), {}, stop.get_token()).quests.empty());
 }
 
 TEST_CASE("quest_compared_with_itself", "[quest]") {
@@ -131,6 +132,58 @@ TEST_CASE("quest_compared_with_itself", "[quest]") {
 	for (const auto& [text, part] : wrong) {
 		INFO(text);
 		CHECK_THAT(problemOf(withKevin(), text), ContainsSubstring(part));
+	}
+}
+
+TEST_CASE("worn_items_are_compared_with_the_item_list", "[quest]") {
+	const std::string items = R"(ItemCatalog(items: [
+		Item(id: 5, name: "lever"),
+		Item(id: 10, name: "coin"),
+		Item(id: 200, name: "necklace", slot_type: Necklace),
+		Item(id: 201, name: "boots", slot_type: Feet),
+		Item(id: 203, name: "shield", weapon_type: Shield),
+		Item(id: 204, name: "bow", slot_type: "two-handed", weapon_type: Distance),
+		Item(id: 205, name: "more boots", slot_type: Feet),
+	]))";
+	const std::string use = "use = { on = 5, at = { 1, 1, 7 } }, ";
+	const std::vector<std::pair<std::string, std::vector<std::string>>> wrong{
+		{"wears = { { id = 9 } }", {"there is no item 9"}},
+		{"wears = { { id = 10 } }", {"nobody can wear the item 10 (coin)"}},
+		{"wears = { { id = 201 }, { id = 205 } }", {"nobody can wear the item 205 (more boots) and the item 201 (boots) at once"}},
+		{"wears = { { id = 204 }, { id = 203 } }", {"nobody can wear the item 203 (shield) and the item 204 (bow) at once"}},
+		// Only the first of the two says what else is wrong with it.
+		{"wears = { { id = 10 }, { id = 10 } }", {"nobody can wear the item 10 (coin)", "the item 10 is worn twice"}},
+		{"wears = { { id = 9 } }, takes = { { id = 9 } }", {"the item 9 is kept and taken, it would count twice", "there is no item 9"}},
+		{"wears = { { id = 200 }, { id = 200 } }, takes = { { id = 200 } }",
+		 {"the item 200 is kept and taken, it would count twice",
+		  "the item 200 is kept and taken, it would count twice",
+		  "the item 200 is worn twice"}},
+	};
+	for (const auto& [fields, expected] : wrong) {
+		for (const std::string& text : {withAnswer(fields), withStep(use + fields)}) {
+			INFO(text);
+			const QuestFileSet set = withKevin().items(items).quest("key.lua", text).questFiles();
+			CHECK(set.quests.empty());
+			std::vector<std::string> messages;
+			for (const FileProblem& problem : set.problems) {
+				CHECK(problem.error.line == 4);
+				messages.push_back(problem.error.message);
+			}
+			std::vector<std::string> full;
+			for (const std::string& message : expected) {
+				full.push_back(std::format("step \"One\": {}{}", message, LEFT_OUT));
+			}
+			CHECK(messages == full);
+		}
+	}
+	const std::string fine = "wears = { { id = 200 }, { id = 201 }, { id = 203 } }";
+	CHECK(withKevin().items(items).quest("key.lua", withAnswer(fine)).questFiles().problems.empty());
+}
+
+TEST_CASE("unknown_item_list_claims_nothing", "[quest]") {
+	for (const char* fields : {"wears = { { id = 9 } }", "wears = { { id = 201 }, { id = 205 } }"}) {
+		INFO(fields);
+		CHECK(withKevin().quest("key.lua", withAnswer(fields)).questFiles().problems.empty());
 	}
 }
 

@@ -105,8 +105,8 @@ namespace rme::quest {
 		class MistakeFinder {
 		public:
 			/// `before`: the quests before it that run.
-			MistakeFinder(const QuestFile& quest, const NpcSet& npcs, std::span<const QuestFile> before) :
-				quest_(quest), npcs_(npcs), before_(before) {}
+			MistakeFinder(const QuestFile& quest, const NpcSet& npcs, const ServerItems& items, std::span<const QuestFile> before) :
+				quest_(quest), npcs_(npcs), items_(items), before_(before) {}
 
 			std::vector<ReadError> find() {
 				checkNumbers();
@@ -131,6 +131,7 @@ namespace rme::quest {
 		private:
 			const QuestFile& quest_;
 			const NpcSet& npcs_;
+			const ServerItems& items_;
 			std::span<const QuestFile> before_;
 			/// Nullptr for a mistake that belongs to no step.
 			const QuestStep* step_ = nullptr;
@@ -303,10 +304,13 @@ namespace rme::quest {
 				}
 				for (size_t i = 0; i < asks.wears.size(); ++i) {
 					const uint32_t item = asks.wears[i];
+					if (std::ranges::contains(does.takes, item, &QuestItem::id)) {
+						report_twice(item);
+					}
 					if (std::ranges::contains(std::span(asks.wears).first(i), item)) {
 						report(line, std::format("the item {} is worn twice", item));
-					} else if (std::ranges::contains(does.takes, item, &QuestItem::id)) {
-						report_twice(item);
+					} else if (auto mistake = WornMistake(asks.wears, i, items_)) {
+						report(line, std::move(*mistake));
 					}
 				}
 				for (size_t i = 0; i < does.takes.size(); ++i) {
@@ -459,15 +463,20 @@ namespace rme::quest {
 		};
 
 		/// One quest that can run, or its mistakes.
-		std::expected<QuestFile, std::vector<ReadError>>
-		readOne(const ServerFile& file, const ReadFile& read, const NpcSet& npcs, std::span<const QuestFile> before) {
+		std::expected<QuestFile, std::vector<ReadError>> readOne(
+			const ServerFile& file,
+			const ReadFile& read,
+			const NpcSet& npcs,
+			const ServerItems& items,
+			std::span<const QuestFile> before
+		) {
 			const auto text = read(file.path);
 			if (!text) {
 				return std::unexpected(std::vector{ReadError{.message = "the file cannot be read", .line = 1}});
 			}
 			auto quest = ReadQuestFile(*text);
 			if (quest) {
-				std::vector<ReadError> mistakes = MistakeFinder(*quest, npcs, before).find();
+				std::vector<ReadError> mistakes = MistakeFinder(*quest, npcs, items, before).find();
 				if (!mistakes.empty()) {
 					return std::unexpected(std::move(mistakes));
 				}
@@ -499,11 +508,12 @@ namespace rme::quest {
 		return first;
 	}
 
-	QuestFileSet ReadQuestFiles(const ServerFiles& files, const ReadFile& read, const NpcSet& npcs, std::stop_token stop) {
+	QuestFileSet
+	ReadQuestFiles(const ServerFiles& files, const ReadFile& read, const NpcSet& npcs, const ServerItems& items, std::stop_token stop) {
 		QuestFileSet set;
 		set.files = files.quests;
 		for (uint32_t file = 0; file < set.files.size() && !stop.stop_requested(); ++file) {
-			auto quest = readOne(set.files[file], read, npcs, set.quests);
+			auto quest = readOne(set.files[file], read, npcs, items, set.quests);
 			if (!quest) {
 				for (ReadError& mistake : quest.error()) {
 					mistake.message += LEFT_OUT;

@@ -6,6 +6,7 @@
 #include "quest/quest_graph.h"
 #include "quest/quest_talk.h"
 #include "quest/script_logs.h"
+#include "quest/worn_items.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -66,6 +67,18 @@ namespace rme::quest::samples {
 			return *this;
 		}
 
+		/// The text of an items.ron. Without it nothing is known about items.
+		Server& items(std::string text) {
+			texts_["items.ron"] = std::move(text);
+			items_ = ReadItemList(std::vector<std::filesystem::path>{"items.ron"}, reader());
+			INFO(items_.error);
+			REQUIRE(items_.isKnown());
+			return *this;
+		}
+
+		[[nodiscard]] const ServerItems& items() const {
+			return items_;
+		}
 		[[nodiscard]] const ServerFiles& files() const {
 			return files_;
 		}
@@ -91,13 +104,14 @@ namespace rme::quest::samples {
 		}
 		/// Their mistakes are part of the set.
 		[[nodiscard]] QuestFileSet questFiles() const {
-			return ReadQuestFiles(files_, reader(), ReadNpcs(files_, reader(), {}), {});
+			return ReadQuestFiles(files_, reader(), ReadNpcs(files_, reader(), {}), items_, {});
 		}
 		[[nodiscard]] std::string cut(const ServerFile& file, const SourcePlace& place) const {
 			return texts_.at(file.path.string()).substr(place.begin, place.end - place.begin);
 		}
 
 	private:
+		ServerItems items_;
 		ServerFiles files_;
 		std::map<std::string, std::string> texts_;
 	};
@@ -215,6 +229,7 @@ namespace rme::quest::samples {
 			JoinTalks(npcs, quest_files);
 			QuestBook made = BuildQuestBook(std::move(npcs), server.scripts(), std::move(quest_files), places, corrections);
 			made.script_logs = ReadScriptLogs(server.files(), server.reader(), {});
+			made.items = server.items();
 			return made;
 		}
 	};

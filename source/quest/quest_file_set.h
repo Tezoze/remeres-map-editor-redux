@@ -7,6 +7,7 @@
 
 #include "quest/npc_dialogue.h"
 #include "quest/quest_file.h"
+#include "quest/worn_items.h"
 
 #include <cstdint>
 #include <stop_token>
@@ -15,7 +16,7 @@
 #include <vector>
 
 // All quest files of a version, compared with the NPCs and with each other. The rules are those of the server's
-// quest_files/check.rs. What needs its items stays with its --check-data.
+// quest_files/check.rs. Of its rules for items only those for `wears` are here, the others stay with its --check-data.
 namespace rme::quest {
 
 	/// The quest runs, but this looks wrong.
@@ -46,7 +47,8 @@ namespace rme::quest {
 	/// quest can be compared with the NPCs of a finished book.
 	[[nodiscard]] NpcSet FirstRules(const NpcSet& npcs);
 
-	[[nodiscard]] QuestFileSet ReadQuestFiles(const ServerFiles& files, const ReadFile& read, const NpcSet& npcs, std::stop_token stop);
+	[[nodiscard]] QuestFileSet
+	ReadQuestFiles(const ServerFiles& files, const ReadFile& read, const NpcSet& npcs, const ServerItems& items, std::stop_token stop);
 
 } // namespace rme::quest
 

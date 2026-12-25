@@ -5,6 +5,7 @@ A quest file is a Lua table of a TFS-RUST server that holds one whole quest. The
 - `quest_file.h`: one file to typed data, or its mistakes. `quest_file_set.h`: all files of a version, compared with the NPCs and with each other.
 - `quest_talk.h`: `JoinTalks` puts the answers before the rules of the NPC, as the server does.
 - `quest_file_steps.h`: what a file means for steps, quests, doors and scripts. `quest_file_words.h`: what only a file knows about a step.
+- `worn_items.h`: the items of the server and where they are worn, for `wears`.
 - `quest_place_checks.h`: compares the places with a map through `LookAt`; `LookAtTile` in `map_quest_places.h` is the real one.
 
 ## 2. When to Use It
@@ -19,19 +20,21 @@ Don't:
 ## 3. Minimal Usage
 ```cpp
 NpcSet npcs = ReadNpcs(files, read_file, stop);
-QuestFileSet quest_files = ReadQuestFiles(files, read_file, npcs, stop);
+const ServerItems items = ReadItemsOf(root, version, read_file);
+QuestFileSet quest_files = ReadQuestFiles(files, read_file, npcs, items, stop);
 JoinTalks(npcs, quest_files);
 const QuestBook book = BuildQuestBook(std::move(npcs), std::move(scripts), std::move(quest_files), places, corrections);
 const std::vector<Finding> findings = CheckPlaces(book, [&](const Position& at) { return LookAtTile(map, at); }, item_name);
 ```
 
 ## 4. Invariants & Pitfalls
-- What the server leaves out is left out here, and stands under "Cannot be read" with file and line. What needs the server's items stays with its `--check-data`.
+- What the server leaves out is left out here, and stands under "Cannot be read" with file and line. Of what needs the server's items only `wears` is checked; the rest stays with its `--check-data`.
 - One file is one quest with a closed group of numbers. Its names come from the file; the user can only hide it. Steps of others that set its numbers are shown in it.
 - An answer that does something is a box. A step that changes no number and no item can be done whenever it fits (`Step::counts_always`).
 - For a `script` step the window believes the file, and leaves out the arms of that script which set the same.
 - A file without a number, or without a step to show, is not in the list. It is a finding.
-- `wears` is kept, like `has`. The pretend player puts on what they have: an item of the quest must be given first. The same item twice, or also in `takes`, is a mistake. Which slot an item needs only the server knows.
+- `wears` is kept, like `has`. The pretend player puts on what they have: an item of the quest must be given first. The same item twice, or also in `takes`, is a mistake. So is what nobody can wear, alone or together. That comes from `items.ron` and its changes, not from the item list of the map, which lacks items without a picture.
+  When those files cannot be read, `wears` is not compared, and one finding says so.
 - A talk with an NPC whose own rules cannot be read begins with "hi", but only when a quest file speaks for it.
 - A quest log that a quest file and a script both make under one name is a finding.
 - Of several steps at one place the first that fits is done, also across files.

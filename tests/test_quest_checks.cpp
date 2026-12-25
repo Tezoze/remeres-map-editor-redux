@@ -1,3 +1,4 @@
+#include "item_definitions/core/item_definition_types.h"
 #include "quest/quest_checks.h"
 #include "support/walked.h"
 
@@ -49,7 +50,7 @@ namespace {
 	QuestBook brokenBook(const Sample& sample) {
 		const ServerFiles& files = sample.server.files();
 		NpcSet npcs = ReadNpcs(files, sample.server.reader(), {});
-		QuestFileSet quest_files = ReadQuestFiles(files, sample.server.reader(), npcs, {});
+		QuestFileSet quest_files = ReadQuestFiles(files, sample.server.reader(), npcs, sample.server.items(), {});
 		JoinTalks(npcs, quest_files);
 		QuestBook book = BuildQuestBook(
 			std::move(npcs),
@@ -59,6 +60,7 @@ namespace {
 			sample.corrections
 		);
 		book.script_logs = ReadScriptLogs(files, sample.server.reader(), {});
+		book.items = sample.server.items();
 		return book;
 	}
 
@@ -463,4 +465,29 @@ TEST_CASE("file_that_is_not_in_the_list_is_a_mistake", "[checks]") {
 	CHECK(
 		std::ranges::contains(textsOf(CheckBook(brokenBook(nobody))), "none of its steps can be shown, so it is not in the list of quests")
 	);
+}
+
+TEST_CASE("unread_item_list_is_one_finding", "[checks]") {
+	const auto findings_with = [](const std::string& asks, const ServerItems& items) {
+		Sample sample = kevin("");
+		sample.server.quest(
+			"q.lua",
+			"return { name = 'Q', numbers = { a = 60 }, steps = { { name = 'S', npc = 'Kevin', answers = { "
+			"{ words = 'q', "
+				+ asks + "sets = { a = 1 } }, { words = 'r', " + asks + "sets = { a = 1 } } } } } }"
+		);
+		QuestBook book = sample.book();
+		book.items = items;
+		std::vector<Finding> findings = CheckBook(book);
+		std::erase_if(findings, [](const Finding& finding) { return finding.kind != Kind::QuestFile; });
+		return findings;
+	};
+	const std::string wears = "wears = { { id = 200 } }, ";
+	const ServerItems unread{.items = {}, .error = "items.ron: line 3: no"};
+	const ServerItems known{.items = {{200, {.name = "boots", .slots = SLOTP_FEET}}}, .error = {}};
+	const std::vector<Finding> findings = findings_with(wears, unread);
+	REQUIRE(textsOf(findings) == Texts{"worn items were not checked: items.ron: line 3: no"});
+	CHECK(placesOf(findings[0]) == Texts{"Item list"});
+	CHECK(findings_with("", unread).empty());
+	CHECK(findings_with(wears, known).empty());
 }

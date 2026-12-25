@@ -7,6 +7,7 @@
 
 #include "quest/quest_file_writer.h"
 #include "quest/quest_graph.h"
+#include "quest/worn_items.h"
 
 #include <cstdint>
 #include <expected>
@@ -30,6 +31,8 @@ namespace rme::quest {
 		std::vector<ServerFile> all_script_logs;
 		/// With their first own rule only.
 		NpcSet npcs;
+		/// Those of the book. Reading them again for every check would be too slow.
+		ServerItems items;
 		/// Quest numbers that something in the book has to do with.
 		std::set<uint32_t> used_numbers;
 		/// ServerFile::relative of the quest files that are left out already.

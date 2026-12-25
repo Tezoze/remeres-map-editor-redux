@@ -39,6 +39,11 @@ namespace {
 			std::ofstream(data / "npc" / "scripts" / (name + ".lua"))
 				<< std::format("local npc = NpcType(\"{}\")\nnpc:dialogue(NpcDialogue({{ rules = {{\n{}\n}} }}))\n", name, rules);
 		}
+		/// `name` is below the data folder.
+		void file(const std::string& name, const std::string& text) const {
+			fs::create_directories((data / name).parent_path());
+			std::ofstream(data / name) << text;
+		}
 		[[nodiscard]] QuestSource source(uint32_t version = 772) const {
 			return {.root = data, .version = version, .places = {}};
 		}
@@ -268,4 +273,82 @@ TEST_CASE("read_again_sees_a_new_file", "[loader]") {
 	CHECK(loader.files().quests.size() == 1);
 	loader.clear();
 	CHECK(loader.files().quests.empty());
+}
+
+namespace {
+
+	const std::string BASE_ITEMS = "ItemCatalog(items: [Item(id: 200, name: \"boots\", slot_type: Feet)])";
+	const std::string ADDS_300 = "ItemChanges(changed: [], added: [Item(id: 300, name: \"hat\", slot_type: Head)])";
+	const std::string WANTS_300 = "return { name = 'Q', numbers = { a = 60 }, steps = { { name = 'S', npc = 'Kevin', "
+								  "answers = { { words = 'q', wears = { { id = 300 } }, sets = { a = 1 } } } } } }";
+
+} // namespace
+
+TEST_CASE("items_of_the_chosen_version", "[loader]") {
+	const DataFolder folder;
+	folder.npc("Kevin", TWO_QUESTS);
+	folder.file("quests/q.lua", WANTS_300);
+	folder.file("items/items.ron", BASE_ITEMS);
+	folder.file("versions/860/item_changes.ron", ADDS_300);
+	QuestLoader loader([] {});
+	loader.read(folder.source(860), {});
+	REQUIRE(waitFor(loader));
+	REQUIRE(loader.book());
+	CHECK(loader.book()->items.items.size() == 2);
+	CHECK(loader.book()->quest_files.quests.size() == 1);
+
+	loader.read(folder.source(772), {});
+	REQUIRE(waitFor(loader));
+	REQUIRE(loader.book());
+	CHECK(loader.book()->quest_files.quests.empty());
+	REQUIRE(loader.book()->quest_files.problems.size() == 1);
+	CHECK(loader.book()->quest_files.problems[0].error.message.contains("there is no item 300"));
+}
+
+TEST_CASE("items_are_read_again", "[loader]") {
+	const DataFolder folder;
+	folder.npc("Kevin", TWO_QUESTS);
+	folder.file("quests/q.lua", WANTS_300);
+	folder.file("items/items.ron", BASE_ITEMS);
+	QuestLoader loader([] {});
+	loader.read(folder.source(860), {});
+	REQUIRE(waitFor(loader));
+	REQUIRE(loader.book());
+	CHECK(loader.book()->quest_files.quests.empty());
+	folder.file("versions/860/item_changes.ron", ADDS_300);
+	// Grouping again reads nothing, and forgets nothing.
+	loader.rebuild({});
+	REQUIRE(waitFor(loader));
+	REQUIRE(loader.book());
+	CHECK(loader.book()->items.items.size() == 1);
+	loader.readAgain({});
+	REQUIRE(waitFor(loader));
+	REQUIRE(loader.book());
+	CHECK(loader.book()->items.items.size() == 2);
+	CHECK(loader.book()->quest_files.quests.size() == 1);
+}
+
+TEST_CASE("unread_item_files_leave_the_quest_and_say_so", "[loader]") {
+	const DataFolder folder;
+	folder.npc("Kevin", TWO_QUESTS);
+	folder.file("quests/q.lua", WANTS_300);
+	QuestLoader loader([] {});
+	const auto finding_after_reading = [&] {
+		loader.read(folder.source(860), {});
+		REQUIRE(waitFor(loader));
+		REQUIRE(loader.book());
+		CHECK_FALSE(loader.book()->items.isKnown());
+		CHECK(loader.book()->quest_files.quests.size() == 1);
+		std::string text;
+		for (const Finding& finding : loader.findings()) {
+			if (finding.text.starts_with("worn items were not checked: ")) {
+				text += finding.text;
+			}
+		}
+		return text;
+	};
+	CHECK(finding_after_reading() == "worn items were not checked: items.ron: the file cannot be read");
+	folder.file("items/items.ron", BASE_ITEMS);
+	folder.file("versions/860/item_changes.ron", "ItemChanges(added: [");
+	CHECK(finding_after_reading().starts_with("worn items were not checked: item_changes.ron: "));
 }

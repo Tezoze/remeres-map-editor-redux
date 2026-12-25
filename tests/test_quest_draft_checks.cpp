@@ -42,9 +42,10 @@ namespace {
 
 	DraftSource sourceOf(const Server& server) {
 		NpcSet npcs = ReadNpcs(server.files(), server.reader(), {});
-		QuestFileSet quests = ReadQuestFiles(server.files(), server.reader(), npcs, {});
+		QuestFileSet quests = ReadQuestFiles(server.files(), server.reader(), npcs, server.items(), {});
 		JoinTalks(npcs, quests);
-		const QuestBook book = BuildQuestBook(std::move(npcs), server.scripts(), std::move(quests), {}, {});
+		QuestBook book = BuildQuestBook(std::move(npcs), server.scripts(), std::move(quests), {}, {});
+		book.items = server.items();
 		DraftSource source = MakeDraftSource("/no/such/folder", server.files(), book, server.reader());
 		source.all_quests = server.files().quests;
 		source.all_script_logs = server.files().script_logs;
@@ -228,4 +229,25 @@ TEST_CASE("empty_worn_item_is_a_mistake", "[quest]") {
 	REQUIRE_FALSE(messages.empty());
 	CHECK(messages[0].stops);
 	CHECK(messages[0].at == answer);
+}
+
+TEST_CASE("worn_items_stop_saving", "[quest]") {
+	Server server;
+	server.npc("X", HELLO_RULE).items(R"(ItemCatalog(items: [
+		Item(id: 200, name: "boots", slot_type: Feet),
+		Item(id: 201, name: "more boots", slot_type: Feet),
+	]))");
+	DraftSource source = sourceOf(server);
+	const QuestFile wrong
+		= parsed(talk("X", "{ words = 'a', wears = { { id = 200 } } }, { words = 'b', wears = { { id = 200 }, { id = 201 } } }"));
+	const auto messages = CheckDraft(source, file("q.lua"), wrong);
+	REQUIRE(messages.size() == 1);
+	CHECK(messages[0].stops);
+	CHECK(messages[0].at == QuestNode{.kind = Kind::Answer, .index = 0, .answer = 1});
+	CHECK(messages[0].text == "step \"S\": nobody can wear the item 201 (more boots) and the item 200 (boots) at once");
+
+	MarkDraftSaved(source, file("q.lua"), wrong);
+	CHECK(source.left_out.contains("quests/q.lua"));
+	MarkDraftSaved(source, file("q.lua"), parsed(talk("X", "{ words = 'a', wears = { { id = 200 } } }")));
+	CHECK(source.left_out.empty());
 }

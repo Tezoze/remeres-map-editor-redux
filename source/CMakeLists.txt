@@ -193,6 +193,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/quest/script_logs.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/server_files.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/whole_file.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/worn_items.h
     ${CMAKE_CURRENT_LIST_DIR}/io/xml_file_loader.h
     ${CMAKE_CURRENT_LIST_DIR}/io/otbm/item_serialization_otbm.h
     ${CMAKE_CURRENT_LIST_DIR}/io/otbm/header_serialization_otbm.h
@@ -789,6 +790,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/quest/script_logs.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/server_files.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/whole_file.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/worn_items.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/xml_file_loader.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/otbm/item_serialization_otbm.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/otbm/header_serialization_otbm.cpp

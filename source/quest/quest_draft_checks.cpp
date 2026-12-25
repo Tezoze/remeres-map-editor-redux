@@ -75,7 +75,7 @@ namespace rme::quest {
 			ServerFiles files = source.files;
 			AddQuestFile(files, file);
 			const ReadFile read = [&](const fs::path& path) { return path == file.path ? std::optional(text) : source.read(path); };
-			return ReadQuestFiles(files, read, source.npcs, {});
+			return ReadQuestFiles(files, read, source.npcs, source.items, {});
 		}
 
 	} // namespace
@@ -87,6 +87,7 @@ namespace rme::quest {
 			.all_quests = AllQuestFiles(root),
 			.all_script_logs = AllScriptLogs(root),
 			.npcs = FirstRules(book.npcs),
+			.items = book.items,
 			.used_numbers = {},
 			.left_out = {},
 			.read = std::move(read),

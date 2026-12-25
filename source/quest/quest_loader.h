@@ -7,6 +7,7 @@
 
 #include "quest/quest_checks.h"
 #include "quest/quest_walk.h"
+#include "quest/worn_items.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -69,6 +70,7 @@ namespace rme::quest {
 			/// With the talks of the quest files.
 			NpcSet npcs;
 			ScriptSet scripts;
+			ServerItems items;
 			QuestFileSet quest_files;
 			ScriptLogSet script_logs;
 		};

@@ -1,6 +1,6 @@
 # Quests: what comes next
 
-Written on 24 December 2026, after steps 1 and 2; last updated on 25 December, after part 7. **Start at "Next" under "Quest files: where they stand".** The Shattered Isles is a quest file on 8.60 now, with its quest log; 8.0 waits for NPCs and a map. For whoever starts the next piece of work.
+Written on 24 December 2026, after steps 1 and 2; last updated on 25 December, after the server learned `wears` and `gives_experience`. **Start at "Next" under "Quest files: where they stand".** The Shattered Isles is a quest file on 8.60 now, with its quest log; 8.0 waits for NPCs and a map. For whoever starts the next piece of work.
 How the finished parts were built, and every ruling, is in [the handover of steps 1 and 2](2026-12-24-quest-window-handover.md).
 
 ## Where things stand
@@ -21,7 +21,7 @@ This section wins where the text below says something else.
 
 ## Quest files: where they stand
 
-Part 1, reading, checks, talks and reload, is finished: commit `26f9c9fb` on `feature/quest-files`, in the server worktree `/home/jessec/tfs-rust-quest-files`. It is not pushed and not merged. It started from `bb7895b0`, before the Isles thread had committed its work.
+Part 1, reading, checks, talks and reload, is finished: commit `26f9c9fb` on `feature/quest-files`, in the server worktree `/home/jessec/tfs-rust-quest-files`. All of `feature/quest-files` (parts 1 to 4 and 7) is part of `private/860` since the merge below, and pushed with it to the private repository. Where part 2, 3, 4 or 7 below says "not pushed", that was before. It started from `bb7895b0`, before the Isles thread had committed its work.
 
 | Part | What | Where | State |
 |---|---|---|---|
@@ -31,7 +31,7 @@ Part 1, reading, checks, talks and reload, is finished: commit `26f9c9fb` on `fe
 | 4 | "The Governor's Daughter", the errand and "peg leg", for 8.60 | server | built after [its plan](2026-12-24-quest-files-part-4.md) with option B: merge `9c7666ed` and `48aa57f2`, not yet tried in the game |
 | 5 | The window shows, checks and plays quest files | editor | built after [its plan](2026-12-25-quest-files-part-5.md) with option B, `7f0da9b0` on `feature/quest-files-window`; not yet tried on a normal desktop |
 | 6 | The window writes them, with undo | editor | built after [its plan](2026-12-25-quest-files-part-6.md) with option B on `feature/quest-files-writing`; not yet tried on a normal desktop |
-| Extra | `wears` and `gives_experience`, quest logs of scripts, talks nobody can read | editor | built after [its plan](2026-12-25-quest-editor-new-fields-and-script-logs.md) with option A on `feature/quest-editor-script-logs`; the server does not know the two fields yet |
+| Extra | `wears` and `gives_experience`, quest logs of scripts, talks nobody can read | editor | built after [its plan](2026-12-25-quest-editor-new-fields-and-script-logs.md) with option A on `feature/quest-editor-script-logs`; compared with the server, see below |
 | 7 | The rest of the Isles for 8.60 | server | built after [its plan](2026-12-25-quest-files-part-7.md) with option A, not yet tried in the game. 8.0 has no NPCs of the Isles and no map |
 
 **Checked:** 3411 server tests, clippy and fmt. No own answer changes for any NPC of 7.4, 7.72, 8.0, 8.60 and 10.98 when no quest answer fits. `--check-data` gives the same as before for 7.72, 8.0 and 8.60. A reviewer approved the change.
@@ -81,14 +81,17 @@ Checked: all tests on Linux. Every quest file of the worktree comes back equal, 
 
 **The editor part of Blood Brothers** is on `feature/quest-editor-script-logs`, cut from `feature/quest-files-writing`, and not pushed. The window knows `wears` and `gives_experience`, shows the quest logs that scripts make, begins a talk with "hi" when the greeting of an NPC cannot be read, and accepts a `script` step in any file of `lib/`, `npc/` and `scripts/`.
 Checked: all tests on Linux. The reports on the live data and on the worktree's data are as before; on a copy of `private/860` they gain the two script logs. With the excerpt of the write-up as a quest file there, Julius and Lisander are walked without a change to their files, and the old script log is named as "twice". On Xvfb with a copy: the logs in the list, searching, reading again with files added and removed, and adding, changing, removing, undoing and saving a worn item.
-Not checked: **the two fields against the server**, because it does not know them yet; a normal desktop, the light theme, "Open file", and Windows. **Do not save `wears` or `gives_experience` into a live file until the server knows them: it leaves out the whole quest.** When it does, write a file with each, for an answer and a place, run `--check-data` on a copy, and compare names, limits and mistakes.
+Not checked: a normal desktop, the light theme, "Open file", and Windows.
+**Compared with the server** on 25 December, at `2adc8f59` on `private/860`, which knows both fields since `fb340394`. 58 small quests, right and wrong, each in an answer and in a place: both programs leave out the same ones and give the same reasons, except for 8. Those are four mistakes in `wears` that need the item list: no such item, nobody can wear it, two for one slot, something beside a two-handed weapon. The window names them too since [its plan](2026-12-25-quest-worn-item-checks.md) was built with option A on `feature/quest-worn-checks`, and does not save them. Checked again with every item of 8.60 alone and all pairs and triples of 16: 48,261 messages, the same in both programs. On Xvfb with a copy: gold coins and two pairs of boots are refused, a necklace with boots is saved.
+The server takes what the editor writes, and all five quest files of 8.60 come back byte by byte. The 18 tests of `test_quest_real` pass with that data. `test_npc_dialogue_real` still fails on it: its list of NPCs that cannot be read in full is an older one, and seven NPC files there, such as `barry.lua`, have no `NpcType("name")`. Blood Brothers can be walked to its end. "Show Julius the blood crystal" and "The tear of A Fading Memory" each have a version with "no way found"; neither uses the new fields, and nobody has looked for the reason.
+**The live server in `/home/jessec/TFS-RUST` (`bb7895b0`) reads no quest files at all yet.** They take effect there only after an update to `private/860`.
 Known limit: "Killing in the Name of..." makes its missions in a loop, so only the first is shown, with a line that there are more.
 A fresh reviewer approved it. Two rare cases are left: when two script logs share one Lua table, a change made through the result of the first is not noted at the second, and two such logs in different branches of an `if` both get the last name.
 
 **Part 7, the rest of The Shattered Isles** is `5fa897ec` in the server worktree on `feature/quest-files`, on top of `48aa57f2`, not pushed; here only the test `way_to_meriana_can_be_played` changed. The quest file has 31 talks, 30 places and 15 missions in the log. Six things stay scripts, each named by a `script` step: the storm, the mushrooms, the trip to Nargor, the catapults, Vulturenose and the pirate outfit. The table is in `docs/860/SHATTERED_ISLES_860.md` there.
 Checked: 3556 server tests, clippy, fmt. `--check-data` is as before for 7.72, 8.0 and 8.60. 6124 talks with 15 NPCs were recorded with the old scripts and are the same with the quest file; each begins with "hi". Turtles, teleporters and the barrier lead to the same places. The window walks the quest to its end (87308 = 13). Not checked: a real client.
 Players notice: Elvith, Karl, Sandra and Eremo speak about the quest only after a "hi", only the seven nests on Nargor give an egg, Chondur leaves a corpse with loot in it to the player, and the quest is completed in the log only with all 15 missions.
-**For the merge with `private/860`** (tried with `fe5e5673`, without changing anything there) six files conflict:
+**The merge with `private/860` is done** (`a3b0391c`, by the other thread). It had to settle these six files:
 
 - `crates/tfs-rust-content/src/quests.rs`, `crates/tfs-rust-core/src/quest_log.rs` and `docs/OWN_CONTENT.md`: as before part 7.
 - `860/npc/lib/shattered_isles.lua`: delete it. Only the rule for Hjaern is left in it, and `private/860` has repaired Hjaern himself. Then `ERRAND` in `860/scripts/lib/shattered_isles.lua` has no reader left and goes too.
@@ -104,8 +107,8 @@ Seen on the way: the editor writes `numbers` on one line, 420 characters here.
    `data/quests/own/key.lua` there is the example of the guide, left out of every commit on purpose. Move it away for a full test run.
 2. The owner tries part 5 in the window, on a **copy** of the worktree's `data/` with a `config.lua` that holds only the version 8.60. What to try is at the end of [its plan](2026-12-25-quest-files-part-5.md).
 3. The owner tries part 6 on the same copy. What to try is at the end of [its plan](2026-12-25-quest-files-part-6.md).
-4. The other thread merges `feature/quest-files` into `private/860` and makes Blood Brothers a quest file. The owner decided on 25 December to merge now, before the test with a client. What it has to do is in `docs/860/BLOOD_BROTHERS_AS_QUEST_FILE.md` in the worktree, not committed. The owner passes it on. Do not merge for them.
-5. The owner tries the editor part of that on a copy. Once the server knows the two fields, compare both sides, see above.
+4. Done by the other thread on `private/860`: the merge, both fields, Blood Brothers as a quest file (`7de2a2da`), and quest logs for six more quests (`2adc8f59`). The Ice Islands, The Inquisition and In Service of Yalahar are quest files with a log, their talks still scripts. Nobody has seen any of it in a client.
+5. The owner tries the worn items in the window, on the copy of point 2: add gold coins to "Wears" of an answer; the mistake is named and "Save" is grey.
 6. The owner tries part 7 with a client. What to try is at the end of [its plan](2026-12-25-quest-files-part-7.md).
 
 The page for people who write quests is `docs/QUEST_FILES.md` in the server. `.gitignore` there hides new files in `docs/` unless they are named in it.

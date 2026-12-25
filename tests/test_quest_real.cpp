@@ -94,10 +94,12 @@ namespace {
 		[[nodiscard]] QuestBook bookWith(uint32_t version, const Corrections& corrections) const {
 			const ServerFiles files = ListServerFiles(folder_, version);
 			NpcSet npcs = ReadNpcs(files, READ, {});
-			QuestFileSet quest_files = ReadQuestFiles(files, READ, npcs, {});
+			ServerItems items = ReadItemsOf(folder_, version, READ);
+			QuestFileSet quest_files = ReadQuestFiles(files, READ, npcs, items, {});
 			JoinTalks(npcs, quest_files);
 			QuestBook book = BuildQuestBook(std::move(npcs), ReadScripts(files, READ, {}), std::move(quest_files), places_, corrections);
 			book.script_logs = ReadScriptLogs(files, READ, {});
+			book.items = std::move(items);
 			return book;
 		}
 		[[nodiscard]] ServerFiles files(uint32_t version) const {
@@ -139,7 +141,7 @@ namespace {
 
 		RealServer(const fs::path& data, const fs::path& client_files) : data_(data) {
 			fs::remove_all(folder_);
-			for (const char* part : {"npc", "scripts", "versions", "quests"}) {
+			for (const char* part : {"npc", "scripts", "versions", "quests", "items"}) {
 				// A server without quest files has no folder for them.
 				if (fs::exists(data / part)) {
 					for (const auto& entry : fs::recursive_directory_iterator(data / part)) {
@@ -527,6 +529,16 @@ TEST_CASE("quest_files_can_be_written", "[.][real]") {
 		CHECK(std::ranges::any_of(messages, &DraftMessage::stops) == source.left_out.contains(file.relative));
 		// The window does this between two keys.
 		CHECK(seconds < 0.1);
+	}
+}
+
+TEST_CASE("shipped_quests_fit_the_item_list", "[.][real]") {
+	const QuestBook& book = realServer().book(GENERATE(772U, 800U, 860U));
+	INFO(book.items.error);
+	REQUIRE(book.items.isKnown());
+	CHECK(std::ranges::any_of(book.items.items, [](const auto& item) { return item.second.slots != 0; }));
+	for (const FileProblem& problem : book.quest_files.problems) {
+		FAIL_CHECK(book.quest_files.files[problem.file].relative << ":" << problem.error.line << ": " << problem.error.message);
 	}
 }
 
