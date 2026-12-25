@@ -176,12 +176,27 @@ namespace rme::quest {
 						const std::string why = has_number ? "none of its steps can be shown" : "it has no number";
 						addAboutFile(quest.name, index, 1, why + ", so it is not in the list of quests");
 					}
+					checkLogIsAlone(index);
 				}
 				for (const QuestFileNote& note : set.notes) {
 					const auto quest = std::ranges::find(set.quests, note.file, &QuestFile::file);
 					if (quest != set.quests.end()) {
 						const auto index = static_cast<uint32_t>(quest - set.quests.begin());
 						addAboutFile(note.step.empty() ? quest->name : note.step, index, note.line, note.text);
+					}
+				}
+			}
+
+			/// The server puts the logs of quest files and those of scripts into one list.
+			void checkLogIsAlone(uint32_t index) {
+				const QuestFile& quest = book_.quest_files.quests[index];
+				if (!quest.log) {
+					return;
+				}
+				for (const ScriptLog& log : book_.script_logs.logs) {
+					if (log.name == quest.name) {
+						const std::string script = SourceIn(book_.script_logs.files, log.where).name;
+						addAboutFile(quest.name, index, quest.log->line, "the quest log has this quest twice, also in " + script);
 					}
 				}
 			}

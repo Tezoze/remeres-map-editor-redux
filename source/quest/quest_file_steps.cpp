@@ -34,18 +34,19 @@ namespace rme::quest {
 		bool doesSomething(const QuestAnswer& answer) {
 			const QuestDoes& does = answer.does;
 			return !does.sets.empty() || !does.gives.empty() || !does.takes.empty() || does.teleport || does.takes_money > 0
-				|| does.gives_money > 0;
+				|| does.gives_money > 0 || does.gives_experience > 0;
 		}
 
 		/// The item that is all an answer takes and asks for, apart from quest numbers.
 		std::optional<uint32_t> onlyItemTaken(const QuestAnswer& answer) {
 			const std::vector<ChestItem> taken = AllItems(answer.does.takes);
-			const bool more = answer.does.takes_money > 0 || answer.asks.level || answer.asks.premium || !answer.asks.has.empty();
+			const bool more = answer.does.takes_money > 0 || answer.asks.level || answer.asks.premium || !KeptItems(answer.asks).empty();
 			return more || taken.size() != 1 ? std::nullopt : std::optional(taken.front().item);
 		}
 
 		bool asksForMoreThanNumbers(const PlaceStep& door) {
-			return door.asks.level || door.asks.premium || !door.asks.has.empty() || !door.does.takes.empty() || door.does.takes_money > 0;
+			return door.asks.level || door.asks.premium || !KeptItems(door.asks).empty() || !door.does.takes.empty()
+				|| door.does.takes_money > 0;
 		}
 
 	} // namespace
@@ -93,7 +94,7 @@ namespace rme::quest {
 			made.needs_items.push_back({.item = *place.tool, .count = 1});
 		}
 		made.takes = AllItems(place.does.takes);
-		made.needs_items.append_range(AllItems(place.asks.has));
+		made.needs_items.append_range(KeptItems(place.asks));
 		made.needs_items.append_range(made.takes);
 		std::vector<QuestItem> given = place.does.gives;
 		given.append_range(place.does.drops | std::views::transform(&QuestDrop::item));

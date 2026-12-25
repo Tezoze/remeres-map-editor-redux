@@ -60,6 +60,8 @@ namespace rme::quest {
 		std::optional<int64_t> level;
 		bool premium = false;
 		std::vector<QuestItem> has;
+		/// Items the player must have on. The server knows the slot of each.
+		std::vector<uint32_t> wears;
 		bool operator==(const QuestAsks&) const = default;
 	};
 
@@ -74,6 +76,7 @@ namespace rme::quest {
 		int64_t takes_money = 0;
 		std::vector<QuestItem> gives;
 		int64_t gives_money = 0;
+		int64_t gives_experience = 0;
 		std::vector<QuestDrop> drops;
 		std::vector<QuestNumberValue> sets;
 		std::vector<std::string> says;

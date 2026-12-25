@@ -376,6 +376,18 @@ void QuestFieldEditor::build(const std::vector<QuestItem>& items, const FormFiel
 	addAdder("Add an item", true, [this] { std::get<std::vector<QuestItem>>(value_).emplace_back(); });
 }
 
+void QuestFieldEditor::build(const std::vector<ItemId>& items, const FormField&) {
+	for (size_t i = 0; i < items.size(); ++i) {
+		wxBoxSizer* row = addRow();
+		addItem(row, items[i].id.value_or(0), [this, i](uint32_t id) { std::get<std::vector<ItemId>>(value_)[i].id = id; });
+		addRemover(row, [this, i] {
+			auto& all = std::get<std::vector<ItemId>>(value_);
+			all.erase(all.begin() + static_cast<ptrdiff_t>(i));
+		});
+	}
+	addAdder("Add an item", true, [this] { std::get<std::vector<ItemId>>(value_).emplace_back(); });
+}
+
 void QuestFieldEditor::build(const std::vector<QuestDrop>& drops, const FormField&) {
 	const auto drop = [this](size_t i) -> QuestDrop& { return std::get<std::vector<QuestDrop>>(value_)[i]; };
 	for (size_t i = 0; i < drops.size(); ++i) {

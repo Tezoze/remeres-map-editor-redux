@@ -31,10 +31,12 @@ namespace rme::quest {
 		Level,
 		Premium,
 		Has,
+		Wears,
 		Takes,
 		TakesMoney,
 		Gives,
 		GivesMoney,
+		GivesExperience,
 		Drops,
 		Says,
 		Effect,
@@ -80,6 +82,7 @@ namespace rme::quest {
 		std::vector<QuestNeed>,
 		std::vector<QuestNumberValue>,
 		std::vector<QuestItem>,
+		std::vector<ItemId>,
 		std::vector<QuestDrop>,
 		std::map<int64_t, std::string>>;
 

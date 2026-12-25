@@ -39,12 +39,15 @@ namespace rme::quest {
 			return "brings the player to " + PositionText(to);
 		}
 
-		void addAsked(FileStepText& text, const QuestAsks& asks) {
+		void addAsked(FileStepText& text, const QuestAsks& asks, const ItemName& item_name) {
 			if (asks.level) {
 				text.needs.push_back(std::format("needs level {}", *asks.level));
 			}
 			if (asks.premium) {
 				text.needs.emplace_back("needs premium");
+			}
+			for (const uint32_t item : asks.wears) {
+				text.needs.push_back("must wear " + item_name(item));
 			}
 		}
 
@@ -54,6 +57,9 @@ namespace rme::quest {
 			}
 			if (does.gives_money > 0) {
 				text.effects.push_back(std::format("gives {} gold", does.gives_money));
+			}
+			if (does.gives_experience > 0) {
+				text.effects.push_back(std::format("gives {} experience", does.gives_experience));
 			}
 			if (does.teleport) {
 				text.effects.push_back(bringsText(*does.teleport));
@@ -102,7 +108,7 @@ namespace rme::quest {
 			const auto& talk = std::get<QuestTalk>(quest.steps[of_file->at.step].what);
 			const QuestAnswer& answer = talk.answers[of_file->answer];
 			text.where = "talk to " + talk.npc;
-			addAsked(text, answer.asks);
+			addAsked(text, answer.asks, item_name);
 			addDone(text, answer.does);
 			addLog(text, quest, step.sets);
 		} else if (const auto* file = std::get_if<FileRef>(&step.from)) {
@@ -110,7 +116,7 @@ namespace rme::quest {
 			const QuestStep& written = quest.steps[file->at.step];
 			if (const auto* place = std::get_if<PlaceStep>(&written.what)) {
 				text.where = placeText(*place, item_name);
-				addAsked(text, place->asks);
+				addAsked(text, place->asks, item_name);
 				addDone(text, place->does);
 				if (place->otherwise) {
 					addOtherwise(text, *place->otherwise);

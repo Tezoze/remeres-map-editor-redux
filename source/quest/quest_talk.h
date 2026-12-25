@@ -23,6 +23,8 @@ namespace rme::quest {
 
 	/// Every item with what is inside it, each kind once.
 	[[nodiscard]] std::vector<ChestItem> AllItems(const std::vector<QuestItem>& items);
+	/// What a player must have and keeps. Something worn counts as one, unless `has` asks for it already.
+	[[nodiscard]] std::vector<ChestItem> KeptItems(const QuestAsks& asks);
 	/// One or two tests for each. "At least 0" says nothing and is left out.
 	[[nodiscard]] std::vector<NumberTest> TestsOf(const std::vector<QuestNeed>& needs);
 

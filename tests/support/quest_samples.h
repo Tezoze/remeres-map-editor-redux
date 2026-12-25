@@ -5,6 +5,7 @@
 #include "quest/quest_file_set.h"
 #include "quest/quest_graph.h"
 #include "quest/quest_talk.h"
+#include "quest/script_logs.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -31,18 +32,30 @@ namespace rme::quest::samples {
 		}
 		Server& npcFile(const std::string& name, std::string text) {
 			files_.npcs.push_back({.path = name, .relative = "npc/scripts/" + name, .layer = 0});
+			files_.lua_files.insert("npc/scripts/" + name);
 			texts_[name] = std::move(text);
 			return *this;
 		}
 		Server& catalogFile(const std::string& key, std::string text) {
 			files_.catalogs[key] = {.path = key, .relative = "npc/catalogs/" + key + ".lua", .layer = 0};
+			files_.lua_files.insert(files_.catalogs[key].relative);
 			texts_[key] = std::move(text);
 			return *this;
 		}
 
 		Server& script(const std::string& name, std::string text) {
 			files_.scripts.push_back({.path = name, .relative = "scripts/" + name, .layer = 0});
+			files_.lua_files.insert("scripts/" + name);
 			texts_[name] = std::move(text);
+			return *this;
+		}
+
+		/// `name` is below "scripts/quests/".
+		Server& scriptLog(const std::string& name, std::string text) {
+			const std::string relative = "scripts/quests/" + name;
+			files_.script_logs.push_back({.path = relative, .relative = relative, .layer = 0});
+			files_.lua_files.insert(relative);
+			texts_[relative] = std::move(text);
 			return *this;
 		}
 
@@ -200,7 +213,9 @@ namespace rme::quest::samples {
 			}
 			NpcSet npcs = server.npcs();
 			JoinTalks(npcs, quest_files);
-			return BuildQuestBook(std::move(npcs), server.scripts(), std::move(quest_files), places, corrections);
+			QuestBook made = BuildQuestBook(std::move(npcs), server.scripts(), std::move(quest_files), places, corrections);
+			made.script_logs = ReadScriptLogs(server.files(), server.reader(), {});
+			return made;
 		}
 	};
 

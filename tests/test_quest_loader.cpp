@@ -116,6 +116,24 @@ TEST_CASE("talks_are_joined_once", "[loader]") {
 	CHECK(loader.book()->quest_files.quests.size() == 1);
 }
 
+TEST_CASE("script_logs_stay_when_grouped_again", "[loader]") {
+	const DataFolder folder;
+	folder.npc("Kevin", TWO_QUESTS);
+	fs::create_directories(folder.data / "scripts" / "quests");
+	std::ofstream(folder.data / "scripts" / "quests" / "a.lua") << "Game.createQuest('The Hunt', { missions = {} }):register()";
+	QuestLoader loader([] {});
+	loader.read(folder.source(), {});
+	REQUIRE(waitFor(loader));
+	REQUIRE(loader.book());
+	REQUIRE(loader.book()->script_logs.logs.size() == 1);
+	loader.rebuild({});
+	REQUIRE(waitFor(loader));
+	REQUIRE(loader.book());
+	REQUIRE(loader.book()->script_logs.logs.size() == 1);
+	CHECK(loader.book()->script_logs.logs[0].name == "The Hunt");
+	CHECK(loader.book()->script_logs.files.size() == 1);
+}
+
 TEST_CASE("correction_while_still_reading_is_not_lost", "[loader]") {
 	const DataFolder folder;
 	folder.npc("Kevin", TWO_QUESTS);

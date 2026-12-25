@@ -4,6 +4,8 @@
 
 #include "quest/quest_draft_checks.h"
 
+#include "quest/lua_code.h"
+
 #include <algorithm>
 #include <format>
 #include <utility>
@@ -57,7 +59,11 @@ namespace rme::quest {
 		/// Also of a file with a mistake, so every whole number counts.
 		void addNumbersIn(std::string_view text, std::set<uint32_t>& numbers) {
 			const auto tokens = ReadLuaTokens(text);
-			for (const LuaToken& token : tokens ? *tokens : std::vector<LuaToken>()) {
+			if (!tokens) {
+				numbers.insert_range(WholeNumbersIn(text));
+				return;
+			}
+			for (const LuaToken& token : *tokens) {
 				if (const auto number = IntegerOf(token); number && *number >= FIRST_OWN_NUMBER && *number <= LAST_OWN_NUMBER) {
 					numbers.insert(static_cast<uint32_t>(*number));
 				}
@@ -79,6 +85,7 @@ namespace rme::quest {
 			.root = root,
 			.files = std::move(files),
 			.all_quests = AllQuestFiles(root),
+			.all_script_logs = AllScriptLogs(root),
 			.npcs = FirstRules(book.npcs),
 			.used_numbers = {},
 			.left_out = {},
@@ -149,8 +156,10 @@ namespace rme::quest {
 				used.insert(number.number);
 			}
 		}
-		for (const ServerFile& file : source.all_quests) {
-			addNumbersIn(source.read(file.path).value_or(""), used);
+		for (const std::vector<ServerFile>* files : {&source.all_quests, &source.all_script_logs}) {
+			for (const ServerFile& file : *files) {
+				addNumbersIn(source.read(file.path).value_or(""), used);
+			}
 		}
 		for (uint32_t number = FIRST_OWN_NUMBER; number <= LAST_OWN_NUMBER; ++number) {
 			if (!used.contains(number)) {

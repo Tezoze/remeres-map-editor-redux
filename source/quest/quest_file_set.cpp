@@ -213,7 +213,7 @@ namespace rme::quest {
 				if (answer.asks_question && (answer.does.teleport || answer.ends)) {
 					report(answer.line, "\"asks\" does not go with \"ends\" or \"teleport\", which end the talk");
 				}
-				checkGoods(answer.line, answer.asks.has, answer.does);
+				checkGoods(answer.line, answer.asks, answer.does);
 			}
 
 			void checkPlace(const PlaceStep& place) {
@@ -224,7 +224,7 @@ namespace rme::quest {
 						report(step_->line, std::format("\"{}\" is in \"once\" and in \"sets\"", nameOf(quest_, *place.once)));
 					}
 				}
-				checkGoods(step_->line, place.asks.has, place.does);
+				checkGoods(step_->line, place.asks, place.does);
 			}
 
 			/// Compares a place with those of the steps before it, also of other quests.
@@ -289,13 +289,24 @@ namespace rme::quest {
 				}
 			}
 
-			void checkGoods(uint32_t line, const std::vector<QuestItem>& has, const QuestDoes& does) {
+			void checkGoods(uint32_t line, const QuestAsks& asks, const QuestDoes& does) {
+				const std::vector<QuestItem>& has = asks.has;
+				const auto report_twice
+					= [&](uint32_t item) { report(line, std::format("the item {} is kept and taken, it would count twice", item)); };
 				const auto is_counted_money
 					= [&](const QuestItem& item) { return does.takes_money > 0 && std::ranges::contains(COINS, item.id); };
 				for (const QuestItem& item : has) {
 					const bool taken = std::ranges::any_of(does.takes, [&](const QuestItem& other) { return sameThing(other, item); });
 					if (taken || is_counted_money(item)) {
-						report(line, std::format("the item {} is kept and taken, it would count twice", item.id));
+						report_twice(item.id);
+					}
+				}
+				for (size_t i = 0; i < asks.wears.size(); ++i) {
+					const uint32_t item = asks.wears[i];
+					if (std::ranges::contains(std::span(asks.wears).first(i), item)) {
+						report(line, std::format("the item {} is worn twice", item));
+					} else if (std::ranges::contains(does.takes, item, &QuestItem::id)) {
+						report_twice(item);
 					}
 				}
 				for (size_t i = 0; i < does.takes.size(); ++i) {
@@ -403,7 +414,7 @@ namespace rme::quest {
 
 			void checkScript(const ScriptStep& script) {
 				checkLogTexts(step_->line, script.sets);
-				if (!std::ranges::contains(files_.scripts, ScriptPath(script), &ServerFile::relative)) {
+				if (!files_.lua_files.contains(ScriptPath(script))) {
 					note(step_->line, std::format("there is no script {}", script.file));
 				}
 			}
@@ -411,7 +422,7 @@ namespace rme::quest {
 			/// It takes nothing, and nothing that it sets ends what it asks for.
 			static bool repeats(const PlaceStep& step) {
 				const QuestDoes& does = step.does;
-				const bool gives = !does.gives.empty() || does.gives_money > 0 || !does.drops.empty();
+				const bool gives = !does.gives.empty() || does.gives_money > 0 || does.gives_experience > 0 || !does.drops.empty();
 				const bool takes = !does.takes.empty() || does.takes_money > 0;
 				const bool ends = std::ranges::any_of(step.asks.needs, [&](const QuestNeed& need) {
 					return std::ranges::any_of(does.sets, [&](const QuestNumberValue& set) {

@@ -70,6 +70,7 @@ namespace rme::quest {
 			NpcSet npcs;
 			ScriptSet scripts;
 			QuestFileSet quest_files;
+			ScriptLogSet script_logs;
 		};
 
 		std::function<void()> on_news_;

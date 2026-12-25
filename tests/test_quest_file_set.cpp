@@ -109,6 +109,11 @@ TEST_CASE("quest_compared_with_itself", "[quest]") {
 		{withAnswer("says = \"" + std::string(256, 'x') + "\""), "at most 255 are said"},
 		{withAnswer("says = \"%N" + std::string(226, 'x') + "\""), "can have 256 characters"},
 		{withAnswer("has = { { id = 7 } }, takes = { { id = 7 } }"), "the item 7 is kept and taken"},
+		{withAnswer("wears = { { id = 7 }, { id = 8 }, { id = 7 } }"), "the item 7 is worn twice"},
+		{withStep("use = { on = 5, at = { 1, 1, 7 } }, wears = { { id = 7 }, { id = 7 } }"), "the item 7 is worn twice"},
+		{withAnswer("wears = { { id = 7 } }, takes = { { id = 7 } }"), "the item 7 is kept and taken, it would count twice"},
+		{withStep("use = { on = 5, at = { 1, 1, 7 } }, wears = { { id = 7 } }, takes = { { id = 7 } }"),
+		 "the item 7 is kept and taken, it would count twice"},
 		{withAnswer("has = { { id = 3031 } }, takes_money = 5"), "is kept and taken"},
 		{withAnswer("takes = { { id = 3031 } }, takes_money = 5"), "coins next to \"takes_money\""},
 		{withAnswer("takes = { { id = 7, key = 1 }, { id = 7 } }"), "with and without \"key\" or \"fluid\""},
@@ -136,6 +141,7 @@ TEST_CASE("right_quests_have_no_mistakes", "[quest]") {
 		withAnswer("says = \"%N" + std::string(225, 'x') + "\""),
 		// Another key of the same kind.
 		withAnswer("has = { { id = 7, key = 1 } }, takes = { { id = 7, key = 2 } }"),
+		withAnswer("has = { { id = 7, count = 2 } }, wears = { { id = 7 } }"),
 		withAnswer("has = { { id = 7, fluid = \"water\" } }, takes = { { id = 7, fluid = \"wine\" } }"),
 		withStep("door = { item = 5, at = { 1, 1, 7 } } }, { name = \"Two\", door = { item = 5, at = { 1, 1, 7 } }"),
 		withStep("door = { item = 5, at = { 1, 1, 7 } } }, { name = \"Two\", use = { on = 5, at = { 1, 1, 7 }, tool = 9 }"),
@@ -216,10 +222,12 @@ TEST_CASE("notes_do_not_stop_a_quest", "[quest]") {
 		{withAnswer("asks = \"q\""), "One", "nobody can answer the question \"q\""},
 		{log("sets = { a = 2 }", mission), "One", "the log has no text for \"a\" = 2, in the mission \"M\""},
 		{withStep("use = { on = 5, at = { 1, 1, 7 } }, gives_money = 1"), "One", "can repeat this step"},
+		{withStep("use = { on = 5, at = { 1, 1, 7 } }, gives_experience = 1"), "One", "can repeat this step"},
 		{withStep("use = { on = 5, at = { 1, 1, 7 } }, needs = { a = 1 }, sets = { a = 1 }, gives_money = 1"),
 		 "One",
 		 "can repeat this step"},
 		{withStep("script = \"scripts/actions/no.lua\""), "One", "there is no script scripts/actions/no.lua"},
+		{withStep("script = \"npc/scripts/nobody.lua\""), "One", "there is no script npc/scripts/nobody.lua"},
 		{withAnswer("says = \"5 \xE2\x82\xAC\""), "One", "the client cannot show \"\xE2\x82\xAC\""},
 		{log("sets = { a = 1 }", "{ name = \"\xE2\x82\xAC\", number = \"a\", texts = { [1] = \"t\" } }"), "", "the client cannot show"},
 	};
@@ -241,6 +249,7 @@ TEST_CASE("notes_do_not_stop_a_quest", "[quest]") {
 		withStep("use = { on = 5, at = { 1, 1, 7 } }, takes_money = 1, gives_money = 1"),
 		withStep("chest = { item = 5, at = { 1, 1, 7 } }, once = \"a\", gives_money = 1"),
 		withStep("script = \"scripts/actions/rake.lua\""),
+		withStep("script = \"npc/scripts/Kevin.lua\""),
 	};
 	for (const std::string& text : fine) {
 		INFO(text);

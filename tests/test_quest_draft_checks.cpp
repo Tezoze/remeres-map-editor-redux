@@ -1,6 +1,7 @@
 #include "quest/quest_draft_checks.h"
 
 #include "quest/quest_edits.h"
+#include "quest/quest_form.h"
 #include "support/quest_samples.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -46,6 +47,7 @@ namespace {
 		const QuestBook book = BuildQuestBook(std::move(npcs), server.scripts(), std::move(quests), {}, {});
 		DraftSource source = MakeDraftSource("/no/such/folder", server.files(), book, server.reader());
 		source.all_quests = server.files().quests;
+		source.all_script_logs = server.files().script_logs;
 		return source;
 	}
 
@@ -159,6 +161,29 @@ TEST_CASE("free_number", "[quest]") {
 	CHECK_FALSE(FreeNumber(source, {}));
 }
 
+TEST_CASE("free_number_knows_script_logs", "[quest]") {
+	Server server;
+	server.npc("X", HELLO_RULE);
+	server.scriptLog(
+		"a.lua",
+		"Game.createQuest('A', { missions = { { name = 'M', description = function(player)\n return player:getStorageValue(50000)\nend } } "
+		"})"
+	);
+	server.scriptLog("b.lua", "Game.createQuest('B', { storageId = 50001");
+	// An open quote leaves no tokens at all.
+	server.scriptLog("c.lua", "Game.createQuest('C', { storageId = 50002, missions = { { name = 'M } } })");
+	// It replaces nothing of this version, but its number is taken all the same.
+	Server other;
+	other.scriptLog("old.lua", "Game.createQuest('D', { storageId = 50003, missions = {} })");
+	DraftSource source = sourceOf(server);
+	source.all_script_logs.append_range(other.files().script_logs);
+	source.read = [first = server.reader(), second = other.reader()](const std::filesystem::path& path) {
+		const auto text = second(path);
+		return text ? text : first(path);
+	};
+	CHECK(FreeNumber(source, {}) == 50004U);
+}
+
 TEST_CASE("file_name_of_a_new_quest", "[quest]") {
 	Server server;
 	server.quest("own/key.lua", "");
@@ -185,4 +210,22 @@ TEST_CASE("new_quest_can_be_saved", "[quest]") {
 	const auto messages = CheckDraft(sourceOf(server), file("own/key.lua"), quest);
 	CHECK(std::ranges::none_of(messages, &DraftMessage::stops));
 	CHECK(quest.numbers.front().name == "state");
+}
+
+TEST_CASE("empty_worn_item_is_a_mistake", "[quest]") {
+	Server server;
+	server.npc("X", HELLO_RULE);
+	const QuestNode answer{.kind = Kind::Answer};
+	const QuestFile quest = WithField(parsed(talk("X", "{ words = 'a' }")), answer, FieldId::Wears, std::vector<ItemId>{{}});
+	bool shown = false;
+	for (const FormGroup& group : FormOf(quest, answer)) {
+		for (const FormField& field : group.fields) {
+			shown |= field.id == FieldId::Wears && field.value == FieldValue(std::vector<ItemId>{{}});
+		}
+	}
+	CHECK(shown);
+	const auto messages = CheckDraft(sourceOf(server), file("q.lua"), quest);
+	REQUIRE_FALSE(messages.empty());
+	CHECK(messages[0].stops);
+	CHECK(messages[0].at == answer);
 }

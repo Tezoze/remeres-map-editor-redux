@@ -240,6 +240,22 @@ namespace rme::quest {
 		return QuestMakers(lua.tokens, names).isAnyIn(lua.statements);
 	}
 
+	std::set<uint32_t> WholeNumbersIn(std::string_view source) {
+		std::set<uint32_t> numbers;
+		const auto isPart = [](char letter) { return std::isalnum(static_cast<unsigned char>(letter)) || letter == '_'; };
+		for (auto at = source.begin(); at != source.end();) {
+			const auto begin = std::find_if(at, source.end(), isPart);
+			at = std::find_if_not(begin, source.end(), isPart);
+			const std::string_view word(begin, at);
+			uint32_t number = 0;
+			const auto [end, error] = std::from_chars(word.data(), word.data() + word.size(), number);
+			if (error == std::errc() && end == word.data() + word.size() && number >= 1) {
+				numbers.insert(number);
+			}
+		}
+		return numbers;
+	}
+
 	bool MaySetAnyNumber(const Unread& unread) {
 		using Kind = Unread::Kind;
 		static constexpr std::array KINDS{Kind::Action, Kind::Answers, Kind::SharedAnswers, Kind::Number};
@@ -263,19 +279,7 @@ namespace rme::quest {
 			return;
 		}
 		// Such a file may have no tokens, so this looks at the text.
-		std::set<uint32_t> numbers;
-		const auto isPart = [](char letter) { return std::isalnum(static_cast<unsigned char>(letter)) || letter == '_'; };
-		for (auto at = source.begin(); at != source.end();) {
-			const auto begin = std::find_if(at, source.end(), isPart);
-			at = std::find_if_not(begin, source.end(), isPart);
-			const std::string_view word(begin, at);
-			uint32_t number = 0;
-			const auto [end, error] = std::from_chars(word.data(), word.data() + word.size(), number);
-			if (error == std::errc() && end == word.data() + word.size() && number >= 1) {
-				numbers.insert(number);
-			}
-		}
-		addSets(numbers, {.file = problem.file, .place = {.line = problem.error.line}}, to);
+		addSets(WholeNumbersIn(source), {.file = problem.file, .place = {.line = problem.error.line}}, to);
 	}
 
 } // namespace rme::quest

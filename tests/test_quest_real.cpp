@@ -96,7 +96,9 @@ namespace {
 			NpcSet npcs = ReadNpcs(files, READ, {});
 			QuestFileSet quest_files = ReadQuestFiles(files, READ, npcs, {});
 			JoinTalks(npcs, quest_files);
-			return BuildQuestBook(std::move(npcs), ReadScripts(files, READ, {}), std::move(quest_files), places_, corrections);
+			QuestBook book = BuildQuestBook(std::move(npcs), ReadScripts(files, READ, {}), std::move(quest_files), places_, corrections);
+			book.script_logs = ReadScriptLogs(files, READ, {});
+			return book;
 		}
 		[[nodiscard]] ServerFiles files(uint32_t version) const {
 			return ListServerFiles(folder_, version);
@@ -568,7 +570,7 @@ TEST_CASE("writes_the_quest_report", "[.][real]") {
 			seconds,
 			times
 		) << quests << reporter.findings(findings) << reporter.gaps()
-															   << reporter.kinds();
+															   << reporter.scriptLogs() << reporter.kinds();
 		WARN(std::format("{}: read in {:.1f} s, walked in {:.1f} s\n{}", version, server.secondsToRead(version), seconds, times));
 	}
 }

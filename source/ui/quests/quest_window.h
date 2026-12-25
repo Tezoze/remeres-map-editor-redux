@@ -83,8 +83,10 @@ private:
 	std::vector<rme::quest::FindingGroup> finding_groups_;
 	/// The findings of all walks are among them.
 	bool all_checked_ = false;
-	/// A number of the quest that is selected, or CHESTS. It stays when the quests are grouped in another way.
+	/// A number of the quest that is selected, CHESTS, or FIRST_LOG and more. It stays when the quests are grouped in another way.
 	std::optional<uint64_t> selected_;
+	/// Finds the script log that is selected in a new book. Its id may be another one then.
+	std::optional<rme::quest::ScriptLogKey> selected_log_;
 	std::optional<uint32_t> step_;
 	/// Finds the step again in a new book.
 	std::optional<rme::quest::StepSource> step_source_;
@@ -129,6 +131,8 @@ private:
 	void showQuestOf(uint32_t number);
 
 	[[nodiscard]] const rme::quest::Quest* selectedQuest() const;
+	/// Index into ScriptLogSet::logs. Nothing while no book is listed, and when no such log is selected.
+	[[nodiscard]] std::optional<size_t> selectedLog() const;
 	/// Changes the names, saves them and groups the quests again.
 	void correct(const std::function<void(rme::quest::QuestNames&)>& change);
 	using AddEntry = std::function<void(const wxString& label, bool enabled, const std::function<void()>& action)>;

@@ -701,6 +701,12 @@ TEST_CASE("box_for_what_does_something", "[graph]") {
 	CHECK(titlesOf(book, quest.rows[1].steps) == Texts{"Order"});
 }
 
+TEST_CASE("experience_alone_is_a_step", "[graph]") {
+	const QuestBook book = withQuest(questOf(talkStep("Learn", "{ words = \"a\" }, { words = \"b\", gives_experience = 5 }"))).book();
+	CHECK_FALSE(stepOf(book, "Kevin", 0));
+	CHECK(stepOf(book, "Kevin", 1));
+}
+
 TEST_CASE("step_without_a_number_can_come_first", "[graph]") {
 	const std::string text
 		= questOf(talkStep("Only words", "{ words = \"c\" }") + talkStep("Set", "{ words = \"d\", sets = { door = 1 } }"));
@@ -796,6 +802,7 @@ TEST_CASE("chest_behind_a_door_of_a_file", "[graph]") {
 		 {door + "needs = { key = 1 } }, " + door + "needs = { key = 3 } },",
 		  door + "needs = { key = 1 }, has = { { id = 5 } } },",
 		  door + "level = 5 },",
+		  door + "wears = { { id = 5 } } },",
 		  door + "takes_money = 5 },"}) {
 		INFO(more);
 		const Step unsure = chestBehind(more);
@@ -838,5 +845,6 @@ TEST_CASE("answer_for_a_lost_item_of_a_file", "[graph]") {
 	CHECK(lacks(ring + ", takes_money = 5", needs).empty());
 	CHECK(lacks(ring + ", premium = true", needs).empty());
 	CHECK(lacks(ring + ", has = { { id = 8 } }", needs).empty());
+	CHECK(lacks(ring + ", wears = { { id = 8 } }", needs).empty());
 	CHECK(lacks(needs, needs).empty());
 }

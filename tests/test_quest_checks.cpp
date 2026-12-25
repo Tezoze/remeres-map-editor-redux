@@ -51,13 +51,15 @@ namespace {
 		NpcSet npcs = ReadNpcs(files, sample.server.reader(), {});
 		QuestFileSet quest_files = ReadQuestFiles(files, sample.server.reader(), npcs, {});
 		JoinTalks(npcs, quest_files);
-		return BuildQuestBook(
+		QuestBook book = BuildQuestBook(
 			std::move(npcs),
 			ReadScripts(files, sample.server.reader(), {}),
 			std::move(quest_files),
 			sample.places,
 			sample.corrections
 		);
+		book.script_logs = ReadScriptLogs(files, sample.server.reader(), {});
+		return book;
 	}
 
 	using Texts = std::vector<std::string>;
@@ -423,6 +425,26 @@ TEST_CASE("note_about_no_step_names_the_quest", "[checks]") {
 	);
 	REQUIRE(findings.size() == 1);
 	CHECK(placesOf(findings[0]) == Texts{"Q"});
+}
+
+TEST_CASE("log_that_is_there_twice", "[checks]") {
+	const std::string script = "Game.createQuest(\"Q\", { missions = {} }):register()";
+	const std::string step = useStep("Dig", "sets = { a = 1 }");
+	Sample with_log = withFile(
+		questFile(step, "log = { starts = { a = 1 }, missions = { { name = \"M\", number = \"a\", texts = { [1] = \"x\" } } } }")
+	);
+	with_log.server.scriptLog("a.lua", script).scriptLog("b.lua", "Game.createQuest(\"R\", { missions = {} }):register()");
+	const std::vector<Finding> findings = CheckBook(with_log.book());
+	REQUIRE(textsOf(findings) == Texts{"the quest log has this quest twice, also in scripts/quests/a.lua"});
+	CHECK(findings[0].kind == Kind::QuestFile);
+	CHECK(findings[0].quest == 40);
+	REQUIRE(placesOf(findings[0]) == Texts{"Q"});
+	CHECK(findings[0].places[0].source->name == "quests/q.lua");
+	CHECK(findings[0].places[0].source->line == 3);
+
+	Sample without_log = withFile(questFile(step));
+	without_log.server.scriptLog("a.lua", script);
+	CHECK(CheckBook(without_log.book()).empty());
 }
 
 TEST_CASE("file_that_is_not_in_the_list_is_a_mistake", "[checks]") {

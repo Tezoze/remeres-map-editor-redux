@@ -321,6 +321,11 @@ namespace rme::quest {
 				fields.addNumber("level", asks.level);
 				fields.addTrue("premium", asks.premium);
 				fields.addTable("has", itemTexts(asks.has));
+				std::vector<std::string> worn;
+				for (const uint32_t item : asks.wears) {
+					worn.push_back(std::format("{{ id = {} }}", item));
+				}
+				fields.addTable("wears", worn);
 			}
 
 			void addDoes(Fields& fields, const QuestDoes& does) const {
@@ -328,6 +333,7 @@ namespace rme::quest {
 				fields.addMoney("takes_money", does.takes_money);
 				fields.addTable("gives", itemTexts(does.gives));
 				fields.addMoney("gives_money", does.gives_money);
+				fields.addMoney("gives_experience", does.gives_experience);
 				std::vector<std::string> drops;
 				for (const QuestDrop& drop : does.drops) {
 					drops.push_back(itemText(drop.item, drop.at));

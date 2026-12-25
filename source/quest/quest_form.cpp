@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <format>
+#include <iterator>
 #include <limits>
 #include <string_view>
 
@@ -19,7 +20,8 @@ namespace rme::quest {
 		using Kind = QuestNode::Kind;
 		using Money = std::optional<int64_t>;
 
-		constexpr int64_t MOST_GOLD = std::numeric_limits<int32_t>::max();
+		/// Of gold and of experience.
+		constexpr int64_t MOST_AT_ONCE = std::numeric_limits<int32_t>::max();
 		constexpr int64_t HIGHEST_LEVEL = std::numeric_limits<uint16_t>::max();
 		constexpr int64_t LAST_EFFECT = std::numeric_limits<uint8_t>::max();
 
@@ -52,6 +54,12 @@ namespace rme::quest {
 			return field(FieldId::Sets, "Sets", "New values for quest numbers", sets);
 		}
 
+		std::vector<ItemId> itemFields(const std::vector<uint32_t>& ids) {
+			std::vector<ItemId> items;
+			std::ranges::transform(ids, std::back_inserter(items), itemField);
+			return items;
+		}
+
 		FormGroup asksGroup(const QuestAsks& asks, const QuestDoes& does) {
 			return {
 				.title = "Asks for",
@@ -60,13 +68,19 @@ namespace rme::quest {
 					numberField(FieldId::Level, "Level", "At least this level", asks.level, HIGHEST_LEVEL),
 					field(FieldId::Premium, "Premium", "Only with a premium account", asks.premium),
 					field(FieldId::Has, "Has", "Items the player must carry, and keeps", asks.has),
+					field(
+						FieldId::Wears,
+						"Wears",
+						"Items the player must have on, each in its own slot, and keeps",
+						itemFields(asks.wears)
+					),
 					field(FieldId::Takes, "Takes", "Items the player must carry, and loses", does.takes),
 					numberField(
 						FieldId::TakesMoney,
 						"Takes gold",
 						"Gold the player must have, and loses",
 						moneyField(does.takes_money),
-						MOST_GOLD
+						MOST_AT_ONCE
 					),
 				},
 			};
@@ -79,7 +93,14 @@ namespace rme::quest {
 					std::move(says),
 					setsField(does.sets),
 					field(FieldId::Gives, "Gives", "Items for the player", does.gives),
-					numberField(FieldId::GivesMoney, "Gives gold", "", moneyField(does.gives_money), MOST_GOLD),
+					numberField(FieldId::GivesMoney, "Gives gold", "", moneyField(does.gives_money), MOST_AT_ONCE),
+					numberField(
+						FieldId::GivesExperience,
+						"Gives experience",
+						"Experience points for the player",
+						moneyField(does.gives_experience),
+						MOST_AT_ONCE
+					),
 					numberField(FieldId::Effect, "Effect", "A magic effect, by its number", does.effect, LAST_EFFECT),
 				},
 			};
@@ -249,6 +270,12 @@ namespace rme::quest {
 				case FieldId::Has:
 					asks.has = std::get<std::vector<QuestItem>>(std::move(value));
 					break;
+				case FieldId::Wears:
+					asks.wears.clear();
+					for (const ItemId& item : std::get<std::vector<ItemId>>(value)) {
+						asks.wears.push_back(item.id.value_or(0));
+					}
+					break;
 				case FieldId::Takes:
 					does.takes = std::get<std::vector<QuestItem>>(std::move(value));
 					break;
@@ -260,6 +287,9 @@ namespace rme::quest {
 					break;
 				case FieldId::GivesMoney:
 					does.gives_money = std::get<Money>(value).value_or(0);
+					break;
+				case FieldId::GivesExperience:
+					does.gives_experience = std::get<Money>(value).value_or(0);
 					break;
 				case FieldId::Drops:
 					does.drops = std::get<std::vector<QuestDrop>>(std::move(value));

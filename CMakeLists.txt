@@ -423,6 +423,8 @@ set(RME_QUEST_SOURCES
 	source/quest/quest_walk.cpp
 	source/quest/quest_words.cpp
 	source/quest/script_condition.cpp
+	source/quest/script_log_words.cpp
+	source/quest/script_logs.cpp
 	source/quest/server_files.cpp
 	source/quest/whole_file.cpp
 	source/io/tfs_rust_data.cpp
@@ -456,6 +458,7 @@ rme_add_quest_test(test_quest_scripts)
 rme_add_quest_test(test_quest_values)
 rme_add_quest_test(test_quest_walk)
 rme_add_quest_test(test_quest_words)
+rme_add_quest_test(test_script_logs)
 foreach(target test_npc_dialogue test_quest_scripts)
 	add_test(NAME ${target}_real COMMAND ${target} "[real]")
 	set_tests_properties(${target}_real PROPERTIES SKIP_RETURN_CODE 4)

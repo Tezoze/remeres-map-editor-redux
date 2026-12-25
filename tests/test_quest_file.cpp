@@ -89,9 +89,10 @@ TEST_CASE("reads_every_field", "[quest]") {
 	REQUIRE(first.asks.has.size() == 1);
 	CHECK(first.asks.has[0].id == 100);
 	CHECK(first.asks.has[0].count == 1);
+	CHECK(first.asks.wears == std::vector<uint32_t>{101, 102});
 	REQUIRE(first.does.takes.size() == 1);
 	CHECK(first.does.takes[0].key == 4711U);
-	CHECK(first.does.takes[0].line == 18);
+	CHECK(first.does.takes[0].line == 19);
 	CHECK(first.does.takes_money == 20);
 	REQUIRE(first.does.gives.size() == 2);
 	REQUIRE(first.does.gives[0].inside.size() == 2);
@@ -100,6 +101,7 @@ TEST_CASE("reads_every_field", "[quest]") {
 	CHECK(first.does.gives[1].charges == 5U);
 	CHECK(first.does.gives[1].text == "read me");
 	CHECK(first.does.gives_money == 30);
+	CHECK(first.does.gives_experience == 40);
 	CHECK(first.does.says == std::vector<std::string>{"One.", "Two."});
 	CHECK(first.does.effect == 15);
 	CHECK(first.does.sets == std::vector<std::pair<uint32_t, int64_t>>{{50001, 1}, {50002, 0}});
@@ -114,6 +116,8 @@ TEST_CASE("reads_every_field", "[quest]") {
 	CHECK(tree.item == 6094);
 	CHECK(tree.tool == 3452U);
 	CHECK(tree.at == Position(101, 100, 7));
+	CHECK(tree.asks.wears == std::vector<uint32_t>{103});
+	CHECK(tree.does.gives_experience == 60);
 	REQUIRE(tree.does.drops.size() == 1);
 	CHECK(tree.does.drops[0].item.id == 3004);
 	CHECK(tree.does.drops[0].at == Position(102, 100, 7));
@@ -366,4 +370,22 @@ TEST_CASE("compares_without_lines", "[quest]") {
 	const QuestFile same = parsed(longer);
 	CHECK_FALSE(quest == same);
 	CHECK(WithoutLines(quest) == WithoutLines(same));
+}
+
+TEST_CASE("worn_items_have_only_an_id", "[quest]") {
+	const auto mistakeOf = [](const std::string& fields) {
+		const auto quest = ReadQuestFile(
+			"return { name = \"Q\", numbers = { a = 1 }, steps = { { name = \"S\", npc = \"X\", answers = { { words = \"a\", " + fields
+			+ " } } } } }"
+		);
+		REQUIRE_FALSE(quest);
+		return quest.error().front().message;
+	};
+	for (const char* field : {"count = 1", "key = 1", "fluid = 1", "charges = 1", "text = \"x\"", "inside = {}"}) {
+		INFO(field);
+		const std::string name = std::string(field).substr(0, std::string(field).find(' '));
+		CHECK(mistakeOf(std::string("wears = { { id = 5, ") + field + " } }").contains("\"" + name + "\""));
+	}
+	CHECK(mistakeOf("wears = { {} }").contains("\"id\""));
+	CHECK(mistakeOf("gives_experience = 0").contains("\"gives_experience\""));
 }

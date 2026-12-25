@@ -121,6 +121,8 @@ TEST_CASE("every_condition_of_an_answer_counts", "[quest]") {
 	CHECK_FALSE(fits("has = { { id = 100, key = 1 }, { id = 100, key = 2 } }", item(1)));
 	CHECK(fits("has = { { id = 100, key = 1 }, { id = 100, key = 2 } }", item(2)));
 	CHECK_FALSE(fits("takes = { { id = 100, count = 3 } }", item(2)));
+	CHECK_FALSE(fits("wears = { { id = 100 } }", item(0)));
+	CHECK(fits("wears = { { id = 100 } }", item(1)));
 }
 
 TEST_CASE("an_answer_gives_what_is_in_the_bag", "[quest]") {

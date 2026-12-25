@@ -53,6 +53,8 @@ namespace rme::quest {
 
 	/// A name or symbol with that text, not a quoted text.
 	[[nodiscard]] bool IsCode(const LuaToken& token, std::string_view text);
+	/// What closes the bracket or block that this token opens, or empty when it opens none.
+	[[nodiscard]] std::string_view CloserOf(const LuaToken& token);
 	/// Whether it is a word of the language that cannot be a name.
 	[[nodiscard]] bool IsLuaKeyword(std::string_view word);
 	/// Whether the tokens from `at` are these names, numbers and symbols.

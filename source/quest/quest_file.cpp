@@ -748,6 +748,7 @@ namespace rme::quest {
 					.level = numberOf(fields.take("level"), "level", 1, LARGEST_ID),
 					.premium = yes(fields.take("premium"), "premium"),
 					.has = readItems(fields.take("has"), "has", 0),
+					.wears = readWorn(fields.take("wears")),
 				};
 			}
 
@@ -758,6 +759,7 @@ namespace rme::quest {
 				does.takes_money = numberOf(fields.take("takes_money"), "takes_money", 1, LARGEST_VALUE).value_or(0);
 				does.gives = readItems(fields.take("gives"), "gives", 0);
 				does.gives_money = numberOf(fields.take("gives_money"), "gives_money", 1, LARGEST_VALUE).value_or(0);
+				does.gives_experience = numberOf(fields.take("gives_experience"), "gives_experience", 1, LARGEST_VALUE).value_or(0);
 				does.sets = readSets(fields.take("sets"));
 				does.effect = numberOf(fields.take("effect"), "effect", 1, std::numeric_limits<uint8_t>::max());
 				does.teleport = placeOf(fields.take("teleport"), "teleport");
@@ -831,6 +833,17 @@ namespace rme::quest {
 				for (const LuaValue* one : value ? listOf(*value, name) : std::vector<const LuaValue*>()) {
 					if (auto fields = fieldsOf(*one, name)) {
 						items.push_back(readItem(*fields, depth));
+					}
+				}
+				return items;
+			}
+
+			std::vector<uint32_t> readWorn(const LuaValue* value) {
+				std::vector<uint32_t> items;
+				for (const LuaValue* one : value ? listOf(*value, "wears") : std::vector<const LuaValue*>()) {
+					if (auto fields = fieldsOf(*one, "wears")) {
+						items.push_back(idOf(needed(*fields, "id"), "id").value_or(0));
+						noMore(*fields);
 					}
 				}
 				return items;

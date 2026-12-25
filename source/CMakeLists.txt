@@ -189,6 +189,8 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_walk.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_words.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/script_condition.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/script_log_words.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/script_logs.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/server_files.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/whole_file.h
     ${CMAKE_CURRENT_LIST_DIR}/io/xml_file_loader.h
@@ -783,6 +785,8 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_walk.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_words.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/script_condition.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/script_log_words.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/script_logs.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/server_files.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/whole_file.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/xml_file_loader.cpp

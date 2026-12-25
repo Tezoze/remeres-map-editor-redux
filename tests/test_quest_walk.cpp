@@ -603,3 +603,92 @@ TEST_CASE("setting_an_unset_number_to_zero_changes_nothing", "[walk]") {
 	CHECK(walked.walks.walks.at(0).moves.empty());
 	CHECK(keysOf(walked.walks.also_possible) == std::vector<uint32_t>{walked.step("Reset")});
 }
+
+TEST_CASE("worn_item_must_be_received", "[walk]") {
+	const Walked walked(
+		withFile(questFile(
+			walkStep("Pass", 1, "needs = { a = 1 }, wears = { { id = 5 } }, sets = { a = 2 }")
+			+ useStep("Dig", "needs = { b = 0 }, gives = { { id = 5 } }, sets = { b = 1 }")
+			+ talkStep("Ask", "{ words = \"a\", needs = { a = 0 }, sets = { a = 1 } }")
+		)),
+		40
+	);
+	CHECK(walked.walks.not_reached.empty());
+	const std::vector<WalkedMove>& moves = walked.walks.walks.at(0).moves;
+	REQUIRE(moves.size() == 3);
+	CHECK(moves.back().step == walked.step("Pass"));
+	CHECK(moves.back().after.items == std::map<uint32_t, int64_t>{{5, 1}});
+}
+
+namespace {
+
+	const std::string BY_A_FUNCTION
+		= "local npc = NpcType(\"Kevin\")\nnpc:dialogue(NpcDialogue({ rules = NpcTalk.join(NpcTalk.greeting()) }))\n";
+
+	Sample unreadableKevin(const std::string& steps) {
+		Sample sample;
+		sample.server.npcFile("Kevin.lua", BY_A_FUNCTION);
+		sample.server.quest("q.lua", questFile(steps));
+		return sample;
+	}
+
+} // namespace
+
+TEST_CASE("talk_begins_when_the_greeting_cannot_be_read", "[walk]") {
+	const Walked walked(
+		unreadableKevin(
+			talkStep("Ask", "{ words = \"a\", needs = { a = 0 }, sets = { a = 1 } }")
+			+ talkStep(
+				"Bring",
+				"{ words = \"b\", needs = { a = 1 }, asks = \"q\" }, { words = \"yes\", after = \"q\", sets = { a = 2 }, ends = true }"
+			)
+			+ talkStep("Again", "{ words = \"c\", needs = { a = 2 }, sets = { a = 3 } }")
+		),
+		40
+	);
+	CHECK(walked.walks.not_reached.empty());
+	REQUIRE(walked.walks.walks.size() == 1);
+	CHECK(walked.steps() == Steps{walked.step("Ask"), walked.step("Bring"), walked.step("Again")});
+	for (const WalkedMove& move : walked.walks.walks.at(0).moves) {
+		CHECK(move.said.front() == "hi");
+		CHECK(move.certain);
+	}
+	CHECK(walked.walks.walks[0].moves[1].said == Said{"hi", "b", "yes"});
+}
+
+TEST_CASE("own_greeting_is_used_when_it_can_be_read", "[walk]") {
+	Sample sample;
+	// He greets only who has 60 = 1, and more rules come from a function.
+	sample.server.npcFile(
+		"Kevin.lua",
+		"local npc = NpcType(\"Kevin\")\nnpc:dialogue(NpcDialogue({ rules = {\n"
+			+ rule(GREETING + words("hello$") + asks(60, "=", 1), "{ say = \"Hello.\" }") + "NpcTalk.more(),\n} }))\n"
+	);
+	sample.server.quest("q.lua", questFile(talkStep("Ask", "{ words = \"a\", sets = { a = 1 } }")));
+	const Walked walked(sample, 40);
+	REQUIRE_FALSE(walked.book.npcs.npcs[0].unreadable.empty());
+	REQUIRE(walked.walks.walks.size() == 1);
+	CHECK(walked.walks.walks[0].given.numbers == std::map<uint32_t, int64_t>{{60, 1}});
+	CHECK(walked.walks.walks[0].moves.at(0).said == Said{"hello", "a"});
+}
+
+TEST_CASE("no_talk_without_a_greeting", "[walk]") {
+	Sample sample;
+	sample.server.npc("Kevin", rule(words("job"), "{ say = \"None.\" }"));
+	sample.server.quest("q.lua", questFile(talkStep("Ask", "{ words = \"a\", sets = { a = 1 } }")));
+	const Walked walked(sample, 40);
+	CHECK(walked.steps().empty());
+	CHECK(walked.walks.not_reached == std::vector<uint32_t>{walked.step("Ask")});
+}
+
+TEST_CASE("no_talk_for_an_unreadable_npc_without_a_quest_file", "[walk]") {
+	Sample sample;
+	sample.server.npcFile(
+		"Kevin.lua",
+		"local npc = NpcType(\"Kevin\")\nnpc:dialogue(NpcDialogue({ rules = {\n" + rule(words("a"), sets(40, 1))
+			+ "NpcTalk.more(),\n} }))\n"
+	);
+	const Walked walked(sample, 40);
+	CHECK(walked.steps().empty());
+	CHECK(walked.walks.not_reached.size() == 1);
+}

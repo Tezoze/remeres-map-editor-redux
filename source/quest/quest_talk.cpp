@@ -94,8 +94,8 @@ namespace rme::quest {
 			if (answer.does.takes_money > 0) {
 				when.push_back(test(valueOf(Expr::Kind::CountMoney), Compare::GreaterEqual, answer.does.takes_money));
 			}
-			for (const std::vector<QuestItem>* items : {&answer.asks.has, &answer.does.takes}) {
-				for (const auto& [item, count] : AllItems(*items)) {
+			for (const std::vector<ChestItem>& items : {KeptItems(answer.asks), AllItems(answer.does.takes)}) {
+				for (const auto& [item, count] : items) {
 					Expr counted = valueOf(Expr::Kind::Count);
 					counted.parts.push_back(literal(item));
 					when.push_back(test(std::move(counted), Compare::GreaterEqual, count));
@@ -120,6 +120,9 @@ namespace rme::quest {
 			}
 			if (does.gives_money > 0) {
 				actions.push_back(action(ActionKind::CreateMoney, "createMoney", {}, literal(does.gives_money)));
+			}
+			if (does.gives_experience > 0) {
+				actions.push_back(action(ActionKind::Other, "addExperience", {}, literal(does.gives_experience)));
 			}
 			for (const std::string& text : does.says) {
 				actions.push_back(action(ActionKind::Say, "say"));
@@ -187,6 +190,16 @@ namespace rme::quest {
 		std::vector<ChestItem> all;
 		addItems(all, items, 1);
 		return all;
+	}
+
+	std::vector<ChestItem> KeptItems(const QuestAsks& asks) {
+		std::vector<ChestItem> kept = AllItems(asks.has);
+		for (const uint32_t item : asks.wears) {
+			if (!std::ranges::contains(kept, item, &ChestItem::item)) {
+				kept.push_back({.item = item, .count = 1});
+			}
+		}
+		return kept;
 	}
 
 	std::vector<NumberTest> TestsOf(const std::vector<QuestNeed>& needs) {

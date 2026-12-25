@@ -12,6 +12,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -34,8 +35,12 @@ namespace rme::quest {
 		std::vector<ServerFile> scripts;
 		/// In the order in which the server reads them: an earlier one can own what a later one wants.
 		std::vector<ServerFile> quests;
+		/// Quest logs made by scripts.
+		std::vector<ServerFile> script_logs;
 		/// By the name rules use: "guards-thais" for guards_thais.lua.
 		std::map<std::string, ServerFile, std::less<>> catalogs;
+		/// ServerFile::relative of every Lua file in "npc", "scripts" and "lib", whether the editor reads it or not.
+		std::set<std::string, std::less<>> lua_files;
 	};
 
 	/// A place in one of the files of a list.
@@ -89,6 +94,8 @@ namespace rme::quest {
 	void AddQuestFile(ServerFiles& files, ServerFile file);
 	/// The quest files in the folders of all versions, whether another one replaces them or not.
 	[[nodiscard]] std::vector<ServerFile> AllQuestFiles(const std::filesystem::path& root);
+	/// The same for quest logs made by scripts.
+	[[nodiscard]] std::vector<ServerFile> AllScriptLogs(const std::filesystem::path& root);
 	/// The version folders that a version reads, from the bottom up. 0 is the data folder itself.
 	[[nodiscard]] std::vector<uint32_t> LayersOf(uint32_t version);
 	/// Those of them that the server has a folder for.

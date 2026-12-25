@@ -71,6 +71,7 @@ private:
 	void build(const std::vector<rme::quest::QuestNeed>& needs, const rme::quest::FormField& field);
 	void build(const std::vector<rme::quest::QuestNumberValue>& values, const rme::quest::FormField& field);
 	void build(const std::vector<rme::quest::QuestItem>& items, const rme::quest::FormField& field);
+	void build(const std::vector<rme::quest::ItemId>& items, const rme::quest::FormField& field);
 	void build(const std::vector<rme::quest::QuestDrop>& drops, const rme::quest::FormField& field);
 	void build(const std::map<int64_t, std::string>& texts, const rme::quest::FormField& field);
 

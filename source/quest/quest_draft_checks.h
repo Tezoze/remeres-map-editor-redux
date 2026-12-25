@@ -26,6 +26,8 @@ namespace rme::quest {
 		ServerFiles files;
 		/// Those in the folders of every version, also when they do not count for this one.
 		std::vector<ServerFile> all_quests;
+		/// The same for quest logs made by scripts.
+		std::vector<ServerFile> all_script_logs;
 		/// With their first own rule only.
 		NpcSet npcs;
 		/// Quest numbers that something in the book has to do with.
@@ -47,7 +49,7 @@ namespace rme::quest {
 	/// Call it when `quest` is in the file: another quest may count again now, and must not fall out unnoticed later.
 	void MarkDraftSaved(DraftSource& source, const ServerFile& file, const QuestFile& quest);
 
-	/// The lowest number for own quests that is neither in the book, nor in the draft, nor in a quest file of any version.
+	/// The lowest number for own quests that is neither in the book, nor in the draft, nor in a quest file or script log of any version.
 	[[nodiscard]] std::optional<uint32_t> FreeNumber(const DraftSource& source, const QuestFile& draft);
 
 	/// The file of a new quest in "quests/own/" of a version folder; 0 is the data folder. The error says why the name does not do.

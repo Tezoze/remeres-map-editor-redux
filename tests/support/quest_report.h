@@ -6,6 +6,7 @@
 #include "quest/quest_flow.h"
 #include "quest/quest_walk.h"
 #include "quest/quest_words.h"
+#include "quest/script_log_words.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -80,6 +81,20 @@ namespace rme::quest::samples {
 			std::string text = "\nCannot be read\n";
 			for (const ReadingGap& gap : ReadingGaps(book_)) {
 				text += std::format("  {}:{}: {}\n", gap.source.name, gap.source.line, gap.text);
+			}
+			return text;
+		}
+
+		/// Empty when no script makes one.
+		[[nodiscard]] std::string scriptLogs() const {
+			const size_t count = book_.script_logs.logs.size();
+			std::string text = count == 0 ? "" : "\nQuest logs of scripts\n";
+			for (size_t log = 0; log < count; ++log) {
+				const StepText one = DescribeScriptLog(book_, log);
+				text += std::format("  {} ({}:{})\n", one.title, one.source.name, one.source.line);
+				for (const std::string& line : one.lines) {
+					text += std::format("    {}\n", line);
+				}
 			}
 			return text;
 		}

@@ -246,6 +246,24 @@ TEST_CASE("all_quest_files_of_all_versions", "[quest]") {
 	CHECK(LayersOf(860) == std::vector<uint32_t>{0, 800, 860});
 }
 
+TEST_CASE("all_script_logs_of_all_versions", "[quest]") {
+	const ServerTree tree;
+	for (const char* name :
+		 {"scripts/quests/a.lua",
+		  "scripts/actions/x.lua",
+		  "quests/a.lua",
+		  "versions/860/scripts/quests/a.lua",
+		  "versions/800/scripts/quests/own/b.lua",
+		  "versions/old/scripts/quests/c.lua"}) {
+		tree.write(name);
+	}
+	tree.write("versions/860/removed.txt", "scripts/quests/own/b.lua\n");
+	const std::vector<ServerFile> all = AllScriptLogs(tree.data);
+	CHECK(names(all) == Names{"scripts/quests/a.lua", "scripts/quests/own/b.lua", "scripts/quests/a.lua"});
+	CHECK(all[1].layer == 800);
+	CHECK(all[2].layer == 860);
+}
+
 TEST_CASE("new_file_goes_in_a_folder_that_exists", "[quest]") {
 	const ServerTree tree;
 	CHECK(ExistingLayersOf(tree.data, 860) == std::vector<uint32_t>{0});
@@ -269,4 +287,32 @@ TEST_CASE("other_versions_are_named", "[quest]") {
 	tree.write("versions/800/removed.txt", "quests/\n");
 	CHECK(others("quests/a.lua", 0, 772) == Versions{740});
 	CHECK(others("quests/b.lua", 0, 772) == Versions{740});
+}
+
+TEST_CASE("every_lua_file_is_known", "[quest]") {
+	const ServerTree tree;
+	const std::vector<std::string> there{
+		"lib/core/quests.lua",
+		"npc/lib/npc.lua",
+		"npc/scripts/kevin.lua",
+		"scripts/actions/map/rake.lua",
+		"scripts/creaturescripts/deep/x.lua",
+		"scripts/quests/log.lua",
+	};
+	for (const std::string& name : there) {
+		tree.write(name);
+	}
+	tree.write("npc/lib/old.lua");
+	tree.write("raids/x.lua");
+	tree.write("versions/860/scripts/quests/new.lua");
+	tree.write("versions/860/removed.txt", "npc/lib/old.lua\nscripts/quests/log.lua\n");
+	const ServerFiles old = ListServerFiles(tree.data, 772);
+	CHECK(old.lua_files.size() == there.size() + 1);
+	CHECK(std::ranges::all_of(there, [&](const std::string& name) { return old.lua_files.contains(name); }));
+	CHECK(old.lua_files.contains("npc/lib/old.lua"));
+	CHECK(names(old.script_logs) == Names{"scripts/quests/log.lua"});
+	CHECK(names(old.scripts) == Names{"scripts/actions/map/rake.lua"});
+	const ServerFiles files = ListServerFiles(tree.data, 860);
+	CHECK_FALSE(files.lua_files.contains("npc/lib/old.lua"));
+	CHECK(names(files.script_logs) == Names{"scripts/quests/new.lua"});
 }

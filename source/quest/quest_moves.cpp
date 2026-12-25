@@ -37,6 +37,8 @@ namespace rme::quest {
 		constexpr size_t MOST_ANSWERS = 50'000;
 		constexpr size_t MOST_ANSWERS_OF_A_QUEST = 1'000'000;
 		constexpr size_t MOST_PHRASES = 40;
+		/// What nearly every NPC answers to.
+		constexpr std::string_view COMMON_GREETING = "hi";
 
 		int64_t countOf(uint32_t item, const PlayState& state) {
 			const auto known = state.items.find(item);
@@ -192,6 +194,8 @@ namespace rme::quest {
 			const NpcScript* npc = nullptr;
 			std::map<uint32_t, uint32_t> steps;
 			std::vector<std::string> greetings;
+			/// A quest file speaks for the NPC, but its own rules, and so its greeting, cannot be read.
+			bool greeting_is_unread = false;
 			std::vector<std::string> words;
 			/// Every quest number its rules read or change.
 			std::set<uint32_t> reads;
@@ -299,6 +303,8 @@ namespace rme::quest {
 				}
 				readRule(rule, speaker);
 			}
+			speaker.greeting_is_unread = speaker.greetings.empty() && !npc.unreadable.empty()
+				&& std::ranges::any_of(npc.rules, [](const NpcRule& rule) { return rule.of_file.has_value(); });
 			return speaker;
 		}
 
@@ -427,6 +433,11 @@ namespace rme::quest {
 
 		/// Greets the NPC and searches the conversation, nearest first.
 		void greet(const Search& search) {
+			if (search.speaker.greeting_is_unread) {
+				Talk begun = search.start;
+				begun.said.emplace_back(COMMON_GREETING);
+				listen(search, begun);
+			}
 			for (const std::string& greeting : search.speaker.greetings) {
 				std::vector<Talk> begun;
 				say(search.speaker, search.given, search.start, Situation::Address, greeting, [&](const Talk& after, uint32_t rule) {

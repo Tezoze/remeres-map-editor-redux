@@ -24,6 +24,7 @@
 #include "quest/map_quest_places.h"
 #include "quest/quest_draft_checks.h"
 #include "quest/quest_file_store.h"
+#include "quest/script_log_words.h"
 #include "quest/server_files.h"
 
 #include <wx/choicdlg.h>
@@ -43,6 +44,8 @@ namespace {
 
 	/// The id of "Single chests" in the list. A quest has its lowest number.
 	constexpr uint64_t CHESTS = std::numeric_limits<uint64_t>::max();
+	/// The id of the first quest log that a script makes, above every quest number. The others follow.
+	constexpr uint64_t FIRST_LOG = uint64_t(1) << 32;
 	constexpr std::string_view HINT = "Click a box to see everything about the step.\n\n"
 									  "Double-click it to go to its place on the map.\n\n"
 									  "\"Play\" lets you do the steps yourself, one after the other.\n\n"
@@ -62,10 +65,10 @@ namespace {
 		return name.empty() ? std::format("item {}", id) : std::format("{} ({})", name, id);
 	}
 
-	TableRow listRow(uint64_t id, std::string title, size_t steps) {
+	TableRow listRow(uint64_t id, std::string title, std::string steps) {
 		TableRow row;
 		row.id = id;
-		row.cells = {std::move(title), std::format("{}", steps)};
+		row.cells = {std::move(title), std::move(steps)};
 		return row;
 	}
 
@@ -347,6 +350,13 @@ void QuestWindow::onNews() {
 		for (const Quest& quest : book->quests) {
 			search_texts_.push_back(SearchText(*book, quest, itemName));
 		}
+		if (selected_log_) {
+			const auto log = FindScriptLog(book->script_logs, *selected_log_);
+			selected_ = log ? std::optional(FIRST_LOG + *log) : std::nullopt;
+			if (!log) {
+				selected_log_.reset();
+			}
+		}
 		check();
 		fillList();
 		if (open_when_read_) {
@@ -422,20 +432,39 @@ void QuestWindow::fillList() {
 		if ((quest.hidden && !show_hidden_->GetValue()) || !search_texts_[i].contains(wanted)) {
 			continue;
 		}
-		rows.push_back(listRow(quest.numbers.front(), QuestTitle(quest) + (quest.hidden ? " (hidden)" : ""), quest.steps.size()));
+		rows.push_back(
+			listRow(quest.numbers.front(), QuestTitle(quest) + (quest.hidden ? " (hidden)" : ""), std::format("{}", quest.steps.size()))
+		);
 	}
 	if (!book->single_chests.empty() && std::string_view("single chests").contains(wanted)) {
-		rows.push_back(listRow(CHESTS, "Single chests", book->single_chests.size()));
+		rows.push_back(listRow(CHESTS, "Single chests", std::format("{}", book->single_chests.size())));
+	}
+	const std::vector<ScriptLog>& logs = book->script_logs.logs;
+	for (size_t i = 0; i < logs.size(); ++i) {
+		if (SearchText(logs[i]).contains(wanted)) {
+			rows.push_back(listRow(FIRST_LOG + i, ScriptLogTitle(logs[i]), ""));
+		}
 	}
 	list_->SetRows(std::move(rows));
 	if (const Quest* quest = selectedQuest()) {
 		list_->SelectById(quest->numbers.front());
+	} else if (selected_ == CHESTS || selectedLog()) {
+		list_->SelectById(*selected_);
+	} else {
+		// Else it marks whatever has the old id now.
+		list_->ClearSelection();
 	}
 }
 
 const Quest* QuestWindow::selectedQuest() const {
 	const QuestBook* book = listed_ ? loader_.book() : nullptr;
-	return book && selected_ && *selected_ != CHESTS ? QuestOf(*book, static_cast<uint32_t>(*selected_)) : nullptr;
+	return book && selected_ && *selected_ < FIRST_LOG ? QuestOf(*book, static_cast<uint32_t>(*selected_)) : nullptr;
+}
+
+std::optional<size_t> QuestWindow::selectedLog() const {
+	const QuestBook* book = listed_ ? loader_.book() : nullptr;
+	const bool is_log = book && selected_ && *selected_ >= FIRST_LOG && *selected_ - FIRST_LOG < book->script_logs.logs.size();
+	return is_log ? std::optional(static_cast<size_t>(*selected_ - FIRST_LOG)) : std::nullopt;
 }
 
 void QuestWindow::selectQuest(uint64_t id) {
@@ -443,6 +472,8 @@ void QuestWindow::selectQuest(uint64_t id) {
 		return;
 	}
 	selected_ = id;
+	const auto log = selectedLog();
+	selected_log_ = log ? std::optional(KeyOfScriptLog(loader_.book()->script_logs, *log)) : std::nullopt;
 	step_source_.reset();
 	drawn_ = false;
 	play_.reset();
@@ -467,6 +498,12 @@ void QuestWindow::drawSelected() {
 		}
 		rows_ = BuildFlow(*book, *quest, *walks, itemName);
 		starts_ = StartsOf(*walks);
+	} else if (selectedLog()) {
+		drawn_ = true;
+		rows_.clear();
+		flow_->ShowMessage("This quest log is made by a script. It has no steps to draw.");
+		showNoStep();
+		return;
 	} else {
 		flow_->ShowMessage(book->quests.empty() ? "This server has no quests for this version." : "Choose a quest on the left.");
 		return;
@@ -518,6 +555,12 @@ void QuestWindow::showStep(uint32_t step) {
 void QuestWindow::showNoStep() {
 	step_.reset();
 	details_->HidePlay();
+	if (const auto log = selectedLog()) {
+		const StepText text = DescribeScriptLog(*loader_.book(), *log);
+		step_source_ = text.source;
+		details_->ShowStep(text, 0, false);
+		return;
+	}
 	if (!play_) {
 		details_->ShowNothing(std::string(HINT));
 		return;
@@ -974,6 +1017,7 @@ void QuestWindow::onQuestSaved(uint32_t number) {
 	const Quest* quest = selectedQuest();
 	if (number != 0 && !(quest && std::ranges::contains(quest->numbers, number))) {
 		selected_ = number;
+		selected_log_.reset();
 		// So that the quest is in the list.
 		search_->ChangeValue("");
 	}

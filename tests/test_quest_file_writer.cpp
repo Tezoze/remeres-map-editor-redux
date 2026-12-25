@@ -70,10 +70,12 @@ return {
 					level = 8,
 					premium = true,
 					has = { { id = 5 } },
+					wears = { { id = 15 }, { id = 16 } },
 					takes = { { id = 6, count = 2 } },
 					takes_money = 10,
 					gives = { { id = 7, inside = { { id = 8, fluid = 3 } } } },
 					gives_money = 20,
+					gives_experience = 30,
 					says = {
 						"A long text that does not fit on one line together with the other one, because it is long.",
 						"Another long text that does not fit on one line.",
@@ -105,6 +107,7 @@ return {
 		{
 			name = "Rake",
 			use = { on = 12, at = { 1, 5, 7 }, tool = 13 },
+			gives_experience = 40,
 			drops = { { id = 14, at = { 1, 6, 7 } } },
 			says = "It falls.",
 		},

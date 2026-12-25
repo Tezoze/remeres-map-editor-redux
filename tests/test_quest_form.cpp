@@ -73,6 +73,9 @@ namespace {
 		if (std::holds_alternative<ItemId>(field.value)) {
 			return ItemId{555};
 		}
+		if (std::holds_alternative<std::vector<ItemId>>(field.value)) {
+			return std::vector<ItemId>{{555}, {556}};
+		}
 		if (std::holds_alternative<std::vector<QuestNeed>>(field.value)) {
 			return std::vector<QuestNeed>{{.number = 7, .min = 2, .max = 9}};
 		}
@@ -94,7 +97,8 @@ namespace {
 } // namespace
 
 TEST_CASE("each_kind_has_its_fields", "[quest]") {
-	const std::set<FieldId> common{Needs, Level, Premium, Has, Takes, TakesMoney, Gives, GivesMoney, Says, Effect, Sets};
+	const std::set<FieldId>
+		common{Needs, Level, Premium, Has, Wears, Takes, TakesMoney, Gives, GivesMoney, GivesExperience, Says, Effect, Sets};
 	const auto with = [&](std::set<FieldId> more) {
 		more.insert(common.begin(), common.end());
 		return more;

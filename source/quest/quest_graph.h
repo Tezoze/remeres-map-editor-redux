@@ -9,6 +9,7 @@
 #include "quest/quest_file_set.h"
 #include "quest/quest_places.h"
 #include "quest/quest_scripts.h"
+#include "quest/script_logs.h"
 
 #include <cstdint>
 #include <map>
@@ -127,6 +128,8 @@ namespace rme::quest {
 		NpcSet npcs;
 		ScriptSet scripts;
 		QuestFileSet quest_files;
+		/// Only shown, no quest is made of them. BuildQuestBook leaves it empty.
+		ScriptLogSet script_logs;
 		QuestPlaces places;
 		std::vector<Step> steps;
 		/// By their lowest number.

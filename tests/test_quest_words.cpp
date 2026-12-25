@@ -385,7 +385,9 @@ TEST_CASE("describes_a_step_of_a_file", "[words]") {
 	Sample sample = withFile(questFile(
 		talkStep(
 			"Ask him",
-			"{ words = \"a\", needs = { a = 0 }, says = { \"One.\", \"Two.\" }, sets = { a = 1, b = 5 }, gives_money = 150 },"
+			"{ words = \"a\", needs = { a = 0 }, says = { \"One.\", \"Two.\" }, sets = { a = 1, b = 5 }, gives_money = 150, "
+			"gives_experience = 40, "
+			"has = { { id = 5, count = 2 } }, wears = { { id = 5 }, { id = 6 } } },"
 			"{ words = \"b\", needs = { a = 1 }, takes_money = 50, teleport = { 110, 100, 7 }, sets = { a = 3 } }"
 		)
 			+ "{ name = \"Dig\", use = { on = 9, at = { 100, 101, 7 }, tool = 3304 }, needs = { a = 1 }, level = 20, premium = true,"
@@ -405,6 +407,17 @@ TEST_CASE("describes_a_step_of_a_file", "[words]") {
 	CHECK(ask.lines.front() == "talk to Kevin");
 	CHECK(says(ask, "sets 40 to 1"));
 	CHECK(says(ask, "gives 150 gold"));
+	CHECK(says(ask, "gives 40 experience"));
+	CHECK(says(ask, "must wear item 5"));
+	CHECK(says(ask, "must wear item 6"));
+	CHECK(says(ask, "needs item 6"));
+	// It is asked for twice, and stands there once.
+	CHECK(says(
+		ask,
+		"needs item 5 \xC3\x97"
+		"2"
+	));
+	CHECK_FALSE(says(ask, "needs item 5"));
 	CHECK(says(ask, "says \"One.\""));
 	CHECK(says(ask, "says \"Two.\""));
 	CHECK(says(ask, "quest log, The Errand: \"Bring it.\""));

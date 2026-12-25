@@ -367,17 +367,6 @@ namespace rme::quest {
 			return token.kind == LuaToken::Kind::Name && isAnyOf(token.text, WORDS);
 		}
 
-		/// What closes a bracket or block that this token opens.
-		std::string_view closerOf(const LuaToken& token) {
-			static constexpr std::pair<std::string_view, std::string_view> PAIRS[]
-				= {{"(", ")"}, {"[", "]"}, {"{", "}"}, {"function", "end"}, {"if", "end"}, {"do", "end"}, {"repeat", "until"}};
-			if (token.kind != LuaToken::Kind::Symbol && token.kind != LuaToken::Kind::Name) {
-				return {};
-			}
-			const auto found = std::ranges::find_if(PAIRS, [&](const auto& pair) { return pair.first == token.text; });
-			return found == std::end(PAIRS) ? std::string_view() : found->second;
-		}
-
 		bool closesSomething(const LuaToken& token) {
 			return isSymbol(token, ")") || isSymbol(token, "]") || isSymbol(token, "}") || isWord(token, "end") || isWord(token, "until");
 		}
@@ -553,10 +542,10 @@ namespace rme::quest {
 					if (token().kind == LuaToken::Kind::End) {
 						return notClosed(tokens_[open.back()]).error();
 					}
-					if (!closerOf(token()).empty()) {
+					if (!CloserOf(token()).empty()) {
 						open.push_back(at_);
 					} else if (closesSomething(token())) {
-						if (closerOf(tokens_[open.back()]) != token().text) {
+						if (CloserOf(tokens_[open.back()]) != token().text) {
 							return notClosed(tokens_[open.back()]).error();
 						}
 						open.pop_back();
@@ -665,6 +654,16 @@ namespace rme::quest {
 
 	bool IsCode(const LuaToken& token, std::string_view text) {
 		return token.kind != LuaToken::Kind::Text && token.text == text;
+	}
+
+	std::string_view CloserOf(const LuaToken& token) {
+		static constexpr std::pair<std::string_view, std::string_view> PAIRS[]
+			= {{"(", ")"}, {"[", "]"}, {"{", "}"}, {"function", "end"}, {"if", "end"}, {"do", "end"}, {"repeat", "until"}};
+		if (token.kind != LuaToken::Kind::Symbol && token.kind != LuaToken::Kind::Name) {
+			return {};
+		}
+		const auto found = std::ranges::find_if(PAIRS, [&](const auto& pair) { return pair.first == token.text; });
+		return found == std::end(PAIRS) ? std::string_view() : found->second;
 	}
 
 	bool IsLuaKeyword(std::string_view word) {

@@ -13,6 +13,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -42,6 +43,9 @@ namespace rme::quest {
 	/// Whether a piece of the file reads or sets a quest value, or names something that a statement makes with one.
 	/// The answers of an NPC are no such statement: they hold everything it says.
 	[[nodiscard]] bool HidesQuestValue(const LuaFile& lua, const SourcePlace& piece);
+
+	/// Every whole number from 1 on that stands in the text, also when it is no valid Lua.
+	[[nodiscard]] std::set<uint32_t> WholeNumbersIn(std::string_view source);
 
 	/// Whether it may set a quest number that nobody can name.
 	[[nodiscard]] bool MaySetAnyNumber(const Unread& unread);

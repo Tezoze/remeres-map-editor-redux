@@ -34,7 +34,13 @@ namespace rme::quest {
 		// Without a book the files were not read to the end.
 		start(
 			book_ ? std::optional(
-						FilesRead{std::move(files_), std::move(book_->npcs), std::move(book_->scripts), std::move(book_->quest_files)}
+						FilesRead{
+							.files = std::move(files_),
+							.npcs = std::move(book_->npcs),
+							.scripts = std::move(book_->scripts),
+							.quest_files = std::move(book_->quest_files),
+							.script_logs = std::move(book_->script_logs),
+						}
 					)
 				  : std::nullopt,
 			std::move(corrections)
@@ -119,11 +125,13 @@ namespace rme::quest {
 			QuestFileSet quest_files = ReadQuestFiles(list, ReadWholeFile, npcs, stop);
 			JoinTalks(npcs, quest_files);
 			ScriptSet scripts = ReadScripts(list, ReadWholeFile, stop);
+			ScriptLogSet script_logs = ReadScriptLogs(list, ReadWholeFile, stop);
 			files = {
 				.files = std::move(list),
 				.npcs = std::move(npcs),
 				.scripts = std::move(scripts),
 				.quest_files = std::move(quest_files),
+				.script_logs = std::move(script_logs),
 			};
 		}
 		if (stop.stop_requested()) {
@@ -132,6 +140,7 @@ namespace rme::quest {
 		auto made = std::make_unique<QuestBook>(
 			BuildQuestBook(std::move(files->npcs), std::move(files->scripts), std::move(files->quest_files), source_.places, corrections)
 		);
+		made->script_logs = std::move(files->script_logs);
 		// Nobody changes it while this thread runs.
 		const QuestBook& book = *made;
 		std::vector<Finding> findings = CheckBook(book);

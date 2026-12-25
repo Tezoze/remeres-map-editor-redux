@@ -567,6 +567,7 @@ namespace rme::quest {
 		addFrom(book.npcs.files, book.npcs.problems);
 		addFrom(book.scripts.files, book.scripts.problems);
 		addFrom(book.quest_files.files, book.quest_files.problems);
+		addFrom(book.script_logs.files, book.script_logs.problems);
 		for (const NpcScript& npc : book.npcs.npcs) {
 			addUnreadable(book.npcs.files, npc.unreadable);
 		}

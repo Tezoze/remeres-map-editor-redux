@@ -29,6 +29,12 @@ namespace rme::quest {
 		constexpr Folder NPC_FOLDER = {.name = "npc/scripts", .subfolders = true};
 		constexpr Folder QUEST_FOLDER = {.name = "quests", .subfolders = true};
 		constexpr Folder CATALOG_FOLDER = {.name = "npc/catalogs", .subfolders = false};
+		constexpr Folder SCRIPT_LOG_FOLDER = {.name = "scripts/quests", .subfolders = true};
+		constexpr Folder LUA_FOLDERS[] = {
+			{.name = "lib", .subfolders = true},
+			{.name = "npc", .subfolders = true},
+			{.name = "scripts", .subfolders = true},
+		};
 		constexpr Folder SCRIPT_FOLDERS[] = {
 			{.name = "scripts/actions", .subfolders = true},
 			{.name = "scripts/movements", .subfolders = true},
@@ -137,6 +143,24 @@ namespace rme::quest {
 			return list;
 		}
 
+		std::vector<ServerFile> filesOfAllVersions(const fs::path& root, const Folder& folder) {
+			std::vector<Layer> layers{{.path = root, .version = 0, .removed = {}}};
+			std::error_code ec;
+			for (fs::directory_iterator entry(root / "versions", ec), end; !ec && entry != end; entry.increment(ec)) {
+				const std::string name = utf8(entry->path().filename());
+				uint32_t version = 0;
+				if (std::from_chars(name.data(), name.data() + name.size(), version).ptr == name.data() + name.size() && version > 0) {
+					layers.push_back({.path = entry->path(), .version = version, .removed = {}});
+				}
+			}
+			std::ranges::sort(layers, {}, &Layer::version);
+			std::vector<ServerFile> all;
+			for (const Layer& layer : layers) {
+				all.append_range(listOf(filesIn(std::span(&layer, 1), std::span(&folder, 1))));
+			}
+			return all;
+		}
+
 		/// Folder by folder: "own/key.lua" comes before "own.lua".
 		fs::path questOrder(const ServerFile& file) {
 			return file.relative;
@@ -168,6 +192,8 @@ namespace rme::quest {
 		files.scripts = listOf(filesIn(layers, SCRIPT_FOLDERS));
 		files.quests = listOf(filesIn(layers, std::span(&QUEST_FOLDER, 1)));
 		std::ranges::sort(files.quests, {}, questOrder);
+		files.script_logs = listOf(filesIn(layers, std::span(&SCRIPT_LOG_FOLDER, 1)));
+		files.lua_files.insert_range(filesIn(layers, LUA_FOLDERS) | std::views::keys);
 		for (ServerFile& file : listOf(filesIn(layers, std::span(&CATALOG_FOLDER, 1)))) {
 			std::string name = utf8(file.path.stem());
 			std::ranges::replace(name, '_', '-');
@@ -186,21 +212,11 @@ namespace rme::quest {
 	}
 
 	std::vector<ServerFile> AllQuestFiles(const fs::path& root) {
-		std::vector<Layer> layers{{.path = root, .version = 0, .removed = {}}};
-		std::error_code ec;
-		for (fs::directory_iterator entry(root / "versions", ec), end; !ec && entry != end; entry.increment(ec)) {
-			const std::string name = utf8(entry->path().filename());
-			uint32_t version = 0;
-			if (std::from_chars(name.data(), name.data() + name.size(), version).ptr == name.data() + name.size() && version > 0) {
-				layers.push_back({.path = entry->path(), .version = version, .removed = {}});
-			}
-		}
-		std::ranges::sort(layers, {}, &Layer::version);
-		std::vector<ServerFile> all;
-		for (const Layer& layer : layers) {
-			all.append_range(listOf(filesIn(std::span(&layer, 1), std::span(&QUEST_FOLDER, 1))));
-		}
-		return all;
+		return filesOfAllVersions(root, QUEST_FOLDER);
+	}
+
+	std::vector<ServerFile> AllScriptLogs(const fs::path& root) {
+		return filesOfAllVersions(root, SCRIPT_LOG_FOLDER);
 	}
 
 	std::vector<uint32_t> LayersOf(uint32_t version) {
