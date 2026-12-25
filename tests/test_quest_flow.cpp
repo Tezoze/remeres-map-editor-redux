@@ -106,7 +106,7 @@ TEST_CASE("rows_stand_in_the_order_of_their_first_move", "[flow]") {
 	CHECK(flow[1].name == "Number 40");
 	// Nobody gets there.
 	CHECK(flow[2].name == "Number 30");
-	CHECK(walked.quest(40).rows[flow[0].row].numbers.front() == 50);
+	CHECK(walked.quest(40).rows[flow[0].row.value()].numbers.front() == 50);
 }
 
 TEST_CASE("branch_gets_its_own_lane", "[flow]") {
@@ -243,6 +243,131 @@ TEST_CASE("row_is_named_by_the_mission_with_most_texts", "[flow]") {
 		)
 	);
 	CHECK(flowOf(Walked(sample, 40), 40).at(0).name == "Missions");
+}
+
+namespace {
+
+	/// "Later" stands before "Sooner" in the log, and behind it for a player.
+	const std::string TWO_MISSIONS
+		= "log = { starts = { a = 1 }, missions = { { name = \"Later\", number = \"a\", texts = { [3] = \"x\", [4] = \"x\" } }, "
+		  "{ name = \"Sooner\", number = \"a\", texts = { [1] = \"x\", [2] = \"x\" } }, "
+		  "{ name = \"Never\", number = \"a\", texts = { [8] = \"x\" } } } }";
+
+	const std::string MISSION_STEPS = useStep("Door", "needs = { b = 0 }, sets = { b = 1 }")
+		+ useStep("One", "needs = { b = 1, a = 0 }, sets = { a = 1 }") + useStep("Two", "needs = { b = 1, a = 1 }, sets = { a = 2 }")
+		+ useStep("Three", "needs = { b = 1, a = 2 }, sets = { a = 3 }");
+
+	Walked withMissions(const std::string& steps) {
+		return {withFile(questFile(steps, TWO_MISSIONS)), 40};
+	}
+
+	Lines namesOf(const std::vector<FlowRow>& flow) {
+		Lines names;
+		for (const FlowRow& row : flow) {
+			names.push_back(row.name);
+		}
+		return names;
+	}
+
+	Lines titlesOf(const FlowLane& lane) {
+		Lines titles;
+		for (const FlowBox& box : lane.boxes) {
+			titles.push_back(box.title);
+		}
+		return titles;
+	}
+
+} // namespace
+
+TEST_CASE("missions_come_first", "[flow]") {
+	const std::vector<FlowRow> flow = flowOf(withMissions(MISSION_STEPS), 40);
+	// The door is the first thing a player does.
+	CHECK(namesOf(flow) == Lines{"Sooner", "Later", "Other steps"});
+	CHECK(titlesOf(flow.at(0).lanes.at(0)) == Lines{"One", "Two"});
+	CHECK(flow[0].lanes[0].ordered);
+	for (const FlowRow& row : flow) {
+		CHECK_FALSE(row.row);
+		CHECK(row.folds == (row.name == "Other steps"));
+		CHECK_FALSE(row.folded);
+	}
+}
+
+TEST_CASE("unreached_mission_is_last", "[flow]") {
+	const std::vector<FlowRow> flow = flowOf(withMissions(useStep("Far", "needs = { a = 7 }, sets = { a = 8 }") + MISSION_STEPS), 40);
+	CHECK(namesOf(flow) == Lines{"Sooner", "Later", "Never", "Other steps"});
+	CHECK(labelsOf(flow.at(2)) == Lines{"not reached"});
+}
+
+TEST_CASE("loose_steps_share_a_group", "[flow]") {
+	const std::vector<FlowRow> flow = flowOf(
+		withMissions(
+			MISSION_STEPS + walkStep("Page", 1, "needs = { c = 0 }, sets = { c = 1 }")
+			+ walkStep("Lost", 2, "needs = { b = 7 }, sets = { b = 8 }")
+		),
+		40
+	);
+	REQUIRE(namesOf(flow) == Lines{"Sooner", "Later", "Other steps"});
+	CHECK(labelsOf(flow[2]) == Lines{"", "not reached"});
+	CHECK(titlesOf(flow[2].lanes[0]) == Lines{"Door", "Page"});
+	CHECK_FALSE(flow[2].lanes[0].ordered);
+	CHECK(TitleOf(flow[2]) == "Other steps (3, 1 not reached)");
+	CHECK(TitleOf(flow[0]) == "Sooner");
+}
+
+TEST_CASE("loose_steps_of_two_ways_need_no_or", "[flow]") {
+	const std::vector<FlowRow> flow = flowOf(
+		withMissions(
+			MISSION_STEPS + walkStep("Left", 1, "needs = { c = 0 }, sets = { c = 1 }")
+			+ walkStep("Right", 2, "needs = { c = 0 }, sets = { c = 2 }")
+		),
+		40
+	);
+	CHECK(labelsOf(flow.at(2)) == Lines{""});
+	CHECK(titlesOf(flow[2].lanes[0]) == Lines{"Door", "Left", "Right"});
+}
+
+TEST_CASE("possible_beside_the_walk_has_a_group", "[flow]") {
+	const std::vector<FlowRow> flow = flowOf(
+		withMissions(
+			MISSION_STEPS + walkStep("Gate", 1, "needs = { a = { min = 2 } }, teleport = { 2, 2, 7 }")
+			+ walkStep("Back", 2, "needs = { a = 3 }, sets = { a = 2 }")
+		),
+		40
+	);
+	REQUIRE(namesOf(flow) == Lines{"Sooner", "Later", "Other steps", "Also possible"});
+	CHECK(labelsOf(flow[3]) == Lines{""});
+	CHECK(titlesOf(flow[3].lanes[0]) == Lines{"Gate"});
+	CHECK(flow[3].folds);
+	CHECK(TitleOf(flow[3]) == "Also possible (1)");
+	// It sets the number of a mission.
+	CHECK(labelsOf(flow[0]) == Lines{"", "also possible"});
+	CHECK(titlesOf(flow[0].lanes[1]) == Lines{"Back"});
+}
+
+TEST_CASE("group_says_what_is_possible", "[flow]") {
+	const Walked walked = withMissions(MISSION_STEPS);
+	std::vector<FlowRow> flow = flowOf(walked, 40);
+	QuestPlay play(walked.book, walked.quest(40), {});
+	MarkFlow(flow, play);
+	CHECK(TitleOf(flow.at(2)) == "Other steps (1, 1 possible)");
+	play.make(0);
+	MarkFlow(flow, play);
+	CHECK(TitleOf(flow.at(2)) == "Other steps (1)");
+}
+
+TEST_CASE("folded_row_has_only_a_title", "[flow]") {
+	std::vector<FlowRow> rows = rowsOf({{2}, {3}, {1}});
+	rows[1].folded = true;
+	const FlowPicture picture = LayOutFlow(rows, 500, SIZES);
+	REQUIRE(picture.boxes.size() == 3);
+	CHECK(picture.boxes[2].row == 2);
+	CHECK(picture.row_tops == std::vector<float>{0, 90, 140});
+	CHECK(TitleAt(picture, 0, SIZES) == 0);
+	CHECK(TitleAt(picture, 20, SIZES) == std::nullopt);
+	CHECK(TitleAt(picture, 95, SIZES) == 1);
+	CHECK(TitleAt(picture, 115, SIZES) == std::nullopt);
+	CHECK(TitleAt(picture, 140, SIZES) == 2);
+	CHECK(TitleAt({}, 0, SIZES) == std::nullopt);
 }
 
 TEST_CASE("computed_step_is_shown", "[flow]") {

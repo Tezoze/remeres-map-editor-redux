@@ -32,6 +32,8 @@ namespace rme::quest {
 		/// The field that is empty, 0 or not there, by its name in the format. Never a name that the user gave to a number.
 		/// Empty for another mistake.
 		std::string unfilled = {};
+		/// The field that is wrong, by its name in the format, when `line` is that of the whole part.
+		std::string field = {};
 	};
 
 	struct LuaToken {

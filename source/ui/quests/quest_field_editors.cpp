@@ -17,6 +17,7 @@
 #include "ui/theme.h"
 #include "util/number_input.h"
 
+#include <wx/dcclient.h>
 #include <wx/menu.h>
 #include <wx/valtext.h>
 #include <wx/weakref.h>
@@ -35,6 +36,8 @@ namespace {
 
 	constexpr int64_t LARGEST_VALUE = std::numeric_limits<int32_t>::max();
 	constexpr size_t LONG_TEXT = 100;
+	/// How thick the frame of a wrong field is, in DIP.
+	constexpr int FRAME = 2;
 
 	std::string itemLabel(uint32_t id) {
 		if (id == 0) {
@@ -188,11 +191,20 @@ namespace {
 } // namespace
 
 QuestFieldEditor::QuestFieldEditor(wxWindow* parent, const FormField& field, const FieldContext& context, OnChange on_change) :
-	wxPanel(parent), id_(field.id), value_(field.value), context_(context), on_change_(std::move(on_change)) {
+	wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL | wxFULL_REPAINT_ON_RESIZE),
+	id_(field.id),
+	value_(field.value),
+	context_(context),
+	on_change_(std::move(on_change)) {
 	SetBackgroundColour(parent->GetBackgroundColour());
 	// The title of the section around it is bold.
 	SetFont(Theme::GetFont(9, false));
-	SetSizer(new wxBoxSizer(wxVERTICAL));
+	// The room for the frame is always there, so that nothing moves when it comes and goes.
+	auto* sizer = new wxBoxSizer(wxVERTICAL);
+	rows_ = new wxBoxSizer(wxVERTICAL);
+	sizer->Add(rows_, wxSizerFlags(1).Expand().Border(wxALL, FromDIP(FRAME + 1)));
+	SetSizer(sizer);
+	Bind(wxEVT_PAINT, &QuestFieldEditor::onPaint, this);
 	std::visit([&](const auto& value) { build(value, field); }, field.value);
 }
 
@@ -202,6 +214,28 @@ void QuestFieldEditor::Commit() {
 			commit();
 		}
 	}
+}
+
+void QuestFieldEditor::SetWrong(bool wrong) {
+	if (wrong_ != wrong) {
+		wrong_ = wrong;
+		Refresh();
+	}
+}
+
+void QuestFieldEditor::onPaint(wxPaintEvent&) {
+	wxPaintDC dc(this);
+	if (!wrong_) {
+		return;
+	}
+	dc.SetPen(*wxTRANSPARENT_PEN);
+	dc.SetBrush(wxBrush(Theme::Get(Theme::Role::Error)));
+	const wxSize size = GetClientSize();
+	const int line = FromDIP(FRAME);
+	dc.DrawRectangle(0, 0, size.x, line);
+	dc.DrawRectangle(0, size.y - line, size.x, line);
+	dc.DrawRectangle(0, 0, line, size.y);
+	dc.DrawRectangle(size.x - line, 0, line, size.y);
 }
 
 void QuestFieldEditor::tell(FieldChange change) {
@@ -435,7 +469,7 @@ void QuestFieldEditor::build(const std::map<int64_t, std::string>& texts, const 
 
 wxBoxSizer* QuestFieldEditor::addRow() {
 	auto* row = new wxBoxSizer(wxHORIZONTAL);
-	GetSizer()->Add(row, wxSizerFlags().Expand().Border(wxBOTTOM, FromDIP(3)));
+	rows_->Add(row, wxSizerFlags().Expand().Border(wxBOTTOM, FromDIP(3)));
 	return row;
 }
 

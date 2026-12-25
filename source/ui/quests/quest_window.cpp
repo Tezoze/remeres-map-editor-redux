@@ -390,7 +390,15 @@ void QuestWindow::check() {
 	findings_button_->Enable();
 	Layout();
 	if (findings_) {
+		tellFindings();
 		findings_->ShowFindings(finding_groups_);
+	}
+}
+
+void QuestWindow::tellFindings() {
+	if (findings_) {
+		const Quest* quest = selectedQuest();
+		findings_->ShowQuest(quest ? quest->numbers : std::vector<uint32_t>());
 	}
 }
 
@@ -400,6 +408,7 @@ void QuestWindow::showFindings() {
 		findings_->on_jump = [this](const Position& position) { jumpTo(position); };
 		findings_->on_open_file = [this](const StepSource& source) { openFile(source); };
 		findings_->on_show_quest = [this](uint32_t number) { showQuestOf(number); };
+		tellFindings();
 		findings_->ShowFindings(finding_groups_);
 	}
 	findings_->Show();
@@ -480,6 +489,7 @@ void QuestWindow::selectQuest(uint64_t id) {
 	play_bar_->ShowNothing();
 	showNoStep();
 	drawSelected();
+	tellFindings();
 }
 
 void QuestWindow::drawSelected() {

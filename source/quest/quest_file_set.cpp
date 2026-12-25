@@ -137,8 +137,13 @@ namespace rme::quest {
 			const QuestStep* step_ = nullptr;
 			std::vector<ReadError> mistakes_;
 
-			void report(uint32_t line, std::string text) {
-				mistakes_.push_back({.message = step_ ? std::format("step \"{}\": {}", step_->name, text) : std::move(text), .line = line});
+			/// `field`: ReadError::field.
+			void report(uint32_t line, std::string text, std::string_view field = {}) {
+				mistakes_.push_back({
+					.message = step_ ? std::format("step \"{}\": {}", step_->name, text) : std::move(text),
+					.line = line,
+					.field = std::string(field),
+				});
 			}
 
 			void checkNumbers() {
@@ -171,25 +176,25 @@ namespace rme::quest {
 				if (!index) {
 					// Nobody knows who is in a file that cannot be read.
 					if (npcs_.problems.empty()) {
-						report(step_->line, std::format("there is no NPC \"{}\" in this version", talk.npc));
+						report(step_->line, std::format("there is no NPC \"{}\" in this version", talk.npc), "npc");
 					}
 					return;
 				}
 				const NpcScript& npc = npcs_.npcs[*index];
 				if (!npc.has_dialogue) {
-					report(step_->line, std::format("{} has no talk that a quest could join", talk.npc));
+					report(step_->line, std::format("{} has no talk that a quest could join", talk.npc), "npc");
 				} else if (!npc.rules.empty()
 						   && std::ranges::contains(npc.rules[0].actions, NpcAction::Kind::RepeatPrevious, &NpcAction::kind)) {
 					// It does nothing today, but would repeat the quest answer put before it.
-					report(step_->line, std::format("the first rule of {} is repeatPrevious, no quest can join it", talk.npc));
+					report(step_->line, std::format("the first rule of {} is repeatPrevious, no quest can join it", talk.npc), "npc");
 				}
 			}
 
-			void checkSets(uint32_t line, const std::vector<QuestNumberValue>& sets) {
+			void checkSets(uint32_t line, const std::vector<QuestNumberValue>& sets, std::string_view field = "sets") {
 				for (const auto& [number, value] : sets) {
 					const auto only_used = std::ranges::find(quest_.uses, number, &QuestNumber::number);
 					if (only_used != quest_.uses.end()) {
-						report(line, std::format("\"{}\" is only in \"uses\" and cannot be set", only_used->name));
+						report(line, std::format("\"{}\" is only in \"uses\" and cannot be set", only_used->name), field);
 					}
 				}
 			}
@@ -197,22 +202,22 @@ namespace rme::quest {
 			void checkAnswer(const std::string& npc, const QuestAnswer& answer) {
 				for (const std::string& word : answer.words) {
 					if (!isAsciiLetterOrDigit(word.front())) {
-						report(answer.line, std::format("the word \"{}\" must start with a letter from a to z or a digit", word));
+						report(answer.line, std::format("the word \"{}\" must start with a letter from a to z or a digit", word), "words");
 					} else if (firstBeyondLatin1(word)) {
-						report(answer.line, std::format("no player can type the word \"{}\"", word));
+						report(answer.line, std::format("no player can type the word \"{}\"", word), "words");
 					}
 				}
 				if (answer.after && !std::ranges::contains(answersOf(quest_, npc), answer.after, &QuestAnswer::asks_question)) {
-					report(answer.line, std::format("{} never asks \"{}\"", npc, *answer.after));
+					report(answer.line, std::format("{} never asks \"{}\"", npc, *answer.after), "after");
 				}
 				for (const std::string& text : answer.does.says) {
 					if (auto mistake = lineMistake(text)) {
-						report(answer.line, std::move(*mistake));
+						report(answer.line, std::move(*mistake), "says");
 					}
 				}
 				checkSets(answer.line, answer.does.sets);
 				if (answer.asks_question && (answer.does.teleport || answer.ends)) {
-					report(answer.line, "\"asks\" does not go with \"ends\" or \"teleport\", which end the talk");
+					report(answer.line, "\"asks\" does not go with \"ends\" or \"teleport\", which end the talk", "asks");
 				}
 				checkGoods(answer.line, answer.asks, answer.does);
 			}
@@ -220,9 +225,9 @@ namespace rme::quest {
 			void checkPlace(const PlaceStep& place) {
 				checkSets(step_->line, place.does.sets);
 				if (place.once) {
-					checkSets(step_->line, {{*place.once, 1}});
+					checkSets(step_->line, {{*place.once, 1}}, "once");
 					if (std::ranges::contains(place.does.sets, *place.once, &QuestNumberValue::first)) {
-						report(step_->line, std::format("\"{}\" is in \"once\" and in \"sets\"", nameOf(quest_, *place.once)));
+						report(step_->line, std::format("\"{}\" is in \"once\" and in \"sets\"", nameOf(quest_, *place.once)), "once");
 					}
 				}
 				checkGoods(step_->line, place.asks, place.does);
@@ -260,7 +265,7 @@ namespace rme::quest {
 					}
 				}
 				if (!clash.empty()) {
-					report(step_->line, std::move(clash));
+					report(step_->line, std::move(clash), "at");
 				}
 				checkTeleports(place, earlier);
 			}
@@ -270,11 +275,17 @@ namespace rme::quest {
 				if (place.kind != PlaceStep::Kind::Walk) {
 					return;
 				}
-				std::vector<Position> circles;
+				/// With the field of this step that has to do with it.
+				std::vector<std::pair<Position, std::string_view>> circles;
 				const auto compare = [&](const PlaceStep& from, const PlaceStep& onto) {
 					for (const Position& to : teleportsOf(from)) {
-						if (to == onto.at && !std::ranges::contains(circles, to)) {
-							circles.push_back(to);
+						if (to == onto.at && !std::ranges::contains(circles, to, &std::pair<Position, std::string_view>::first)) {
+							circles.emplace_back(
+								to,
+								&from != &place                 ? "at"
+									: to == place.does.teleport ? "teleport"
+																: "otherwise.teleport"
+							);
 						}
 					}
 				};
@@ -285,15 +296,16 @@ namespace rme::quest {
 					}
 				}
 				compare(place, place);
-				for (const Position& to : circles) {
-					report(step_->line, std::format("the teleport to {} leads onto a walk step", PositionText(to)));
+				for (const auto& [to, field] : circles) {
+					report(step_->line, std::format("the teleport to {} leads onto a walk step", PositionText(to)), field);
 				}
 			}
 
 			void checkGoods(uint32_t line, const QuestAsks& asks, const QuestDoes& does) {
 				const std::vector<QuestItem>& has = asks.has;
-				const auto report_twice
-					= [&](uint32_t item) { report(line, std::format("the item {} is kept and taken, it would count twice", item)); };
+				const auto report_twice = [&](uint32_t item) {
+					report(line, std::format("the item {} is kept and taken, it would count twice", item), "takes");
+				};
 				const auto is_counted_money
 					= [&](const QuestItem& item) { return does.takes_money > 0 && std::ranges::contains(COINS, item.id); };
 				for (const QuestItem& item : has) {
@@ -308,22 +320,22 @@ namespace rme::quest {
 						report_twice(item);
 					}
 					if (std::ranges::contains(std::span(asks.wears).first(i), item)) {
-						report(line, std::format("the item {} is worn twice", item));
+						report(line, std::format("the item {} is worn twice", item), "wears");
 					} else if (auto mistake = WornMistake(asks.wears, i, items_)) {
-						report(line, std::move(*mistake));
+						report(line, std::move(*mistake), "wears");
 					}
 				}
 				for (size_t i = 0; i < does.takes.size(); ++i) {
 					const QuestItem& item = does.takes[i];
 					if (is_counted_money(item)) {
-						report(line, "\"takes\" has coins next to \"takes_money\", they would count twice");
+						report(line, "\"takes\" has coins next to \"takes_money\", they would count twice", "takes");
 					}
 					const auto in_doubt = [&](const QuestItem& other) {
 						return other.id == item.id
 							&& (other.key.has_value() != item.key.has_value() || other.fluid.has_value() != item.fluid.has_value());
 					};
 					if (std::ranges::any_of(std::span(does.takes).first(i), in_doubt)) {
-						report(line, std::format("\"takes\" has the item {} with and without \"key\" or \"fluid\"", item.id));
+						report(line, std::format("\"takes\" has the item {} with and without \"key\" or \"fluid\"", item.id), "takes");
 					}
 				}
 				for (const std::vector<QuestItem>* items : {&does.takes, &has}) {

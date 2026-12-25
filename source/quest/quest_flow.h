@@ -56,18 +56,26 @@ namespace rme::quest {
 	};
 
 	struct FlowRow {
-		/// Index into Quest::rows.
-		uint32_t row = 0;
+		/// Index into Quest::rows. Nothing for a mission and for a group of loose steps.
+		std::optional<uint32_t> row;
 		std::string name;
 		std::vector<FlowLane> lanes;
+		/// A group of loose steps, which the user can fold.
+		bool folds = false;
+		/// Only its title is shown.
+		bool folded = false;
 	};
 
 	/// Rows in the order in which a player gets to them. A walk gets a lane only for what the walks before it did not show.
+	/// A quest with a quest log has a row for each mission instead, and then its loose steps in groups that fold.
 	[[nodiscard]] std::vector<FlowRow>
 	BuildFlow(const QuestBook& book, const Quest& quest, const QuestWalks& walks, const ItemName& item_name);
 
 	/// A step that is possible again says so, even when it was done before.
 	void MarkFlow(std::span<FlowRow> rows, const QuestPlay& play);
+
+	/// The name. A group also says how many steps it has, and how many of them need a look.
+	[[nodiscard]] std::string TitleOf(const FlowRow& row);
 
 	/// The chests that belong to no quest, in one row without an order. Empty when there are none.
 	[[nodiscard]] std::vector<FlowRow> SingleChests(const QuestBook& book, const ItemName& item_name);
@@ -100,12 +108,15 @@ namespace rme::quest {
 		float height = 0;
 	};
 
-	/// Lanes that are too long for the width go on in the next line.
+	/// Lanes that are too long for the width go on in the next line. A folded row has a title and no boxes.
 	[[nodiscard]] FlowPicture LayOutFlow(std::span<const FlowRow> rows, float width, const FlowSizes& sizes);
 	/// The box at this point, or nullptr.
 	[[nodiscard]] const FlowArea* BoxAt(const FlowPicture& picture, float x, float y);
 	/// The index of the row at this height, title included.
 	[[nodiscard]] std::optional<size_t> RowAt(const FlowPicture& picture, float y);
+
+	/// The index of the row whose title is at this height.
+	[[nodiscard]] std::optional<size_t> TitleAt(const FlowPicture& picture, float y, const FlowSizes& sizes);
 
 	enum class Direction : uint8_t { Left, Right, Up, Down };
 	/// The box to go to from FlowPicture::boxes[from], or the same one at the edge.

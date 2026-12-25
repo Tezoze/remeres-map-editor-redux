@@ -474,4 +474,18 @@ namespace rme::quest {
 		return groups;
 	}
 
+	std::vector<FindingGroup> FindingsOf(std::span<const FindingGroup> groups, std::span<const uint32_t> numbers) {
+		std::vector<FindingGroup> found;
+		for (const FindingGroup& group : groups) {
+			FindingGroup part{.kind = group.kind, .title = group.title, .lines = {}};
+			std::ranges::copy_if(group.lines, std::back_inserter(part.lines), [&](const FindingLine& line) {
+				return line.quest && std::ranges::contains(numbers, *line.quest);
+			});
+			if (!part.lines.empty()) {
+				found.push_back(std::move(part));
+			}
+		}
+		return found;
+	}
+
 } // namespace rme::quest

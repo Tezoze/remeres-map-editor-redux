@@ -116,12 +116,63 @@ namespace rme::quest {
 			return name == std::end(NAMES) ? std::nullopt : std::optional(std::string(name->second));
 		}
 
+		/// Nothing for a name that is no field of a form, such as "id".
+		std::optional<FieldId> fieldCalled(std::string_view name) {
+			static constexpr std::pair<std::string_view, FieldId> FIELDS[] = {
+				{"name", FieldId::Name},
+				{"npc", FieldId::Npc},
+				{"words", FieldId::Words},
+				{"after", FieldId::After},
+				{"asks", FieldId::Asks},
+				{"ends", FieldId::Ends},
+				{"needs", FieldId::Needs},
+				{"level", FieldId::Level},
+				{"premium", FieldId::Premium},
+				{"has", FieldId::Has},
+				{"wears", FieldId::Wears},
+				{"takes", FieldId::Takes},
+				{"takes_money", FieldId::TakesMoney},
+				{"gives", FieldId::Gives},
+				{"gives_money", FieldId::GivesMoney},
+				{"gives_experience", FieldId::GivesExperience},
+				{"drops", FieldId::Drops},
+				{"says", FieldId::Says},
+				{"effect", FieldId::Effect},
+				{"sets", FieldId::Sets},
+				{"teleport", FieldId::Teleport},
+				{"at", FieldId::At},
+				{"on", FieldId::Thing},
+				{"item", FieldId::Thing},
+				{"tool", FieldId::Tool},
+				{"once", FieldId::Once},
+				{"otherwise", FieldId::OtherwiseSays},
+				{"otherwise.says", FieldId::OtherwiseSays},
+				{"otherwise.teleport", FieldId::OtherwiseTeleport},
+				{"script", FieldId::Script},
+				{"starts", FieldId::Starts},
+				{"number", FieldId::Number},
+				{"texts", FieldId::LogTexts},
+			};
+			const auto field = std::ranges::find(FIELDS, name, &std::pair<std::string_view, FieldId>::first);
+			return field == std::end(FIELDS) ? std::nullopt : std::optional(field->second);
+		}
+
+		std::optional<FieldId> fieldOf(const ReadError& error, const WrittenQuest& written) {
+			for (const std::string& name : {error.field, error.unfilled}) {
+				if (const auto field = fieldCalled(name)) {
+					return field;
+				}
+			}
+			return fieldCalled(FieldAt(written, error.line));
+		}
+
 		/// A mistake in the draft itself.
 		DraftMessage messageOf(const ReadError& error, const QuestFile& quest, const WrittenQuest& written) {
 			DraftMessage message{
 				.text = error.message.substr(0, error.message.rfind(LEFT_OUT)),
 				.at = NodeAt(written, error.line),
-				.stops = true
+				.stops = true,
+				.field = fieldOf(error, written),
 			};
 			if (auto name = nameOfUnfilled(error.unfilled, quest, message.at)) {
 				const bool in_step = message.at.kind == QuestNode::Kind::Step || message.at.kind == QuestNode::Kind::Answer;
@@ -179,7 +230,7 @@ namespace rme::quest {
 	}
 
 	std::vector<DraftMessage> CheckDraft(const DraftSource& source, const ServerFile& file, const QuestFile& quest) {
-		const WrittenQuest written = WriteQuestFile(quest);
+		const WrittenQuest written = WriteQuestFile(quest, QuestLayout::OneFieldPerLine);
 		const QuestFileSet set = readWith(source, file, written.text);
 
 		std::vector<DraftMessage> messages;
@@ -188,7 +239,7 @@ namespace rme::quest {
 			const std::string& relative = set.files[index].relative;
 			if (relative == file.relative) {
 				DraftMessage message = messageOf(error, quest, written);
-				// Both halves of one place, or two empty rows.
+				// Both halves of one place, or two empty rows of one field.
 				if (!message.unfilled || !std::ranges::contains(messages, message)) {
 					messages.push_back(std::move(message));
 				}

@@ -10,6 +10,7 @@
 #include "quest/quest_edits.h"
 #include "quest/quest_file_store.h"
 #include "quest/quest_file_writer.h"
+#include "quest/quest_flow.h"
 #include "quest/quest_form.h"
 #include "quest/quest_play.h"
 #include "quest/quest_talk.h"
@@ -628,4 +629,33 @@ TEST_CASE("originals_are_unchanged", "[.][real]") {
 	const RealServer& server = realServer();
 	static_cast<void>(server.book(772));
 	CHECK(server.changedOriginals().empty());
+}
+
+TEST_CASE("quests_are_shown_by_missions", "[.][real]") {
+	const RealServer& server = realServer();
+	const QuestBook& book = server.book(860);
+	for (const Quest& quest : book.quests) {
+		if (!quest.file || !book.quest_files.quests[*quest.file].log) {
+			continue;
+		}
+		INFO(quest.name);
+		const std::vector<FlowRow> flow
+			= BuildFlow(book, quest, WalkQuest(book, quest, {}), [&](uint32_t item) { return server.itemName(item); });
+		REQUIRE_FALSE(flow.empty());
+		CHECK_FALSE(flow.front().folds);
+		std::set<uint32_t> shown;
+		for (const FlowRow& row : flow) {
+			std::set<uint32_t> in_row;
+			for (const FlowLane& lane : row.lanes) {
+				CHECK_FALSE(lane.boxes.empty());
+				for (const FlowBox& box : lane.boxes) {
+					in_row.insert(box.step);
+				}
+			}
+			for (const uint32_t step : in_row) {
+				CHECK(shown.insert(step).second);
+			}
+		}
+		CHECK(shown == std::set<uint32_t>(quest.steps.begin(), quest.steps.end()));
+	}
 }

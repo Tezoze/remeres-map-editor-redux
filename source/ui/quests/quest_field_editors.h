@@ -49,6 +49,8 @@ public:
 
 	/// Takes over what was typed and is not finished. This also happens when a control loses the focus.
 	void Commit();
+	/// Draws a red frame around the field, or none.
+	void SetWrong(bool wrong);
 
 private:
 	rme::quest::FieldId id_;
@@ -56,9 +58,13 @@ private:
 	FieldContext context_;
 	OnChange on_change_;
 	std::vector<std::function<void()>> commits_;
+	/// Holds the rows, inside the frame.
+	wxBoxSizer* rows_ = nullptr;
+	bool wrong_ = false;
 	/// The rows no longer fit the value, until the field is made again.
 	bool outdated_ = false;
 
+	void onPaint(wxPaintEvent& event);
 	void tell(FieldChange change);
 	void addCommit(wxWindow* control, std::function<void()> commit);
 

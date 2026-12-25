@@ -113,7 +113,9 @@ QuestEditDialog::QuestEditDialog(wxWindow* parent, QuestEditTask task) :
 	message_list_->SetToolTip("Click a line to go to its place in the quest");
 	message_list_->Bind(wxEVT_LISTBOX, [this](wxCommandEvent& event) {
 		if (const auto index = static_cast<size_t>(event.GetSelection()); event.IsSelection() && index < messages_.size()) {
-			selectNode(messages_[index].at);
+			goTo(messages_[index]);
+			// Else a second click on the same line would do nothing.
+			CallAfter([this] { message_list_->SetSelection(wxNOT_FOUND); });
 		}
 	});
 	sizer->Add(message_list_, flags);
@@ -294,6 +296,7 @@ void QuestEditDialog::showForm(std::optional<FieldId> added) {
 		}
 		form_->GetSizer()->Add(box.Sizer(), wxSizerFlags().Expand().Border(wxBOTTOM | wxRIGHT, FromDIP(12)));
 	}
+	markFields();
 	form_->Layout();
 	form_->FitInside();
 	form_->Thaw();
@@ -588,6 +591,7 @@ void QuestEditDialog::check() {
 	// What stops the user from saving comes first.
 	std::ranges::stable_partition(messages_, &DraftMessage::stops);
 	showMessages();
+	markFields();
 	showButtons();
 }
 
@@ -602,19 +606,65 @@ void QuestEditDialog::showMessages() {
 	message_list_->Set(lines);
 }
 
+void QuestEditDialog::markFields() {
+	for (const auto& [id, editor] : editors_) {
+		editor->SetWrong(std::ranges::any_of(messages_, [&](const DraftMessage& message) {
+			return message.at == node_ && message.field == id;
+		}));
+	}
+}
+
+void QuestEditDialog::goTo(const DraftMessage& message) {
+	const QuestNode node = message.at;
+	const std::optional<FieldId> field = message.field;
+	const bool unfilled = message.unfilled;
+	selectNode(node);
+	if (field) {
+		// When this event is over, or the control that was clicked would take the focus back.
+		CallAfter([this, node, field, unfilled] {
+			if (node_ == node) {
+				showField(*field, unfilled);
+			}
+		});
+	}
+}
+
+void QuestEditDialog::showField(FieldId field, bool at_empty_text) {
+	const auto shown = std::ranges::find(editors_, field, &std::pair<FieldId, QuestFieldEditor*>::first);
+	if (shown == editors_.end()) {
+		return;
+	}
+	QuestFieldEditor* editor = shown->second;
+	int unit = 0;
+	form_->GetScrollPixelsPerUnit(nullptr, &unit);
+	const int top = editor->GetScreenPosition().y - form_->GetScreenPosition().y;
+	if (unit > 0 && (top < 0 || top + editor->GetSize().y > form_->GetClientSize().y)) {
+		form_->Scroll(wxDefaultCoord, std::max(0, form_->GetViewStart().y + (top - FromDIP(20)) / unit));
+	}
+	const std::vector<wxWindow*> texts = textsIn(editor);
+	if (texts.empty()) {
+		return;
+	}
+	const auto empty = std::ranges::find_if(texts, [](wxWindow* text) { return dynamic_cast<wxTextEntry&>(*text).IsEmpty(); });
+	setCursor(Cursor{field, at_empty_text && empty != texts.end() ? static_cast<size_t>(empty - texts.begin()) : 0});
+}
+
 bool QuestEditDialog::save() {
 	if (!commit()) {
 		return false;
 	}
 	check();
-	if (const auto wrong = std::ranges::find_if(messages_, &DraftMessage::stops); wrong != messages_.end()) {
-		selectNode(wrong->at);
+	if (const auto found = std::ranges::find_if(messages_, &DraftMessage::stops); found != messages_.end()) {
+		// A copy, because the messages may be others when the dialog is closed.
+		const DraftMessage wrong = *found;
+		selectNode(wrong.at);
 		DialogUtil::PopupDialog(
 			this,
 			"Save quest",
-			wxstr(std::format("The server would leave this quest out, so it is not saved:\n\n{}", LineOf(*wrong))),
+			wxstr(std::format("The server would leave this quest out, so it is not saved:\n\n{}", LineOf(wrong))),
 			wxOK | wxICON_WARNING
 		);
+		goTo(wrong);
 		return false;
 	}
 	const QuestFile& quest = task_.draft.quest();

@@ -166,7 +166,7 @@ namespace rme::quest {
 
 		class QuestWriter {
 		public:
-			explicit QuestWriter(const QuestFile& quest) : quest_(quest) {}
+			QuestWriter(const QuestFile& quest, QuestLayout layout) : quest_(quest), layout_(layout) {}
 
 			WrittenQuest write() {
 				written_.text = quest_.head;
@@ -193,7 +193,10 @@ namespace rme::quest {
 
 		private:
 			const QuestFile& quest_;
+			QuestLayout layout_;
 			WrittenQuest written_;
+			/// In front of the names in WrittenQuest::fields.
+			std::string inside_;
 			size_t depth_ = 0;
 			/// The number of the next line.
 			uint32_t lines_ = 1;
@@ -211,7 +214,12 @@ namespace rme::quest {
 				++lines_;
 			}
 
+			void beginField(std::string_view name) {
+				written_.fields.emplace_back(lines_, inside_ + std::string(name));
+			}
+
 			void field(std::string_view name, std::string_view value) {
+				beginField(name);
 				line(std::format("{} = {},", name, value));
 			}
 
@@ -222,6 +230,7 @@ namespace rme::quest {
 
 			/// `name = {`, then `inner`, then the end.
 			void block(std::string_view name, const auto& inner) {
+				beginField(name);
 				line(std::format("{} = {{", name));
 				++depth_;
 				inner();
@@ -383,7 +392,7 @@ namespace rme::quest {
 				fields.addText("asks", answer.asks_question);
 				fields.addTrue("ends", answer.ends);
 				fields.addPlace("teleport", answer.does.teleport);
-				if (const std::string text = fields.onOneLine(); answer.comments.empty() && fits(text)) {
+				if (const std::string text = fields.onOneLine(); layout_ == QuestLayout::File && answer.comments.empty() && fits(text)) {
 					begin(node);
 					line(text + ",");
 					return;
@@ -402,30 +411,40 @@ namespace rme::quest {
 				place.addPlace("at", step.at);
 				place.addNumber("tool", step.tool);
 
+				const char* const kind = step.kind == Kind::Use ? "use"
+					: step.kind == Kind::Chest                  ? "chest"
+					: step.kind == Kind::Door                   ? "door"
+																: "walk";
 				Fields fields;
-				fields.add(
-					step.kind == Kind::Use         ? "use"
-						: step.kind == Kind::Chest ? "chest"
-						: step.kind == Kind::Door  ? "door"
-												   : "walk",
-					place.onOneLine()
-				);
+				if (layout_ == QuestLayout::OneFieldPerLine) {
+					block(kind, [&] { writeFields(place); });
+				} else {
+					fields.add(kind, place.onOneLine());
+				}
 				if (const auto once = step.once ? nameOf(*step.once) : std::nullopt) {
 					fields.addText("once", once);
 				}
 				addAsks(fields, step.asks);
 				addDoes(fields, step.does);
 				fields.addPlace("teleport", step.does.teleport);
+				Fields otherwise;
 				if (step.otherwise) {
-					Fields otherwise;
 					otherwise.addText("says", step.otherwise->says);
 					otherwise.addPlace("teleport", step.otherwise->teleport);
-					fields.add(
-						"otherwise",
-						step.otherwise->teleport ? otherwise.onOneLine() : quotedText(step.otherwise->says.value_or(""))
-					);
+				}
+				const bool is_table = step.otherwise && step.otherwise->teleport;
+				const bool splits = is_table && layout_ == QuestLayout::OneFieldPerLine;
+				if (step.otherwise && !splits) {
+					fields.add("otherwise", is_table ? otherwise.onOneLine() : quotedText(step.otherwise->says.value_or("")));
 				}
 				writeFields(fields);
+				if (splits) {
+					block("otherwise", [&] {
+						inside_ = "otherwise.";
+						writeFields(otherwise);
+						inside_.clear();
+					});
+				}
 			}
 
 			void writeStep(const ScriptStep& step, const QuestNode&) {
@@ -477,13 +496,23 @@ namespace rme::quest {
 
 	} // namespace
 
-	WrittenQuest WriteQuestFile(const QuestFile& quest) {
-		return QuestWriter(quest).write();
+	WrittenQuest WriteQuestFile(const QuestFile& quest, QuestLayout layout) {
+		return QuestWriter(quest, layout).write();
 	}
 
 	QuestNode NodeAt(const WrittenQuest& written, uint32_t line) {
 		const auto after = std::ranges::upper_bound(written.begins, line, {}, &std::pair<uint32_t, QuestNode>::first);
 		return after == written.begins.begin() ? QuestNode() : std::prev(after)->second;
+	}
+
+	std::string FieldAt(const WrittenQuest& written, uint32_t line) {
+		const auto part = std::ranges::upper_bound(written.begins, line, {}, &std::pair<uint32_t, QuestNode>::first);
+		const auto after = std::ranges::upper_bound(written.fields, line, {}, &std::pair<uint32_t, std::string>::first);
+		if (part == written.begins.begin() || after == written.fields.begin()) {
+			return {};
+		}
+		const auto& [begins, name] = *std::prev(after);
+		return begins >= std::prev(part)->first ? name : std::string();
 	}
 
 } // namespace rme::quest

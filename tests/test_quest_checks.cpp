@@ -491,3 +491,24 @@ TEST_CASE("unread_item_list_is_one_finding", "[checks]") {
 	CHECK(findings_with("", unread).empty());
 	CHECK(findings_with(wears, known).empty());
 }
+
+TEST_CASE("findings_of_one_quest", "[checks]") {
+	using Group = FindingGroup::Kind;
+	const auto line = [](const std::string& text, std::optional<uint32_t> quest) {
+		return FindingLine{.text = text, .where = {}, .source = {}, .at = {}, .quest = quest};
+	};
+	const std::vector<FindingGroup> groups{
+		{.kind = Group::Mistakes, .title = "Mistakes", .lines = {line("first", 40), line("other", 50), line("second", 41)}},
+		{.kind = Group::CannotBeRead, .title = "Cannot be read", .lines = {line("file", std::nullopt)}},
+		{.kind = Group::Hints, .title = "Hints", .lines = {line("hint", 41)}},
+	};
+	const std::vector<FindingGroup> found = FindingsOf(groups, std::vector<uint32_t>{40, 41});
+	REQUIRE(found.size() == 2);
+	CHECK(found[0].kind == Group::Mistakes);
+	CHECK(found[0].title == "Mistakes");
+	REQUIRE(found[0].lines.size() == 2);
+	CHECK(found[0].lines[0].text == "first");
+	CHECK(found[0].lines[1].text == "second");
+	CHECK(found[1].kind == Group::Hints);
+	CHECK(FindingsOf(groups, {}).empty());
+}

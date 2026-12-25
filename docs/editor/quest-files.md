@@ -5,6 +5,7 @@ A quest file is a Lua table of a TFS-RUST server that holds one whole quest. The
 - `quest_file.h`: one file to typed data, or its mistakes. `quest_file_set.h`: all files of a version, compared with the NPCs and with each other.
 - `quest_talk.h`: `JoinTalks` puts the answers before the rules of the NPC, as the server does.
 - `quest_file_steps.h`: what a file means for steps, quests, doors and scripts. `quest_file_words.h`: what only a file knows about a step.
+- `quest_missions.h`: which mission of the quest log a step belongs to. `quest_flow.h` groups the picture by it.
 - `worn_items.h`: the items of the server and where they are worn, for `wears`.
 - `quest_place_checks.h`: compares the places with a map through `LookAt`; `LookAtTile` in `map_quest_places.h` is the real one.
 
@@ -38,6 +39,7 @@ const std::vector<Finding> findings = CheckPlaces(book, [&](const Position& at) 
   When those files cannot be read, `wears` is not compared, and one finding says so.
 - A talk with an NPC whose own rules cannot be read begins with "hi", but only when a quest file speaks for it.
 - A quest log that a quest file and a script both make under one name is a finding.
+- A step belongs to the mission whose text fits a number that the step sets, else a number that it needs. A step that has neither follows the step before it in the file. What fits no mission stands in "Other steps", and what the walks do not need and sets no number of a mission in "Also possible"; both begin folded. `Quest::rows` is not changed by this, so a mission or group has no `FlowRow::row` and no row menu.
 - Of several steps at one place the first that fits is done, also across files.
 - Known limits: keys with different numbers look the same when playing. The pretend player is premium, has level 200 and never loses an item, so the answer for a lost one shows as "no way found".
   An answer that takes more than 1,000,000 gold is not reached. Neither is a step that only runs because an earlier one at its place asks for a number of another quest.

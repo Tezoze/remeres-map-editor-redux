@@ -1,6 +1,6 @@
 # Quest window: missions first, marked fields, findings of one quest
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 Status: 25 December 2026, approved by the owner with option A, built natively on `feature/quest-missions-first`.
 
@@ -118,8 +118,8 @@ No change to maps, OTBM or quest files; the undo of the map has no part in it. O
 [[nodiscard]] std::map<uint32_t, uint32_t> MissionsOfSteps(const QuestBook& book, const Quest& quest);
 ```
 
-- [ ] **Step 1: Write the tests**, with one number `a` and missions M1 `[1] [2]`, M2 `[2] [3]`, M3 `[5]`: `value_belongs_to_the_mission_it_ends` (sets 2: M1; sets 3: M2); `need_belongs_to_the_mission_that_goes_on` (needs 2 and sets nothing of a mission: M2; needs 5: M3); `value_without_a_text` (sets 4: M3; sets 9: M3); `number_beside_the_state_counts` (needs and sets `s`, which no mission has, and sets `a` = 1: M1); `step_without_numbers_follows` (after a step of M1: M1; so too with a step without a mission between them; as the first step: none); `step_with_a_number_of_its_own_has_none`; `upper_end_alone_says_nothing` (needs `a` up to 2, as the first step: none); `no_log_no_missions`.
-- [ ] **Step 2: Run, see them fail. Step 3: Write the code. Step 4: Run, see them pass.**
+- [x] **Step 1: Write the tests**, with one number `a` and missions M1 `[1] [2]`, M2 `[2] [3]`, M3 `[5]`: `value_belongs_to_the_mission_it_ends` (sets 2: M1; sets 3: M2); `need_belongs_to_the_mission_that_goes_on` (needs 2 and sets nothing of a mission: M2; needs 5: M3); `value_without_a_text` (sets 4: M3; sets 9: M3); `number_beside_the_state_counts` (needs and sets `s`, which no mission has, and sets `a` = 1: M1); `step_without_numbers_follows` (after a step of M1: M1; so too with a step without a mission between them; as the first step: none); `step_with_a_number_of_its_own_has_none`; `upper_end_alone_says_nothing` (needs `a` up to 2, as the first step: none); `no_log_no_missions`.
+- [x] **Step 2: Run, see them fail. Step 3: Write the code. Step 4: Run, see them pass.**
 
 ### Task 2: The picture by missions
 
@@ -146,10 +146,10 @@ struct FlowRow {
 
 `LayOutFlow` keeps its signature: a folded row gets a top and a title, and no boxes.
 
-- [ ] **Step 1: Write the tests.** `missions_come_first`: a door that is reached first stands in "Other steps", behind both missions. `missions_stand_in_the_order_of_the_walk`, with a log in the other order. `unreached_mission_is_last`. `loose_steps_share_a_group`, folded, one lane without an order. `possible_beside_the_walk_has_a_group`; one that sets the number of a mission stays in it with "also possible". `every_box_is_shown_once`: the steps in all rows are those of the quest. `quest_without_a_log_is_as_before`. `folded_row_has_only_a_title`: no boxes, and the next row begins right under it. `title_tells_what_is_inside`: "Other steps (3)", "Other steps (3, 1 not reached)", "Also possible (4, 2 possible)". `title_is_found_by_its_height`. In `test_quest_real`, `quests_are_shown_by_missions`: every quest of a file with a log shows each of its steps, and its first row is a mission.
-- [ ] **Step 2: Run, see them fail.**
-- [ ] **Step 3: Write the code.** `FlowBuilder` sorts steps by a section: a mission, "Other steps", "Also possible", or a row of the quest when there is no log. In "Other steps" the steps of all walks that need nothing first make one lane without an order, so it has no "or"; those that need something first or that no walk reaches keep their own lanes. The canvas keeps which groups are open, by name, and sets `folded` in `ShowFlow` and `UpdateFlow`. It draws titles by `row_tops` instead of by the first box, with an arrow for a group. The canvas makes the titles only in `ShowFlow` and `UpdateFlow` and keeps them, not in every frame. A click on the title of a group folds or opens it. `selected_` counts boxes of the picture, so it is found again by row, lane and box; when its box is hidden now, nothing is selected and `on_select` is told so. Apart from that such a click leaves the selection alone. `SelectStep` opens the group of its step. `on_row_menu` is called only for a row.
-- [ ] **Step 4: Run, see them pass.** `NameOfNumber` stays: it names `Quest::rows`, and the search in the list of quests finds them by these names.
+- [x] **Step 1: Write the tests.** `missions_come_first`: a door that is reached first stands in "Other steps", behind both missions. `missions_stand_in_the_order_of_the_walk`, with a log in the other order. `unreached_mission_is_last`. `loose_steps_share_a_group`, folded, one lane without an order. `possible_beside_the_walk_has_a_group`; one that sets the number of a mission stays in it with "also possible". `every_box_is_shown_once`: the steps in all rows are those of the quest. `quest_without_a_log_is_as_before`. `folded_row_has_only_a_title`: no boxes, and the next row begins right under it. `title_tells_what_is_inside`: "Other steps (3)", "Other steps (3, 1 not reached)", "Also possible (4, 2 possible)". `title_is_found_by_its_height`. In `test_quest_real`, `quests_are_shown_by_missions`: every quest of a file with a log shows each of its steps, and its first row is a mission.
+- [x] **Step 2: Run, see them fail.**
+- [x] **Step 3: Write the code.** `FlowBuilder` sorts steps by a section: a mission, "Other steps", "Also possible", or a row of the quest when there is no log. In "Other steps" the steps of all walks that need nothing first make one lane without an order, so it has no "or"; those that need something first or that no walk reaches keep their own lanes. The canvas keeps which groups are open, by name, and sets `folded` in `ShowFlow` and `UpdateFlow`. It draws titles by `row_tops` instead of by the first box, with an arrow for a group. The canvas makes the titles only in `ShowFlow` and `UpdateFlow` and keeps them, not in every frame. A click on the title of a group folds or opens it. `selected_` counts boxes of the picture, so it is found again by row, lane and box; when its box is hidden now, nothing is selected and `on_select` is told so. Apart from that such a click leaves the selection alone. `SelectStep` opens the group of its step. `on_row_menu` is called only for a row.
+- [x] **Step 4: Run, see them pass.** `NameOfNumber` stays: it names `Quest::rows`, and the search in the list of quests finds them by these names.
 
 ### Task 3: The field of a mistake
 
@@ -172,10 +172,10 @@ std::vector<std::pair<uint32_t, std::string>> fields;
 std::optional<FieldId> field;
 ```
 
-- [ ] **Step 1: Write the tests.** `test_quest_file_writer.cpp`, `fields_have_their_lines`: for `everything()` in the second layout, every field name is found at its line, also inside a list of texts and in the second of two short answers; reading that text gives the same quest; the first layout is byte for byte as before. `test_quest_draft_checks.cpp`, `mistakes_know_their_field`: `words` not there gives `Words`; an empty item row in `gives` gives `Gives`, in `takes` `Takes`, in a drop `Drops`; the place gives `At`, the thing `Thing`, a tool that is wrong `Tool`; `otherwise` with and without a place gives `OtherwiseSays` and `OtherwiseTeleport`; an unknown NPC `Npc`; an `after` that nobody asks `After`; a word nobody can type `Words`; an item worn twice `Wears`; one kept and taken `Takes`; `asks` with `ends` `Asks`; a walk step whose own `teleport` or `otherwise` leads onto another gives `Teleport` or `OtherwiseTeleport`, and one that an earlier step leads onto gives `At`; two mistakes in two answers each point to their own answer. A note and a mistake in the numbers have none.
-- [ ] **Step 2: Run, see them fail.**
-- [ ] **Step 3: Write the code.** `CheckDraft` writes in the second layout. The field is `error.field`, else `error.unfilled` when that is a field of the form, else `FieldAt`. One table leads from the names of the format to `FieldId`; `on` and `item` are `Thing`. `report` in `MistakeFinder` takes the field: `npc`, `words`, `after`, `says`, `sets`, `once`, `asks`, `takes`, `wears`, and `at` for two steps at one place. `checkTeleports` tells who leads onto whom: `teleport` or `otherwise.teleport` when it is this step, `at` when it is the other one.
-- [ ] **Step 4: Run all quest tests, see them pass.** No text changes. `unfilled_fields_lead_to_their_part` compares whole messages, so it gets the fields. An empty row in "Gives" and one in "Takes" are two messages now, because they are two places to repair; both halves of one place are still one.
+- [x] **Step 1: Write the tests.** `test_quest_file_writer.cpp`, `fields_have_their_lines`: for `everything()` in the second layout, every field name is found at its line, also inside a list of texts and in the second of two short answers; reading that text gives the same quest; the first layout is byte for byte as before. `test_quest_draft_checks.cpp`, `mistakes_know_their_field`: `words` not there gives `Words`; an empty item row in `gives` gives `Gives`, in `takes` `Takes`, in a drop `Drops`; the place gives `At`, the thing `Thing`, a tool that is wrong `Tool`; `otherwise` with and without a place gives `OtherwiseSays` and `OtherwiseTeleport`; an unknown NPC `Npc`; an `after` that nobody asks `After`; a word nobody can type `Words`; an item worn twice `Wears`; one kept and taken `Takes`; `asks` with `ends` `Asks`; a walk step whose own `teleport` or `otherwise` leads onto another gives `Teleport` or `OtherwiseTeleport`, and one that an earlier step leads onto gives `At`; two mistakes in two answers each point to their own answer. A note and a mistake in the numbers have none.
+- [x] **Step 2: Run, see them fail.**
+- [x] **Step 3: Write the code.** `CheckDraft` writes in the second layout. The field is `error.field`, else `error.unfilled` when that is a field of the form, else `FieldAt`. One table leads from the names of the format to `FieldId`; `on` and `item` are `Thing`. `report` in `MistakeFinder` takes the field: `npc`, `words`, `after`, `says`, `sets`, `once`, `asks`, `takes`, `wears`, and `at` for two steps at one place. `checkTeleports` tells who leads onto whom: `teleport` or `otherwise.teleport` when it is this step, `at` when it is the other one.
+- [x] **Step 4: Run all quest tests, see them pass.** No text changes. `unfilled_fields_lead_to_their_part` compares whole messages, so it gets the fields. An empty row in "Gives" and one in "Takes" are two messages now, because they are two places to repair; both halves of one place are still one.
 
 ### Task 4: The frame
 
@@ -183,10 +183,10 @@ std::optional<FieldId> field;
 
 **Interfaces, consumes:** `DraftMessage::field`. **Produces:** `void QuestFieldEditor::SetWrong(bool wrong);`
 
-- [ ] **Step 1:** The editor keeps a border of 2 DIP free around its rows at all times, so nothing moves, and paints it in `Theme::Role::Error` when it is wrong.
-- [ ] **Step 2:** The dialog marks the fields of the part that is shown after every check and whenever the form is made. While somebody types, the frame follows with the check, as the list does today.
-- [ ] **Step 3:** A click on a message, and "Save" with a mistake, select the part, scroll to the field and put the cursor into its first text; a field without a text is only scrolled to. This happens after the event of the click, or the list would take the focus back; for "Save" after its message is closed.
-- [ ] **Step 4:** Build. No logic that could be tested without the window; tried in Task 6.
+- [x] **Step 1:** The editor keeps a border of 2 DIP free around its rows at all times, so nothing moves, and paints it in `Theme::Role::Error` when it is wrong.
+- [x] **Step 2:** The dialog marks the fields of the part that is shown after every check and whenever the form is made. While somebody types, the frame follows with the check, as the list does today.
+- [x] **Step 3:** A click on a message, and "Save" with a mistake, select the part, scroll to the field and put the cursor into its first text; a field without a text is only scrolled to. This happens after the event of the click, or the list would take the focus back; for "Save" after its message is closed.
+- [x] **Step 4:** Build. No logic that could be tested without the window; tried in Task 6.
 
 ### Task 5: Findings of one quest
 
@@ -202,12 +202,12 @@ std::optional<FieldId> field;
 void ShowQuest(std::vector<uint32_t> numbers);
 ```
 
-- [ ] **Step 1: Write the test** `findings_of_one_quest`: a line with the second number of the quest is kept, one of another quest and one without a quest are not, an empty group is gone, the order stays.
-- [ ] **Step 2: Run, see it fail. Step 3: Write the code.** The box stands beside the search and works together with it. Without a quest it is grey and everything is shown. The groups that are shown are a member of their own, because rows of the list are indexes into them. `ShowQuest` fills the list again only when the box is on and the numbers are others: else "Show quest" would clear the line that was just used. The window calls `ShowQuest` when a quest is selected, when the dialog is made and when a new book is listed.
-- [ ] **Step 4: Run, see it pass.**
+- [x] **Step 1: Write the test** `findings_of_one_quest`: a line with the second number of the quest is kept, one of another quest and one without a quest are not, an empty group is gone, the order stays.
+- [x] **Step 2: Run, see it fail. Step 3: Write the code.** The box stands beside the search and works together with it. Without a quest it is grey and everything is shown. The groups that are shown are a member of their own, because rows of the list are indexes into them. `ShowQuest` fills the list again only when the box is on and the numbers are others: else "Show quest" would clear the line that was just used. The window calls `ShowQuest` when a quest is selected, when the dialog is made and when a new book is listed.
+- [x] **Step 4: Run, see it pass.**
 
 ### Task 6: Try it and finish
 
-- [ ] **Step 1:** On Xvfb with a copy. Look at all five quests, one without a file and "Single chests". Fold and open both groups, change the quest and come back. Play Blood Brothers until a step in a folded group is possible. Select a step in such a group and "Read again". Select one, fold its group, and use the arrow keys and Enter; so too with a selected step below the group. Make one mistake of each kind of field, click its message, repair it. Turn "Only this quest" on and change the quest, choose a script log, search.
-- [ ] **Step 2:** The check of a draft still takes less than 0.1 s, and scrolling through The Shattered Isles shows no delay.
-- [ ] **Step 3:** `docs/editor/quest-files.md` (missions, the rule), `quest-files-writing.md` (the second layout, fields), `2026-12-24-quest-next-handover.md`. Search for orphans, `git clang-format`, all tests, also those with real data, then a fresh read-only reviewer on the whole diff.
+- [x] **Step 1:** On Xvfb with a copy. Look at all five quests, one without a file and "Single chests". Fold and open both groups, change the quest and come back. Play Blood Brothers until a step in a folded group is possible. Select a step in such a group and "Read again". Select one, fold its group, and use the arrow keys and Enter; so too with a selected step below the group. Make one mistake of each kind of field, click its message, repair it. Turn "Only this quest" on and change the quest, choose a script log, search.
+- [x] **Step 2:** The check of a draft still takes less than 0.1 s, and scrolling through The Shattered Isles shows no delay.
+- [x] **Step 3:** `docs/editor/quest-files.md` (missions, the rule), `quest-files-writing.md` (the second layout, fields), `2026-12-24-quest-next-handover.md`. Search for orphans, `git clang-format`, all tests, also those with real data, then a fresh read-only reviewer on the whole diff.

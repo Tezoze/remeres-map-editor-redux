@@ -5,9 +5,12 @@
 #include "quest/quest_flow.h"
 
 #include "quest/quest_file_steps.h"
+#include "quest/quest_missions.h"
 
 #include <algorithm>
 #include <cmath>
+#include <compare>
+#include <format>
 #include <map>
 #include <optional>
 #include <set>
@@ -72,13 +75,29 @@ namespace rme::quest {
 			return effects;
 		}
 
+		constexpr const char* NOT_REACHED = "not reached";
+
+		/// What gets a row of its own.
+		struct Section {
+			/// In the order of the picture. Rows and missions never stand together.
+			enum class Kind : uint8_t { Row, Mission, Others, Possible };
+			Kind kind = Kind::Row;
+			/// Into Quest::rows or QuestLog::missions.
+			uint32_t index = 0;
+			auto operator<=>(const Section&) const = default;
+		};
+
 		class FlowBuilder {
 		public:
 			FlowBuilder(const QuestBook& book, const Quest& quest, const QuestWalks& walks, const ItemName& item_name) :
 				book_(book), quest_(quest), walks_(walks), item_name_(item_name) {
+				if (quest.file && book.quest_files.quests[*quest.file].log) {
+					findMissions(book.quest_files.quests[*quest.file].log->missions);
+					return;
+				}
 				for (uint32_t row = 0; row < quest.rows.size(); ++row) {
 					for (const uint32_t step : quest.rows[row].steps) {
-						row_of_[step] = row;
+						put(step, {.kind = Section::Kind::Row, .index = row});
 					}
 				}
 			}
@@ -88,29 +107,81 @@ namespace rme::quest {
 					addWalk(walk);
 				}
 				addOthers();
-				return std::move(flow_);
+				// The loose steps come last, whenever a player gets to them.
+				std::ranges::stable_sort(flow_, {}, [](const Shelf& shelf) { return shelf.section.kind; });
+				std::vector<FlowRow> rows;
+				for (Shelf& shelf : flow_) {
+					rows.push_back(std::move(shelf.row));
+				}
+				return rows;
 			}
 
 		private:
+			/// A row that is being made.
+			struct Shelf {
+				Section section;
+				FlowRow row;
+				/// What its last lane needs first.
+				std::string given;
+			};
+
 			const QuestBook& book_;
 			const Quest& quest_;
 			const QuestWalks& walks_;
 			const ItemName& item_name_;
-			std::map<uint32_t, uint32_t> row_of_;
-			/// What the last lane of a row needs first.
-			std::map<uint32_t, std::string> given_of_;
+			std::map<uint32_t, Section> section_of_;
+			std::map<Section, std::vector<uint32_t>> steps_of_;
 			Shown shown_;
-			std::vector<FlowRow> flow_;
+			std::vector<Shelf> flow_;
 
-			FlowRow& rowFor(uint32_t row) {
-				const auto known = std::ranges::find(flow_, row, &FlowRow::row);
-				return known != flow_.end() ? *known
-											: flow_.emplace_back(FlowRow{.row = row, .name = RowTitle(quest_.rows[row]), .lanes = {}});
+			void put(uint32_t step, const Section& section) {
+				section_of_[step] = section;
+				steps_of_[section].push_back(step);
+			}
+
+			void findMissions(const std::vector<QuestMission>& missions) {
+				const std::map<uint32_t, uint32_t> mission_of = MissionsOfSteps(book_, quest_);
+				for (const uint32_t step : quest_.steps) {
+					const bool sets_mission = std::ranges::any_of(book_.steps[step].sets, [&](const NumberAssignment& set) {
+						return std::ranges::contains(missions, set.first, &QuestMission::number);
+					});
+					const auto mission = mission_of.find(step);
+					if (walks_.also_possible.contains(step) && !sets_mission) {
+						put(step, {.kind = Section::Kind::Possible});
+					} else if (mission != mission_of.end()) {
+						put(step, {.kind = Section::Kind::Mission, .index = mission->second});
+					} else {
+						put(step, {.kind = Section::Kind::Others});
+					}
+				}
+			}
+
+			[[nodiscard]] FlowRow rowOf(const Section& section) const {
+				switch (section.kind) {
+					case Section::Kind::Row:
+						return {.row = section.index, .name = RowTitle(quest_.rows[section.index]), .lanes = {}};
+					case Section::Kind::Mission:
+						return {
+							.row = std::nullopt,
+							.name = book_.quest_files.quests[*quest_.file].log->missions[section.index].name,
+							.lanes = {}
+						};
+					case Section::Kind::Others:
+						return {.row = std::nullopt, .name = "Other steps", .lanes = {}, .folds = true};
+					case Section::Kind::Possible:
+						return {.row = std::nullopt, .name = "Also possible", .lanes = {}, .folds = true};
+				}
+				return {};
+			}
+
+			Shelf& shelfFor(const Section& section) {
+				const auto known = std::ranges::find(flow_, section, &Shelf::section);
+				return known != flow_.end() ? *known : flow_.emplace_back(Shelf{.section = section, .row = rowOf(section), .given = {}});
 			}
 
 			void addWalk(const Walk& walk) {
-				std::vector<uint32_t> order;
-				std::map<uint32_t, std::vector<const WalkedMove*>> news;
+				std::vector<Section> order;
+				std::map<Section, std::vector<const WalkedMove*>> news;
 				Shown content;
 				for (const WalkedMove& move : walk.moves) {
 					const Shown one = contentOf(move);
@@ -118,21 +189,35 @@ namespace rme::quest {
 					if (std::ranges::includes(shown_, one)) {
 						continue;
 					}
-					std::vector<const WalkedMove*>& moves = news[row_of_.at(move.step)];
+					const Section& section = section_of_.at(move.step);
+					std::vector<const WalkedMove*>& moves = news[section];
 					if (moves.empty()) {
-						order.push_back(row_of_.at(move.step));
+						order.push_back(section);
 					}
 					moves.push_back(&move);
 				}
 				shown_.merge(content);
 				const std::string given = GivenText(book_, walk.given, item_name_);
-				for (const uint32_t index : order) {
-					FlowRow& row = rowFor(index);
+				for (const Section& section : order) {
+					Shelf& shelf = shelfFor(section);
+					if (section.kind == Section::Kind::Others) {
+						addLoose(shelf.row.lanes, given, boxesOf(news[section]));
+						continue;
+					}
 					// The lane before says already what is needed.
-					const bool other_way = !row.lanes.empty() && (given.empty() || given == given_of_[index]);
-					row.lanes.push_back({.label = other_way ? "or" : given, .boxes = boxesOf(news[index])});
-					given_of_[index] = given;
+					const bool other_way = !shelf.row.lanes.empty() && (given.empty() || given == shelf.given);
+					shelf.row.lanes.push_back({.label = other_way ? "or" : given, .boxes = boxesOf(news[section])});
+					shelf.given = given;
 				}
+			}
+
+			/// Loose steps have nothing to do with each other, so it does not matter which walk showed them.
+			static void addLoose(std::vector<FlowLane>& lanes, const std::string& given, std::vector<FlowBox> boxes) {
+				auto lane = std::ranges::find(lanes, given, &FlowLane::label);
+				if (lane == lanes.end()) {
+					lane = lanes.insert(lanes.end(), FlowLane{.label = given, .boxes = {}, .ordered = false});
+				}
+				lane->boxes.append_range(std::move(boxes));
 			}
 
 			[[nodiscard]] std::vector<FlowBox> boxesOf(std::span<const WalkedMove* const> moves) const {
@@ -164,13 +249,17 @@ namespace rme::quest {
 
 			/// The steps of no walk stand at the end of their rows.
 			void addOthers() {
-				for (uint32_t index = 0; index < quest_.rows.size(); ++index) {
-					FlowLane not_reached{.label = "not reached", .boxes = {}, .ordered = false};
+				for (const auto& [section, steps] : steps_of_) {
+					FlowLane not_reached{.label = NOT_REACHED, .boxes = {}, .ordered = false};
 					FlowLane stopped{.label = "search stopped", .boxes = {}, .ordered = false};
-					FlowLane possible{.label = "also possible", .boxes = {}, .ordered = false};
+					FlowLane possible{
+						.label = section.kind == Section::Kind::Possible ? "" : "also possible",
+						.boxes = {},
+						.ordered = false
+					};
 					FlowLane computed{.label = "see script", .boxes = {}, .ordered = false};
 					FlowLane scripted{.label = "done by a script", .boxes = {}, .ordered = false};
-					for (const uint32_t step : quest_.rows[index].steps) {
+					for (const uint32_t step : steps) {
 						if (shown_.contains({step, 0, std::nullopt})) {
 							continue;
 						}
@@ -187,7 +276,7 @@ namespace rme::quest {
 					}
 					for (FlowLane* lane : {&computed, &scripted, &possible, &stopped, &not_reached}) {
 						if (!lane->boxes.empty()) {
-							rowFor(index).lanes.push_back(std::move(*lane));
+							shelfFor(section).row.lanes.push_back(std::move(*lane));
 						}
 					}
 				}
@@ -240,6 +329,35 @@ namespace rme::quest {
 		}
 	}
 
+	std::string TitleOf(const FlowRow& row) {
+		if (!row.folds) {
+			return row.name;
+		}
+		// A step can have several boxes.
+		std::set<uint32_t> steps;
+		std::set<uint32_t> not_reached;
+		std::set<uint32_t> possible;
+		for (const FlowLane& lane : row.lanes) {
+			for (const FlowBox& box : lane.boxes) {
+				steps.insert(box.step);
+				if (lane.label == NOT_REACHED) {
+					not_reached.insert(box.step);
+				}
+				if (box.mark == PlayMark::Possible) {
+					possible.insert(box.step);
+				}
+			}
+		}
+		std::string title = std::format("{} ({}", row.name, steps.size());
+		if (!not_reached.empty()) {
+			title += std::format(", {} {}", not_reached.size(), NOT_REACHED);
+		}
+		if (!possible.empty()) {
+			title += std::format(", {} possible", possible.size());
+		}
+		return title + ")";
+	}
+
 	std::vector<FlowRow> SingleChests(const QuestBook& book, const ItemName& item_name) {
 		if (book.single_chests.empty()) {
 			return {};
@@ -258,7 +376,7 @@ namespace rme::quest {
 				.certain = book.steps[step].isCertain(),
 			});
 		}
-		return {{.row = 0, .name = "Single chests", .lanes = {std::move(lane)}}};
+		return {{.row = std::nullopt, .name = "Single chests", .lanes = {std::move(lane)}}};
 	}
 
 	FlowPicture LayOutFlow(std::span<const FlowRow> rows, float width, const FlowSizes& sizes) {
@@ -269,7 +387,7 @@ namespace rme::quest {
 			y += row > 0 ? sizes.row_gap : 0;
 			picture.row_tops.push_back(y);
 			y += sizes.title_height;
-			for (size_t lane = 0; lane < rows[row].lanes.size(); ++lane) {
+			for (size_t lane = 0; !rows[row].folded && lane < rows[row].lanes.size(); ++lane) {
 				const FlowLane& boxes = rows[row].lanes[lane];
 				y += lane > 0 ? sizes.gap : 0;
 				y += boxes.label.empty() ? 0 : sizes.label_height;
@@ -311,6 +429,12 @@ namespace rme::quest {
 		}
 		const auto below = std::ranges::upper_bound(picture.row_tops, y);
 		return below == picture.row_tops.begin() ? 0 : static_cast<size_t>(below - picture.row_tops.begin()) - 1;
+	}
+
+	std::optional<size_t> TitleAt(const FlowPicture& picture, float y, const FlowSizes& sizes) {
+		const std::optional<size_t> row = RowAt(picture, y);
+		const bool on_title = row && y >= picture.row_tops[*row] && y < picture.row_tops[*row] + sizes.title_height;
+		return on_title ? row : std::nullopt;
 	}
 
 	size_t NextBox(const FlowPicture& picture, size_t from, Direction direction) {

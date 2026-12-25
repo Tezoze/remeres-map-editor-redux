@@ -38,7 +38,15 @@ QuestFindingsDialog::QuestFindingsDialog(wxWindow* parent) :
 	search_ = new PaletteSearchCtrl(this);
 	search_->SetDescriptiveText("Number, NPC, file or text...");
 	search_->Bind(wxEVT_TEXT, [this](wxCommandEvent&) { fillList(); });
-	sizer->Add(search_, flags);
+	only_quest_ = new wxCheckBox(this, wxID_ANY, "Only this quest");
+	only_quest_->SetForegroundColour(Theme::Get(Theme::Role::Text));
+	only_quest_->SetToolTip("Only what belongs to the quest that is selected in the quest window");
+	only_quest_->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) { update(); });
+	only_quest_->Disable();
+	auto* top = new wxBoxSizer(wxHORIZONTAL);
+	top->Add(search_, wxSizerFlags(1).CentreVertical());
+	top->Add(only_quest_, wxSizerFlags().CentreVertical().Border(wxLEFT, FromDIP(8)));
+	sizer->Add(top, flags);
 
 	list_ = new NanoVGTableCtrl(this);
 	list_->SetColumns({
@@ -107,16 +115,33 @@ QuestFindingsDialog::QuestFindingsDialog(wxWindow* parent) :
 
 void QuestFindingsDialog::ShowFindings(std::vector<FindingGroup> groups) {
 	groups_ = std::move(groups);
+	update();
+}
+
+void QuestFindingsDialog::ShowQuest(std::vector<uint32_t> numbers) {
+	if (quest_ == numbers) {
+		return;
+	}
+	quest_ = std::move(numbers);
+	only_quest_->Enable(!quest_.empty());
+	// Else the line that led to the quest would lose its mark.
+	if (only_quest_->GetValue()) {
+		update();
+	}
+}
+
+void QuestFindingsDialog::update() {
+	shown_ = only_quest_->GetValue() && !quest_.empty() ? FindingsOf(groups_, quest_) : groups_;
 	fillList();
 }
 
 void QuestFindingsDialog::fillList() {
 	const wxString wanted = search_->GetValue().Lower().Trim().Trim(false);
 	std::vector<TableRow> rows;
-	for (size_t group = 0; group < groups_.size(); ++group) {
+	for (size_t group = 0; group < shown_.size(); ++group) {
 		std::vector<TableRow> lines;
-		for (size_t line = 0; line < groups_[group].lines.size(); ++line) {
-			const FindingLine& one = groups_[group].lines[line];
+		for (size_t line = 0; line < shown_[group].lines.size(); ++line) {
+			const FindingLine& one = shown_[group].lines[line];
 			if (!wxstr(one.text + "\n" + one.where).Lower().Contains(wanted)) {
 				continue;
 			}
@@ -132,11 +157,11 @@ void QuestFindingsDialog::fillList() {
 		}
 		TableRow title;
 		title.id = groupId(group);
-		title.cells = {std::format("{} ({})", groups_[group].title, lines.size()), ""};
+		title.cells = {std::format("{} ({})", shown_[group].title, lines.size()), ""};
 		title.group_col = 0;
 		title.is_group = true;
 		// Who searches wants to see what was found.
-		title.is_expanded = !wanted.empty() || !folded_[groups_[group].kind];
+		title.is_expanded = !wanted.empty() || !folded_[shown_[group].kind];
 		rows.push_back(title);
 		if (title.is_expanded) {
 			rows.insert(rows.end(), std::make_move_iterator(lines.begin()), std::make_move_iterator(lines.end()));
@@ -148,7 +173,7 @@ void QuestFindingsDialog::fillList() {
 }
 
 void QuestFindingsDialog::select(const TableRow* row) {
-	selected_ = row && !row->is_group ? &groups_[row->id / GROUP_SIZE - 1].lines[row->id % GROUP_SIZE - 1] : nullptr;
+	selected_ = row && !row->is_group ? &shown_[row->id / GROUP_SIZE - 1].lines[row->id % GROUP_SIZE - 1] : nullptr;
 	text_->ChangeValue(selected_ ? wxstr(selected_->text + "\n" + selected_->where) : wxString());
 	jump_->Enable(selected_ && selected_->at);
 	open_file_->Enable(selected_ && selected_->source);
@@ -157,7 +182,7 @@ void QuestFindingsDialog::select(const TableRow* row) {
 
 void QuestFindingsDialog::toggle(const TableRow& row) {
 	const uint64_t id = row.id;
-	bool& folded = folded_[groups_[id / GROUP_SIZE - 1].kind];
+	bool& folded = folded_[shown_[id / GROUP_SIZE - 1].kind];
 	folded = !folded;
 	fillList();
 	list_->SelectById(id);

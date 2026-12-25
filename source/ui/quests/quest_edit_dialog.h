@@ -139,6 +139,11 @@ private:
 
 	void check();
 	void showMessages();
+	/// Red frames around the fields of the form that have a mistake.
+	void markFields();
+	/// Shows the part, and then the field with the cursor in it.
+	void goTo(const rme::quest::DraftMessage& message);
+	void showField(rme::quest::FieldId field, bool at_empty_text);
 	bool save();
 	void onCharHook(wxKeyEvent& event);
 	/// Does it when the event of the key is over. Left out while another one is being done.

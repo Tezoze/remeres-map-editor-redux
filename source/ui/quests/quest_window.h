@@ -128,6 +128,8 @@ private:
 
 	void check();
 	void showFindings();
+	/// Which quest is selected.
+	void tellFindings();
 	void showQuestOf(uint32_t number);
 
 	[[nodiscard]] const rme::quest::Quest* selectedQuest() const;

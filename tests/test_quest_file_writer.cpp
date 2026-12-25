@@ -254,3 +254,40 @@ TEST_CASE("line_leads_to_its_part", "[quest]") {
 	CHECK(at("starts =") == QuestNode{.kind = Kind::Log});
 	CHECK(at("[2] = \"b\"") == QuestNode{.kind = Kind::Mission, .index = 1});
 }
+
+TEST_CASE("fields_have_their_lines", "[quest]") {
+	const std::string_view two_answers = "return { name = 'Q', numbers = { a = 50001 }, steps = { { name = 'S', npc = 'X', answers = { "
+										 "{ words = 'one', says = 'First.' }, { words = 'two', says = { 'Second.', 'Third.' } } } } } }";
+	for (const QuestFile& quest : {parsed(samples::EVERYTHING), parsed(layout()), parsed(two_answers)}) {
+		const WrittenQuest written = WriteQuestFile(quest, QuestLayout::OneFieldPerLine);
+		CHECK(WithoutLines(parsed(written.text)) == WithoutLines(quest));
+	}
+	const auto fields_in = [](const WrittenQuest& written) {
+		return [&written](std::string_view text) {
+			const size_t begin = written.text.find(text);
+			REQUIRE(begin != std::string::npos);
+			return FieldAt(written, 1 + static_cast<uint32_t>(std::ranges::count(std::string_view(written.text).substr(0, begin), '\n')));
+		};
+	};
+	const WrittenQuest answers = WriteQuestFile(parsed(two_answers), QuestLayout::OneFieldPerLine);
+	const auto in_answers = fields_in(answers);
+	CHECK(in_answers("\"First.\"") == "says");
+	CHECK(in_answers("\"two\"") == "words");
+	CHECK(in_answers("\"Third.\"") == "says");
+
+	const WrittenQuest all = WriteQuestFile(parsed(samples::EVERYTHING), QuestLayout::OneFieldPerLine);
+	const auto in_all = fields_in(all);
+	CHECK(in_all("{ id = 101 }") == "wears");
+	CHECK(in_all("on = 6094") == "on");
+	CHECK(in_all("tool = 3452") == "tool");
+	CHECK(in_all("{ 101, 100, 7 }") == "at");
+	CHECK(in_all("\"Nothing.\"") == "otherwise");
+	CHECK(in_all("\"No.\"") == "otherwise.says");
+	CHECK(in_all("{ 99, 101, 7 }") == "otherwise.teleport");
+	CHECK(in_all("{ 110, 100, 7 }") == "teleport");
+	CHECK(in_all("[3] =") == "texts");
+	CHECK(FieldAt(all, 1).empty());
+	// The brace that opens a step is before its first field.
+	const size_t npc = all.text.find("name = \"Tree\"");
+	CHECK(FieldAt(all, static_cast<uint32_t>(std::ranges::count(std::string_view(all.text).substr(0, npc), '\n'))).empty());
+}

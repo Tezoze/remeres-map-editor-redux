@@ -179,6 +179,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_form.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_graph.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_loader.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_missions.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_moves.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_names.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_places.h
@@ -778,6 +779,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_form.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_graph.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_loader.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_missions.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_moves.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_names.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_place_checks.cpp

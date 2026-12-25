@@ -6,6 +6,7 @@
 #define RME_QUEST_QUEST_DRAFT_CHECKS_H_
 
 #include "quest/quest_file_writer.h"
+#include "quest/quest_form.h"
 #include "quest/quest_graph.h"
 #include "quest/worn_items.h"
 
@@ -49,6 +50,8 @@ namespace rme::quest {
 		bool stops = false;
 		/// `text` names something that is not filled in yet.
 		bool unfilled = false;
+		/// Of what stops saving, when it is one field of the form.
+		std::optional<FieldId> field = std::nullopt;
 		bool operator==(const DraftMessage&) const = default;
 	};
 	/// "Missing: ...", "Mistake: ..." or "Note: ...".

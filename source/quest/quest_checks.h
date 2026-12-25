@@ -78,6 +78,8 @@ namespace rme::quest {
 	/// What the window lists: a line for each place of a finding, and one for a hint. Groups without lines are left out.
 	[[nodiscard]] std::vector<FindingGroup>
 	GroupFindings(std::span<const Finding> findings, std::span<const ReadingGap> gaps, const ItemName& item_name);
+	/// The lines that belong to the quest with these numbers. Groups without lines are left out.
+	[[nodiscard]] std::vector<FindingGroup> FindingsOf(std::span<const FindingGroup> groups, std::span<const uint32_t> numbers);
 
 } // namespace rme::quest
 

@@ -123,8 +123,17 @@ wxSize QuestFlowCanvas::DoGetBestClientSize() const {
 	return FromDIP(wxSize(2 * BOX_WIDTH + 3 * GAP, 3 * BOX_HEIGHT));
 }
 
-void QuestFlowCanvas::ShowFlow(std::vector<FlowRow> rows) {
+void QuestFlowCanvas::setRows(std::vector<FlowRow> rows) {
 	rows_ = std::move(rows);
+	titles_.clear();
+	for (FlowRow& row : rows_) {
+		row.folded = row.folds && !open_.contains(row.name);
+		titles_.push_back(TitleOf(row));
+	}
+}
+
+void QuestFlowCanvas::ShowFlow(std::vector<FlowRow> rows) {
+	setRows(std::move(rows));
 	message_.clear();
 	selected_.reset();
 	layOut();
@@ -132,7 +141,7 @@ void QuestFlowCanvas::ShowFlow(std::vector<FlowRow> rows) {
 }
 
 void QuestFlowCanvas::UpdateFlow(std::vector<FlowRow> rows) {
-	rows_ = std::move(rows);
+	setRows(std::move(rows));
 	Refresh();
 }
 
@@ -143,6 +152,16 @@ void QuestFlowCanvas::ShowMessage(std::string message) {
 
 void QuestFlowCanvas::SelectStep(std::optional<uint32_t> step) {
 	selected_.reset();
+	const auto shows_step = [&](const FlowRow& row) {
+		return std::ranges::any_of(row.lanes, [&](const FlowLane& lane) {
+			return std::ranges::contains(lane.boxes, *step, &FlowBox::step);
+		});
+	};
+	if (step) {
+		if (const auto row = std::ranges::find_if(rows_, shows_step); row != rows_.end() && row->folded) {
+			toggle(static_cast<size_t>(row - rows_.begin()));
+		}
+	}
 	for (size_t i = 0; step && !selected_ && i < picture_.boxes.size(); ++i) {
 		if (boxAt(i).step == *step) {
 			selected_ = i;
@@ -158,6 +177,29 @@ void QuestFlowCanvas::layOut() {
 	hovered_.reset();
 	UpdateScrollbar(rows_.empty() ? 0 : static_cast<int>(picture_.height));
 	Refresh();
+}
+
+void QuestFlowCanvas::toggle(size_t row) {
+	const std::optional<FlowArea> selected = selected_ ? std::optional(picture_.boxes[*selected_]) : std::nullopt;
+	rows_[row].folded = !rows_[row].folded;
+	if (rows_[row].folded) {
+		open_.erase(rows_[row].name);
+	} else {
+		open_.insert(rows_[row].name);
+	}
+	selected_.reset();
+	layOut();
+	if (!selected) {
+		return;
+	}
+	const auto same = std::ranges::find_if(picture_.boxes, [&](const FlowArea& area) {
+		return area.row == selected->row && area.lane == selected->lane && area.box == selected->box;
+	});
+	if (same != picture_.boxes.end()) {
+		selected_ = static_cast<size_t>(same - picture_.boxes.begin());
+	} else if (on_select) {
+		on_select(std::nullopt);
+	}
 }
 
 const FlowBox& QuestFlowCanvas::boxAt(size_t index) const {
@@ -221,14 +263,20 @@ void QuestFlowCanvas::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 		);
 		return;
 	}
-	const float above = dip(TITLE_HEIGHT + LABEL_HEIGHT);
+	const float bottom = top + static_cast<float>(height);
+	for (size_t row = 0; row < rows_.size(); ++row) {
+		if (picture_.row_tops[row] + dip(TITLE_HEIGHT) >= top && picture_.row_tops[row] <= bottom) {
+			drawTitle(vg, row);
+		}
+	}
+	const float above = dip(LABEL_HEIGHT);
 	for (size_t i = 0; i < picture_.boxes.size(); ++i) {
 		const FlowArea& area = picture_.boxes[i];
-		if (area.y + area.height < top || area.y - above > top + static_cast<float>(height)) {
+		if (area.y + area.height < top || area.y - above > bottom) {
 			continue;
 		}
 		if (area.box == 0) {
-			drawHeadings(vg, area);
+			drawLabel(vg, area);
 		} else if (rows_[area.row].lanes[area.lane].ordered) {
 			drawLink(vg, area, boxAt(i).beside);
 		}
@@ -236,18 +284,42 @@ void QuestFlowCanvas::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 	}
 }
 
-void QuestFlowCanvas::drawHeadings(NVGcontext* vg, const FlowArea& area) const {
-	const FlowRow& row = rows_[area.row];
-	const float width = std::max(1.0f, static_cast<float>(GetClientSize().x) - 2 * area.x);
-	if (area.lane == 0) {
-		setFont(vg, BOLD, ROW_FONT);
-		nvgFillColor(vg, NvgColor(Theme::Role::Text));
-		drawText(vg, area.x, picture_.row_tops[area.row], fitLine(vg, row.name, width));
+float QuestFlowCanvas::titleWidth() const {
+	return std::max(1.0f, static_cast<float>(GetClientSize().x) - 2 * dip(GAP));
+}
+
+void QuestFlowCanvas::drawTitle(NVGcontext* vg, size_t row) const {
+	const float x = dip(GAP);
+	const float y = picture_.row_tops[row];
+	setFont(vg, BOLD, ROW_FONT);
+	nvgFillColor(vg, NvgColor(Theme::Role::Text));
+	drawText(vg, x, y, fitLine(vg, titles_[row], titleWidth()));
+	if (!rows_[row].folds) {
+		return;
 	}
-	if (const std::string& label = row.lanes[area.lane].label; !label.empty()) {
+	// To the right when folded, else down.
+	const float arm = dip(4);
+	const float centre_x = x - dip(GAP) / 2;
+	const float centre_y = y + dip(ROW_FONT) / 2;
+	nvgBeginPath(vg);
+	if (rows_[row].folded) {
+		nvgMoveTo(vg, centre_x - arm / 2, centre_y - arm);
+		nvgLineTo(vg, centre_x + arm, centre_y);
+		nvgLineTo(vg, centre_x - arm / 2, centre_y + arm);
+	} else {
+		nvgMoveTo(vg, centre_x - arm, centre_y - arm / 2);
+		nvgLineTo(vg, centre_x + arm, centre_y - arm / 2);
+		nvgLineTo(vg, centre_x, centre_y + arm);
+	}
+	nvgClosePath(vg);
+	nvgFill(vg);
+}
+
+void QuestFlowCanvas::drawLabel(NVGcontext* vg, const FlowArea& area) const {
+	if (const std::string& label = rows_[area.row].lanes[area.lane].label; !label.empty()) {
 		setFont(vg, NORMAL, TEXT_FONT);
 		nvgFillColor(vg, NvgColor(Theme::Role::TextSubtle));
-		drawText(vg, area.x, area.y - dip(LABEL_HEIGHT), fitLine(vg, label, width));
+		drawText(vg, area.x, area.y - dip(LABEL_HEIGHT), fitLine(vg, label, titleWidth()));
 	}
 }
 
@@ -370,8 +442,13 @@ void QuestFlowCanvas::onSize(wxSizeEvent& event) {
 
 void QuestFlowCanvas::onLeftDown(wxMouseEvent& event) {
 	SetFocus();
+	toggled_ = false;
+	const std::optional<size_t> title = TitleAt(picture_, static_cast<float>(event.GetY() + GetScrollPosition()), flowSizes());
 	if (const std::optional<size_t> index = indexAt(event.GetPosition())) {
 		select(*index);
+	} else if (title && rows_[*title].folds) {
+		toggled_ = true;
+		toggle(*title);
 	} else if (selected_) {
 		selected_.reset();
 		Refresh();
@@ -383,7 +460,7 @@ void QuestFlowCanvas::onLeftDown(wxMouseEvent& event) {
 
 void QuestFlowCanvas::onDoubleClick(wxMouseEvent& event) {
 	const std::optional<size_t> index = indexAt(event.GetPosition());
-	if (index && on_jump) {
+	if (index && on_jump && !toggled_) {
 		on_jump(boxAt(*index).step);
 	}
 }
@@ -394,8 +471,8 @@ void QuestFlowCanvas::onRightDown(wxMouseEvent& event) {
 		select(*index);
 	}
 	const std::optional<size_t> row = RowAt(picture_, static_cast<float>(event.GetY() + GetScrollPosition()));
-	if (row && on_row_menu) {
-		on_row_menu(rows_[*row].row, event.GetPosition());
+	if (row && rows_[*row].row && on_row_menu) {
+		on_row_menu(*rows_[*row].row, event.GetPosition());
 	}
 }
 

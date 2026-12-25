@@ -301,12 +301,12 @@ TEST_CASE("unfilled_fields_lead_to_their_part", "[quest]") {
 	const auto messages_with = [&](FieldId id, const FieldValue& value) {
 		return CheckDraft(source, file("q.lua"), WithField(parsed(talk("X", "{ words = 'a' }")), answer, id, value));
 	};
-	const auto missing = [&](const std::string& text) {
-		return std::vector<DraftMessage>{{.text = "step \"S\": " + text, .at = answer, .stops = true, .unfilled = true}};
+	const auto missing = [&](const std::string& text, FieldId field) {
+		return std::vector<DraftMessage>{{.text = "step \"S\": " + text, .at = answer, .stops = true, .unfilled = true, .field = field}};
 	};
-	CHECK(messages_with(FieldId::Words, std::vector<std::string>{"a", ""}) == missing("the text in an empty row"));
-	CHECK(messages_with(FieldId::Words, std::vector<std::string>{""}) == missing("what the player says"));
-	CHECK(messages_with(FieldId::Has, std::vector<QuestItem>(2)) == missing("the item in an empty row"));
+	CHECK(messages_with(FieldId::Words, std::vector<std::string>{"a", ""}) == missing("the text in an empty row", FieldId::Words));
+	CHECK(messages_with(FieldId::Words, std::vector<std::string>{""}) == missing("what the player says", FieldId::Words));
+	CHECK(messages_with(FieldId::Has, std::vector<QuestItem>(2)) == missing("the item in an empty row", FieldId::Has));
 
 	// Filled in, but wrong: the words of the reader.
 	const auto wrong = messages_with(FieldId::Wears, std::vector<ItemId>{{70000}});
@@ -349,4 +349,100 @@ TEST_CASE("hint_counts_what_stops", "[quest]") {
 	CHECK(SaveHint(std::vector{note, note}).empty());
 	CHECK(SaveHint(std::vector{note, mistake}) == "1 thing to fix before saving");
 	CHECK(SaveHint(std::vector{mistake, note, mistake}) == "2 things to fix before saving");
+}
+
+TEST_CASE("mistakes_know_their_field", "[quest]") {
+	Server server;
+	server.npc("X", HELLO_RULE);
+	const DraftSource source = sourceOf(server);
+	using Fields = std::vector<std::pair<QuestNode, std::optional<FieldId>>>;
+	const auto fields_of = [&](const QuestFile& quest) {
+		Fields fields;
+		for (const DraftMessage& message : CheckDraft(source, file("q.lua"), quest)) {
+			fields.emplace_back(message.at, message.field);
+		}
+		return fields;
+	};
+	const auto in_answers = [&](std::string_view answers) { return fields_of(parsed(talk("X", answers))); };
+	const auto answer = [](uint32_t at) { return QuestNode{.kind = Kind::Answer, .index = 0, .answer = at}; };
+	CHECK(in_answers("{ words = '\xC3\xA4' }") == Fields{{answer(0), FieldId::Words}});
+	CHECK(in_answers("{ words = 'a', after = 'q' }") == Fields{{answer(0), FieldId::After}});
+	CHECK(in_answers("{ words = 'a', wears = { { id = 5 }, { id = 5 } } }") == Fields{{answer(0), FieldId::Wears}});
+	CHECK(in_answers("{ words = 'a', has = { { id = 5 } }, takes = { { id = 5 } } }") == Fields{{answer(0), FieldId::Takes}});
+	CHECK(in_answers("{ words = 'a', has = { { id = 5, charges = 2 } } }") == Fields{{answer(0), FieldId::Has}});
+	// Two short answers, each on one line of the file.
+	CHECK(
+		in_answers("{ words = 'a', after = 'q' }, { words = '\xC3\xA4' }")
+		== Fields{{answer(0), FieldId::After}, {answer(1), FieldId::Words}}
+	);
+	QuestFile quest = parsed(talk("X", "{ words = 'a', asks = 'q' }, { words = 'b', after = 'q' }"));
+	std::get<QuestTalk>(quest.steps[0].what).answers[0].ends = true;
+	CHECK(fields_of(quest) == Fields{{answer(0), FieldId::Asks}});
+	CHECK(fields_of(parsed(talk("Nobody", "{ words = 'a' }"))) == Fields{{{.kind = Kind::Step}, FieldId::Npc}});
+
+	const auto with = [&](FieldId id, const FieldValue& value) {
+		return fields_of(WithField(parsed(talk("X", "{ words = 'a' }, { words = 'b' }")), answer(1), id, value));
+	};
+	CHECK(with(FieldId::Gives, std::vector<QuestItem>(2)) == Fields{{answer(1), FieldId::Gives}});
+	CHECK(with(FieldId::Takes, std::vector<QuestItem>(1)) == Fields{{answer(1), FieldId::Takes}});
+	CHECK(with(FieldId::Says, std::vector<std::string>{"One.", ""}) == Fields{{answer(1), FieldId::Says}});
+	CHECK(with(FieldId::Teleport, std::optional(Position(0, 0, 7))) == Fields{{answer(1), FieldId::Teleport}});
+	// A note is no mistake.
+	CHECK(in_answers("{ words = 'a', asks = 'who' }") == Fields{{answer(0), std::nullopt}});
+}
+
+TEST_CASE("mistakes_at_a_place_know_their_field", "[quest]") {
+	const DraftSource source = sourceOf(Server());
+	using Fields = std::vector<std::pair<uint32_t, std::optional<FieldId>>>;
+	const auto fields_of = [&](const QuestFile& quest) {
+		Fields fields;
+		for (const DraftMessage& message : CheckDraft(source, file("q.lua"), quest)) {
+			CHECK(message.at.kind == Kind::Step);
+			fields.emplace_back(message.at.index, message.field);
+		}
+		return fields;
+	};
+	const auto steps = [](std::string_view text) {
+		return parsed(std::format("return {{ name = 'Q', numbers = {{ a = 50010 }}, steps = {{ {} }} }}", text));
+	};
+	const QuestFile use
+		= steps("{ name = 'S', use = { on = 9, at = { 1, 1, 7 }, tool = 8 }, otherwise = { says = 'No.', teleport = { 1, 2, 7 } } }");
+	CHECK(fields_of(use).empty());
+	const auto broken = [&](const auto& change) {
+		QuestFile quest = use;
+		change(std::get<PlaceStep>(quest.steps[0].what));
+		return fields_of(quest);
+	};
+	CHECK(broken([](PlaceStep& step) { step.at.x = 0; }) == Fields{{0, FieldId::At}});
+	CHECK(broken([](PlaceStep& step) { step.item = 0; }) == Fields{{0, FieldId::Thing}});
+	CHECK(broken([](PlaceStep& step) { step.tool = 70000; }) == Fields{{0, FieldId::Tool}});
+	CHECK(
+		broken([](PlaceStep& step) { step.does.drops.push_back({.item = {.id = 0}, .at = Position(1, 1, 7)}); })
+		== Fields{{0, FieldId::Drops}}
+	);
+	CHECK(broken([](PlaceStep& step) { step.otherwise->says = ""; }) == Fields{{0, FieldId::OtherwiseSays}});
+	CHECK(broken([](PlaceStep& step) { step.otherwise->teleport = Position(0, 0, 7); }) == Fields{{0, FieldId::OtherwiseTeleport}});
+	CHECK(
+		broken([](PlaceStep& step) { step.otherwise = QuestOtherwise{.says = "", .teleport = {}}; }) == Fields{{0, FieldId::OtherwiseSays}}
+	);
+
+	// Who leads onto whom.
+	const std::string there = "{ name = 'There', walk = { at = { 5, 5, 7 } } }, ";
+	CHECK(
+		fields_of(steps(there + "{ name = 'S', walk = { at = { 6, 5, 7 } }, teleport = { 5, 5, 7 } }")) == Fields{{1, FieldId::Teleport}}
+	);
+	CHECK(
+		fields_of(steps(there + "{ name = 'S', walk = { at = { 6, 5, 7 } }, otherwise = { teleport = { 5, 5, 7 } } }"))
+		== Fields{{1, FieldId::OtherwiseTeleport}}
+	);
+	CHECK(fields_of(steps("{ name = 'S', walk = { at = { 6, 5, 7 } }, teleport = { 5, 5, 7 } }, " + there)) == Fields{{1, FieldId::At}});
+}
+
+TEST_CASE("mistake_in_the_numbers_has_no_field", "[quest]") {
+	QuestFile quest = NewQuest("Q", 50000);
+	quest.numbers.push_back({.line = 0, .name = "b", .number = 50000});
+	const auto messages = CheckDraft(sourceOf(Server()), file("q.lua"), quest);
+	REQUIRE(messages.size() == 1);
+	CHECK(messages[0].at.kind == Kind::Numbers);
+	CHECK_FALSE(messages[0].field);
 }

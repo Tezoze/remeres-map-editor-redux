@@ -2,7 +2,7 @@
 
 ## 1. Pattern & Key Files
 The quest window edits [quest files](quest-files.md) of a TFS-RUST server. Everything but drawing and asking is in `source/quest/`, without wxWidgets:
-- `quest_file_writer.h`: a `QuestFile` to text in one fixed layout, and which line belongs to which part (`QuestNode`).
+- `quest_file_writer.h`: a `QuestFile` to text in one fixed layout, and which line belongs to which part (`QuestNode`). `QuestLayout::OneFieldPerLine` is only for the check: there `FieldAt` also gives the field of a line. The saved file never has this layout.
 - `quest_file_store.h`: opens, makes and saves one file. `whole_file.h`: writes a file whole or not at all; `quest_names` uses it too.
 - `quest_edits.h`: adds, removes, moves and renames parts and numbers. Each gives a new quest, or a sentence that says why not.
 - `quest_form.h`: the fields of each part (`FormOf`), setting one (`WithField`), and its line in the tree (`NodeTitle`). `answer_titles.h`: what tells answers with the same words apart.
@@ -14,6 +14,7 @@ The quest window edits [quest files](quest-files.md) of a TFS-RUST server. Every
 Do:
 - Add a new field of the format in this order: `quest_file` (read), `quest_file_writer` (write), `tests/support/quest_file_sample.h` (every field), `quest_form` (`FieldId`, `FormOf`, `WithField`). The dialog shows it by itself when its type is one of `FieldValue`. A list of items without counts is `std::vector<ItemId>`, one with counts `std::vector<QuestItem>`.
 - Give a new field that must be filled in its words in `nameOfUnfilled` (`quest_draft_checks.cpp`), and let the reader set `ReadError::unfilled` for it. Otherwise the edit window shows the words of the reader, which speak of Lua.
+- When a check in `quest_file_set` only knows the line of a whole step or answer, name the field in its report (`ReadError::field`). Otherwise the edit window shows the part but no red frame.
 - Begin a new row of items with `addItemAdder`: it asks for the item first, so the quest never has an empty one.
 - Write a quest file only through `QuestFileStore`. It refuses to open what it could not write again as it is.
 Don't:
@@ -37,6 +38,7 @@ if (std::ranges::none_of(messages, &DraftMessage::stops) && opened->store.save(d
 - A draft is checked for the version of the window only. Of what needs the items of the server only `wears` is checked; the rest stays with its `--check-data`; places are compared with the map after saving, in the findings.
 - `DraftSource` is a copy, so reading again or choosing another quest does not touch an open dialog.
 - `ReadError::message` has the words of the server and stays so for the findings. Never put a name that the user gave to a number into `unfilled`.
+- Only a mistake that stops saving has a `DraftMessage::field` to mark (`QuestFieldEditor::SetWrong`). A mistake in the numbers of the quest has none, its page is shown.
 - `AnswerTitle` only describes. It must not claim which answer the server takes.
 - `FindItemDialog::KeepOnly` limits the picker. For `wears` it offers what can be worn at all; what does not go together is a mistake afterwards.
 - After a form is made again, something must have the focus (`setCursor`), or the window gets no keys.
