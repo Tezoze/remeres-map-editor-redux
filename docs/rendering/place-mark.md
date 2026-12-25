@@ -11,6 +11,7 @@ A frame around one tile of the map, so that the user sees which one is meant aft
 Do:
 - Call `MapWindow::ShowPlace` when a window sends the user to one tile and stays open beside the map.
 - Call `ClearPlaceMark` when that window closes.
+- Hide a window that lies on the map after the jump, and show a way back above the map. `QuestWindow::stepAside` and `MapWindow::ShowQuestReturnBar` do it.
 Don't:
 - Don't use it for many tiles; those are zones or indicators, see [tile indicators](tile-indicator-overlay.md).
 - Don't store it in the map or in a tile. It is only a view: nothing to undo or save.
@@ -27,6 +28,8 @@ map_window->ClearPlaceMark();
 - It is drawn only while its own floor is the current one, also when lower floors shine through.
 - The frame is at least `FromDIP(16)` wide, so it can be found when a tile is one pixel.
 - `MapCanvas::DrawOverlays` returns early without overlays; a visible mark must count as one.
+- Don't aim at the free part of the map: on Wayland `GetScreenPosition` of a window is not where it is, and `Move` does nothing. Size, `Hide` and `Show` work.
+- `MainMapViewMath::MiddleOffset` rounds as `ScreenToMapPixel` does. Use it for everything that centres the view, else the tile in the middle is one off when zoomed out (`tests/test_map_view_middle.cpp`).
 - Mark first, then move: `SetScreenCenterPosition` draws at once.
 - Screenshots are taken before the overlays, so the mark is not in them.
 - It is not drawn while the map is shown as in the game (`DrawingOptions::ingame`).

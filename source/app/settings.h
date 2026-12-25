@@ -319,6 +319,8 @@ namespace Config {
         ZONE_REFRESH_COLOR_A,
         ZONE_REFRESH_BLEND_MODE,
 
+        QUESTS_HIDE_FOR_MAP,
+
         LAST,
     };
 

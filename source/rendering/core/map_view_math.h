@@ -38,6 +38,9 @@ public:
 		return 0;
 	}
 	static int WorldTileToScrollPixel(int tile, int floor);
+	/// From the start of the view to its middle, in pixels of the map. Rounds as ScreenToMapPixel does for `logical_size / 2`,
+	/// so that the tile a view is centred on is also the one that is found in its middle.
+	[[nodiscard]] static int MiddleOffset(int logical_size, double scale_factor, double zoom);
 	static MainMapVisibleRect GetVisibleRect(const MainMapViewport& viewport);
 	static MainMapPixelPosition ScreenToMapPixel(
 		int screen_x,

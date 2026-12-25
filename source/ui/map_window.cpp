@@ -25,6 +25,7 @@
 #include "ui/replace_tool/replace_tool_window.h"
 #include "ui/dialogs/spawn_validator_window.h"
 #include "ui/dialogs/collection_studio_window.h"
+#include "ui/quests/quest_return_bar.h"
 #include "ui/quests/quest_window.h"
 
 void ReplaceToolWindowDeleter::operator()(ReplaceToolWindow* w) {
@@ -78,7 +79,14 @@ MapWindow::MapWindow(wxWindow* parent, Editor& editor) :
 	topsizer->Add(hScroll, wxSizerFlags(1).Expand());
 	topsizer->Add(gem, wxSizerFlags(1));
 
-	SetSizerAndFit(topsizer);
+	quest_return_bar_ = new QuestReturnBar(this);
+	quest_return_bar_->on_back = [this] { ShowQuestDialog(); };
+	quest_return_bar_->Hide();
+
+	auto* bar_and_map = new wxBoxSizer(wxVERTICAL);
+	bar_and_map->Add(quest_return_bar_, wxSizerFlags().Expand());
+	bar_and_map->Add(topsizer, wxSizerFlags(1).Expand());
+	SetSizerAndFit(bar_and_map);
 
 	Bind(wxEVT_SIZE, &MapWindow::OnSize, this);
 
@@ -216,6 +224,9 @@ void MapWindow::ForgetCollectionStudio() {
 
 void MapWindow::ShowQuestDialog() {
 	if (quest_dialog_) {
+		if (quest_dialog_->ComeBack()) {
+			return;
+		}
 		quest_dialog_->Raise();
 		quest_dialog_->SetFocus();
 		return;
@@ -246,6 +257,19 @@ void MapWindow::ForgetQuestDialog() {
 	ClearPlaceMark();
 	// The dialog destroys itself.
 	static_cast<void>(quest_dialog_.release());
+}
+
+void MapWindow::ShowQuestReturnBar(bool show) {
+	if (quest_return_bar_->IsShown() == show) {
+		return;
+	}
+	const auto middle
+		= [this] { return MainMapViewMath::MiddleOffset(canvas->GetSize().y, canvas->GetContentScaleFactor(), canvas->GetZoom()); };
+	const int before = middle();
+	quest_return_bar_->Show(show);
+	Layout();
+	ScrollRelative(0, before - middle());
+	canvas->RequestLocalRefresh();
 }
 
 void MapWindow::SetSize(int x, int y, bool center) {
@@ -371,11 +395,9 @@ void MapWindow::GoToPreviousCenterPosition() {
 
 void MapWindow::Scroll(int x, int y, bool center) {
 	if (center) {
-		int window_size_x = 0;
-		int window_size_y = 0;
-		GetViewSize(&window_size_x, &window_size_y);
-		x -= int((window_size_x * g_gui.GetCurrentZoom()) / 2.0);
-		y -= int((window_size_y * g_gui.GetCurrentZoom()) / 2.0);
+		const wxSize size = canvas->GetSize();
+		x -= MainMapViewMath::MiddleOffset(size.x, canvas->GetContentScaleFactor(), canvas->GetZoom());
+		y -= MainMapViewMath::MiddleOffset(size.y, canvas->GetContentScaleFactor(), canvas->GetZoom());
 	}
 
 	hScroll->SetThumbPosition(x);

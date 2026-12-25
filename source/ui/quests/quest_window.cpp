@@ -6,10 +6,12 @@
 
 #include "ui/quests/quest_window.h"
 
+#include "app/settings.h"
 #include "editor/editor.h"
 #include "io/tfs_rust_data.h"
 #include "item_definitions/core/item_definition_store.h"
 #include "palette/controls/palette_search_ctrl.h"
+#include "rendering/ui/map_display.h"
 #include "ui/dialog_util.h"
 #include "ui/gui.h"
 #include "ui/map_window.h"
@@ -29,6 +31,7 @@
 
 #include <wx/choicdlg.h>
 #include <wx/menu.h>
+#include <wx/settings.h>
 #include <wx/textdlg.h>
 
 #include <algorithm>
@@ -151,10 +154,10 @@ QuestWindow::QuestWindow(MapWindow* parent, Editor* editor) :
 
 	details_ = new QuestStepPanel(this);
 	details_->SetMinSize(FromDIP(wxSize(250, -1)));
-	details_->on_follow = [this](const Position& to) { jumpTo(to); };
+	details_->on_follow = [this](const Position& to) { jumpTo(to, this); };
 	details_->on_jump = [this](size_t place) {
 		if (step_ && listed_) {
-			jumpTo(loader_.book()->steps[*step_].places[place]);
+			jumpTo(loader_.book()->steps[*step_].places[place], this);
 		}
 	};
 	details_->on_make = [this](size_t result) { makeMove(result); };
@@ -172,6 +175,7 @@ QuestWindow::QuestWindow(MapWindow* parent, Editor* editor) :
 	CenterOnParent();
 	Bind(wxEVT_CLOSE_WINDOW, &QuestWindow::onClose, this);
 	Bind(wxEVT_CHAR_HOOK, &QuestWindow::onCharHook, this);
+	aside_timer_.Bind(wxEVT_TIMER, [this](wxTimerEvent&) { stepAside(); });
 
 	// The window is there first, because the map takes a moment.
 	flow_->ShowMessage("Reading...");
@@ -186,6 +190,9 @@ QuestWindow::~QuestWindow() {
 }
 
 bool QuestWindow::Show(bool show) {
+	if (show && !aside_.empty()) {
+		return false;
+	}
 	if (!show && findings_) {
 		findings_->Hide();
 	}
@@ -221,6 +228,14 @@ wxSizer* QuestWindow::makeLeftSide() {
 	show_hidden_ = new wxCheckBox(this, wxID_ANY, "Show hidden quests");
 	show_hidden_->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) { fillList(); });
 	sizer->Add(show_hidden_, flags);
+
+	hide_for_map_ = new wxCheckBox(this, wxID_ANY, "Hide when going to the map");
+	hide_for_map_->SetToolTip("The quest windows make room, so that you see the marked tile. A button above the map brings them back.");
+	hide_for_map_->SetValue(g_settings.getBoolean(Config::QUESTS_HIDE_FOR_MAP));
+	hide_for_map_->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) {
+		g_settings.setInteger(Config::QUESTS_HIDE_FOR_MAP, hide_for_map_->GetValue());
+	});
+	sizer->Add(hide_for_map_, flags);
 
 	new_quest_ = new wxButton(this, wxID_ANY, "New quest...");
 	new_quest_->SetToolTip("Makes a new quest file for the server");
@@ -406,7 +421,7 @@ void QuestWindow::tellFindings() {
 void QuestWindow::showFindings() {
 	if (!findings_) {
 		findings_ = new QuestFindingsDialog(this);
-		findings_->on_jump = [this](const Position& position) { jumpTo(position); };
+		findings_->on_jump = [this](const Position& position) { jumpTo(position, findings_); };
 		findings_->on_open_file = [this](const StepSource& source) { openFile(source); };
 		findings_->on_show_quest = [this](uint32_t number) { showQuestOf(number); };
 		tellFindings();
@@ -670,10 +685,70 @@ void QuestWindow::stopPlaying() {
 	flow_->SetFocus();
 }
 
-void QuestWindow::jumpTo(const Position& position) {
-	if (editor_) {
-		static_cast<MapWindow*>(GetParent())->ShowPlace(position);
+void QuestWindow::jumpTo(const Position& position, wxWindow* from) {
+	if (!editor_) {
+		return;
 	}
+	static_cast<MapWindow*>(GetParent())->ShowPlace(position);
+	if (g_settings.getBoolean(Config::QUESTS_HIDE_FOR_MAP)) {
+		// The second half of a double click must still find the window. On the map it would draw.
+		constexpr int USUAL_DOUBLE_CLICK = 500;
+		const int double_click = wxSystemSettings::GetMetric(wxSYS_DCLICK_MSEC, this);
+		jumped_from_ = from;
+		aside_timer_.StartOnce(double_click > 0 ? double_click : USUAL_DOUBLE_CLICK);
+	}
+}
+
+void QuestWindow::stepAside() {
+	auto* view = static_cast<MapWindow*>(GetParent());
+	// Nobody would see the way back above a map that is not shown.
+	if (!editor_ || !aside_.empty() || !view->IsShownOnScreen()) {
+		return;
+	}
+	std::vector<wxWindow*> windows{this};
+	for (wxWindow* window : std::initializer_list<wxWindow*>{findings_, edit_}) {
+		if (window && window->IsShown()) {
+			windows.push_back(window);
+		}
+	}
+	// Shown last, it is above the other one.
+	std::stable_partition(windows.begin() + 1, windows.end(), [&](const wxWindow* window) { return window != jumped_from_; });
+	aside_.assign(windows.begin(), windows.end());
+	focus_ = FindFocus();
+	for (wxWindow* window : windows) {
+		window->Hide();
+	}
+	view->ShowQuestReturnBar(true);
+	view->GetCanvas()->SetFocus();
+}
+
+bool QuestWindow::ComeBack() {
+	aside_timer_.Stop();
+	if (aside_.empty()) {
+		return false;
+	}
+	const auto windows = std::exchange(aside_, {});
+	auto* view = static_cast<MapWindow*>(GetParent());
+	view->ShowQuestReturnBar(false);
+	if (!view->IsShownOnScreen()) {
+		// This window comes with its tab. The edit window may have to ask about its changes now.
+		if (edit_) {
+			edit_->Show();
+		}
+		return true;
+	}
+	for (const auto& window : windows) {
+		if (window) {
+			window->Show();
+		}
+	}
+	if (windows.back()) {
+		windows.back()->Raise();
+	}
+	if (focus_) {
+		focus_->SetFocus();
+	}
+	return true;
 }
 
 void QuestWindow::openFile(const StepSource& source) {
@@ -890,7 +965,12 @@ void QuestWindow::chooseDoor() {
 }
 
 bool QuestWindow::MayClose() {
-	return !edit_ || edit_->MayClose();
+	if (!edit_) {
+		return true;
+	}
+	// It may ask, and then the user must see what about.
+	ComeBack();
+	return edit_->MayClose();
 }
 
 bool QuestWindow::closeEdit() {
@@ -905,6 +985,8 @@ bool QuestWindow::closeEdit() {
 }
 
 void QuestWindow::startEditing(std::function<void()> open) {
+	// It may come late, when the user has gone to the map already.
+	ComeBack();
 	if (!closeEdit()) {
 		return;
 	}
@@ -1017,7 +1099,7 @@ void QuestWindow::showEdit(QuestEditTask task) {
 	dialog->on_ask_place
 		= [this] { return editor_ ? std::optional(static_cast<MapWindow*>(GetParent())->GetScreenCenterPosition()) : std::nullopt; };
 	dialog->on_look = [this](const Position& at) { return editor_ ? LookAtTile(editor_->map, at).items : std::vector<uint32_t>(); };
-	dialog->on_jump = [this](const Position& at) { jumpTo(at); };
+	dialog->on_jump = [this](const Position& at) { jumpTo(at, edit_); };
 	edit_ = dialog;
 	dialog->Show();
 }

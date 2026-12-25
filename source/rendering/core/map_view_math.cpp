@@ -8,6 +8,10 @@ int MainMapViewMath::WorldTileToScrollPixel(int tile, int floor) {
 	return (tile - GetFloorTileOffset(floor)) * TILE_SIZE;
 }
 
+int MainMapViewMath::MiddleOffset(int logical_size, double scale_factor, double zoom) {
+	return static_cast<int>(static_cast<int>((logical_size / 2) * scale_factor) * zoom);
+}
+
 MainMapVisibleRect MainMapViewMath::GetVisibleRect(const MainMapViewport& viewport) {
 	const double tile_size = static_cast<double>(TILE_SIZE) / std::max(0.0001, viewport.zoom);
 	const double start_x = static_cast<double>(viewport.view_scroll_x) / TILE_SIZE + GetFloorTileOffset(viewport.floor);

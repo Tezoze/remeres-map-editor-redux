@@ -11,6 +11,7 @@
 #include "quest/quest_play.h"
 #include "quest/quest_words.h"
 
+#include <wx/timer.h>
 #include <wx/weakref.h>
 #include <wx/wx.h>
 
@@ -45,7 +46,10 @@ public:
 	/// Asks about unsaved changes to a quest file. False when the user wants to go on, so the map must stay open.
 	[[nodiscard]] bool MayClose();
 
-	/// The list of findings goes away with the window.
+	/// Shows the windows again that a jump has hidden. False when none were hidden.
+	bool ComeBack();
+
+	/// The list of findings goes away with the window. Nothing is shown while a jump keeps the windows hidden.
 	bool Show(bool show = true) override;
 
 private:
@@ -54,6 +58,7 @@ private:
 	PaletteSearchCtrl* search_ = nullptr;
 	wxChoice* version_ = nullptr;
 	wxCheckBox* show_hidden_ = nullptr;
+	wxCheckBox* hide_for_map_ = nullptr;
 	wxButton* read_again_ = nullptr;
 	wxButton* new_quest_ = nullptr;
 	wxButton* findings_button_ = nullptr;
@@ -65,6 +70,14 @@ private:
 	QuestFindingsDialog* findings_ = nullptr;
 	/// At most one quest file is edited at a time. The window goes away by itself.
 	wxWeakRef<QuestEditDialog> edit_;
+	/// The windows that a jump has hidden, this one first. Empty while they are shown.
+	std::vector<wxWeakRef<wxWindow>> aside_;
+	/// Runs between a jump and stepAside.
+	wxTimer aside_timer_;
+	/// The window that the jump came from.
+	wxWeakRef<wxWindow> jumped_from_;
+	/// Where the keyboard was when the windows were hidden.
+	wxWeakRef<wxWindow> focus_;
 	/// Opens a quest file as soon as the book is there again.
 	std::function<void()> open_when_read_;
 
@@ -123,7 +136,10 @@ private:
 	void activate(uint32_t step);
 	void undo();
 	void stopPlaying();
-	void jumpTo(const Position& position);
+	/// `from` is this window or one of its own.
+	void jumpTo(const Position& position, wxWindow* from);
+	/// Hides the windows, so that the marked tile can be seen. They cannot be moved instead: Wayland tells nobody where a window is.
+	void stepAside();
 	void openFile(const rme::quest::StepSource& source);
 
 	void check();

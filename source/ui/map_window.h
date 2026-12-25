@@ -24,6 +24,7 @@
 class ReplaceToolWindow;
 class SpawnValidatorWindow;
 class CollectionStudioWindow;
+class QuestReturnBar;
 class QuestWindow;
 #include <memory>
 
@@ -132,6 +133,8 @@ public:
 	[[nodiscard]] bool MayCloseQuestDialog();
 	void DetachQuestDialog();
 	void ForgetQuestDialog();
+	/// The way back while the quest windows are hidden. The tile in the middle of the view stays there.
+	void ShowQuestReturnBar(bool show);
 
 protected:
 	// For internal use, call to resize the scrollbars with
@@ -147,6 +150,8 @@ protected:
 	wxScrollBar* vScroll;
 
 private:
+	/// Owned by this window.
+	QuestReturnBar* quest_return_bar_;
 	std::unique_ptr<ReplaceToolWindow, ReplaceToolWindowDeleter> replaceItemsDialog;
 	std::unique_ptr<SpawnValidatorWindow, SpawnValidatorWindowDeleter> spawnValidatorDialog;
 	std::unique_ptr<CollectionStudioWindow, CollectionStudioWindowDeleter> m_collectionStudioDialog;

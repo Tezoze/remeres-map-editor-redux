@@ -6,6 +6,7 @@ Map > Quests... shows the quests of the TFS-RUST server a map belongs to. `sourc
 - `quest_flow_canvas`: draws `FlowRow`s with NanoVG. Texts are fitted to a box once, not for every frame.
 - `quest_step_panel`: everything about one step, "Go to map", "Go to where it leads" for a step that moves the player, and "Open file".
 - `quest_play_bar`: "Play", the choice of starts, "Undo", "Start again", "Stop playing" and how far the player is.
+- `quest_return_bar`: "Back to the quest", above the map while a jump keeps the quest windows hidden.
 - `quest_edit_dialog`: edits one quest file, with its own undo. See `docs/editor/quest-files-writing.md`.
 - `quest_findings_dialog`: the list behind "N findings...". It stays open beside the window; closing hides it.
 - `quest/quest_loader.h`: reads, checks and walks in the background, and keeps the book and the findings.
@@ -44,5 +45,6 @@ play_ = std::make_unique<QuestPlay>(*book, quest, StartsOf(*walks)[start]); // t
 - Quest logs of scripts stand at the end of the list, with ids from `FIRST_LOG` on, above every quest number. The id is an index and changes when files change, so `ScriptLogKey` finds a selected log again. They have no steps: the text is on the right.
 - After saving, or before another file is opened, the book may be gone. `startEditing` waits for the new one.
 - Every jump goes through `QuestWindow::jumpTo` and marks its tile, see [the mark](../rendering/place-mark.md). `MapWindow::ForgetQuestDialog` takes the mark away.
+- After a jump the windows hide (`stepAside`) when the double-click time is over, so that no second click draws on the map, unless "Hide when going to the map" is off or nobody sees the view. `aside_` holds them until `ComeBack`; so long `Show(true)` does nothing, because `UpdateDialogs` calls it when the tab is chosen. Call `ComeBack` before anything that asks or opens a window.
 - The same step can stand in several boxes; `SelectStep` takes the first.
 - To try it, open a copy of the server's `data` folder and `config.lua`, never the real one.
