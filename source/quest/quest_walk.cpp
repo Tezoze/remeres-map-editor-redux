@@ -29,6 +29,16 @@ namespace rme::quest {
 			return first != given.numbers.end() ? first->second : 0;
 		}
 
+		/// It takes items of the quest and gives none.
+		bool usesUp(const PlayState& before, const PlayState& after) {
+			const auto count = [](const PlayState& state, uint32_t item) {
+				const auto known = state.items.find(item);
+				return known == state.items.end() ? 0 : known->second;
+			};
+			return before.items != after.items
+				&& std::ranges::all_of(after.items, [&](const auto& item) { return item.second <= count(before, item.first); });
+		}
+
 		/// Lower comes first.
 		using Rank = std::tuple<bool, bool, bool, bool, uint32_t, uint32_t>;
 
@@ -93,6 +103,8 @@ namespace rme::quest {
 			std::set<std::tuple<uint32_t, Given, Avoid>> failed_;
 			size_t attempts_ = 0;
 			bool complete_ = true;
+			/// A walk was stopped. The search still goes on.
+			bool walk_was_stopped_ = false;
 
 			[[nodiscard]] bool isKnown(uint32_t step) const {
 				return known_.contains({.step = step});
@@ -122,6 +134,7 @@ namespace rme::quest {
 				}
 				++attempts_;
 				Kept made{.walk = WalkOnce(finder_, quest_, given, avoid, stop_), .avoid = avoid, .news = {}};
+				walk_was_stopped_ |= made.walk.stopped;
 				if (stop_.stop_requested()) {
 					complete_ = false;
 					return std::nullopt;
@@ -251,7 +264,7 @@ namespace rme::quest {
 						result.out_of_reach.insert(step);
 					}
 				}
-				result.complete = complete_ && finder_.isComplete();
+				result.complete = complete_ && !walk_was_stopped_ && finder_.isComplete();
 				for (Kept& one : kept_) {
 					if (!result.walks.empty()) {
 						const std::vector<WalkedMove>& first = result.walks.front().moves;
@@ -279,6 +292,8 @@ namespace rme::quest {
 		Walk walk{.given = given, .moves = {}, .offered = {}, .in_passing = {}};
 		PlayState state;
 		std::set<PlayState> seen{state};
+		/// For steps that are done again: what is open belongs to it, as asking once more can be the way to another answer.
+		std::set<std::pair<PlayState, std::optional<OpenTalk>>> alike{{finder.alike(state), std::nullopt}};
 		std::set<uint32_t> done;
 		std::optional<uint32_t> last_row;
 		std::optional<OpenTalk> talk;
@@ -292,6 +307,10 @@ namespace rme::quest {
 					walk.in_passing.insert(move.step);
 				}
 				if (avoid.steps.contains(move.step) || avoid.results.contains({move.step, move.chances}) || seen.contains(move.after)) {
+					continue;
+				}
+				// Like a state it had before, as after one more of a number that nobody looks at any more.
+				if (done.contains(move.step) && !usesUp(state, move.after) && alike.contains({finder.alike(move.after), move.talk})) {
 					continue;
 				}
 				const bool moves_on = std::ranges::any_of(move.numbers, [&](const NumberChange& change) {
@@ -327,10 +346,12 @@ namespace rme::quest {
 			state = best->second.after;
 			talk = best->second.talk;
 			seen.insert(state);
+			alike.emplace(finder.alike(state), talk);
 			done.insert(best->second.step);
 			last_row = row_of.at(best->second.step);
 			walk.moves.push_back({std::move(best->second), std::move(possible)});
 		}
+		walk.stopped = walk.moves.size() == MOST_MOVES;
 		return walk;
 	}
 

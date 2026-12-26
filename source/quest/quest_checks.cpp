@@ -39,13 +39,18 @@ namespace rme::quest {
 			};
 		}
 
-		bool wantsWornItems(const QuestFile& quest) {
-			return std::ranges::any_of(quest.steps, [](const QuestStep& step) {
-				if (const auto* talk = std::get_if<QuestTalk>(&step.what)) {
-					return std::ranges::any_of(talk->answers, [](const QuestAnswer& answer) { return !answer.asks.wears.empty(); });
-				}
-				const auto* place = std::get_if<PlaceStep>(&step.what);
-				return place && !place->asks.wears.empty();
+		/// Whether any answer or place of the quest files is like this.
+		bool anyInQuestFiles(const QuestBook& book, const auto& is_like_this) {
+			return std::ranges::any_of(book.quest_files.quests, [&](const QuestFile& quest) {
+				return std::ranges::any_of(quest.steps, [&](const QuestStep& step) {
+					if (const auto* talk = std::get_if<QuestTalk>(&step.what)) {
+						return std::ranges::any_of(talk->answers, [&](const QuestAnswer& answer) {
+							return is_like_this(answer.asks, answer.does);
+						});
+					}
+					const auto* place = std::get_if<PlaceStep>(&step.what);
+					return place && is_like_this(place->asks, place->does);
+				});
 			});
 		}
 
@@ -72,7 +77,18 @@ namespace rme::quest {
 				checkAnswers();
 				checkScripts();
 				checkQuestFiles();
-				checkItemList();
+				checkList(
+					book_.lists.items.error,
+					anyInQuestFiles(book_, [](const QuestAsks& asks, const QuestDoes&) { return !asks.wears.empty(); }),
+					"worn items",
+					"Item list"
+				);
+				checkList(
+					book_.lists.outfits.error,
+					anyInQuestFiles(book_, [](const QuestAsks&, const QuestDoes& does) { return does.gives_outfit.has_value(); }),
+					"outfits",
+					"Outfit list"
+				);
 				checkDoors();
 				checkChests();
 				checkItems();
@@ -199,14 +215,15 @@ namespace rme::quest {
 				}
 			}
 
-			void checkItemList() {
-				if (book_.items.error.empty() || !std::ranges::any_of(book_.quest_files.quests, wantsWornItems)) {
+			/// One finding for a list that some quest needs and that could not be read.
+			void checkList(const std::string& error, bool is_needed, std::string_view what, const char* list) {
+				if (error.empty() || !is_needed) {
 					return;
 				}
 				Finding finding;
 				finding.kind = Finding::Kind::NotRead;
-				finding.text = "worn items were not checked: " + book_.items.error;
-				finding.places.push_back({.what = "Item list", .source = std::nullopt, .at = std::nullopt});
+				finding.text = std::format("{} were not checked: {}", what, error);
+				finding.places.push_back({.what = list, .source = std::nullopt, .at = std::nullopt});
 				found_.push_back(std::move(finding));
 			}
 

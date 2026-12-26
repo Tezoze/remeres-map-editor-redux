@@ -75,7 +75,7 @@ namespace rme::quest {
 			ServerFiles files = source.files;
 			AddQuestFile(files, file);
 			const ReadFile read = [&](const fs::path& path) { return path == file.path ? std::optional(text) : source.read(path); };
-			return ReadQuestFiles(files, read, source.npcs, source.items, {});
+			return ReadQuestFiles(files, read, source.npcs, source.lists, {});
 		}
 
 		/// What is not filled in, for somebody who does not see the file. Nothing for a field that has no words here.
@@ -97,6 +97,7 @@ namespace rme::quest {
 				{"starts", "the number and the value the log starts with"},
 				{"missions", "a mission for the log"},
 				{"script", "the file of the script"},
+				{"looks", "the outfit"},
 			};
 			static constexpr const char* EMPTY_ROW = "the text in an empty row";
 			if (field == "name") {
@@ -135,10 +136,14 @@ namespace rme::quest {
 				{"gives", FieldId::Gives},
 				{"gives_money", FieldId::GivesMoney},
 				{"gives_experience", FieldId::GivesExperience},
+				{"gives_outfit", FieldId::GivesOutfit},
+				{"looks", FieldId::GivesOutfit},
+				{"addon", FieldId::GivesOutfit},
 				{"drops", FieldId::Drops},
 				{"says", FieldId::Says},
 				{"effect", FieldId::Effect},
 				{"sets", FieldId::Sets},
+				{"adds", FieldId::Adds},
 				{"teleport", FieldId::Teleport},
 				{"at", FieldId::At},
 				{"on", FieldId::Thing},
@@ -201,7 +206,7 @@ namespace rme::quest {
 			.all_quests = AllQuestFiles(root),
 			.all_script_logs = AllScriptLogs(root),
 			.npcs = FirstRules(book.npcs),
-			.items = book.items,
+			.lists = book.lists,
 			.used_numbers = {},
 			.left_out = {},
 			.read = std::move(read),
@@ -255,6 +260,7 @@ namespace rme::quest {
 					.text = note.step.empty() ? note.text : std::format("step \"{}\": {}", note.step, note.text),
 					.at = NodeAt(written, note.line),
 					.stops = false,
+					.field = fieldCalled(note.field),
 				});
 			}
 		}

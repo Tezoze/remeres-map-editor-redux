@@ -17,6 +17,10 @@
 #include <string>
 #include <vector>
 
+namespace rme::quest {
+	struct ServerOutfits;
+}
+
 enum class FieldChange : uint8_t {
 	Typing,
 	Done,
@@ -38,6 +42,10 @@ struct FieldContext {
 	std::function<void(const Position&)> jump;
 	/// Whether a player can wear an item. Not there: nobody knows.
 	std::function<bool(uint32_t)> can_wear;
+	/// See NumbersTaken.
+	std::function<std::vector<uint32_t>(rme::quest::FieldId)> taken_numbers;
+	/// Lives as long as the editors. Not there: nobody knows.
+	const rme::quest::ServerOutfits* outfits = nullptr;
 };
 
 /// The controls for one field of a quest, whatever its type is.
@@ -81,6 +89,7 @@ private:
 	void build(const std::vector<rme::quest::QuestNumberValue>& values, const rme::quest::FormField& field);
 	void build(const std::vector<rme::quest::QuestItem>& items, const rme::quest::FormField& field);
 	void build(const std::vector<rme::quest::ItemId>& items, const rme::quest::FormField& field);
+	void build(const std::optional<rme::quest::QuestOutfit>& outfit, const rme::quest::FormField& field);
 	void build(const std::vector<rme::quest::QuestDrop>& drops, const rme::quest::FormField& field);
 	void build(const std::map<int64_t, std::string>& texts, const rme::quest::FormField& field);
 
@@ -98,6 +107,9 @@ private:
 		std::function<void(std::optional<int64_t>)> set
 	);
 	void addNumberName(wxSizer* row, std::optional<uint32_t> number, std::function<void(uint32_t)> set);
+	/// The first or the second outfit. Without a list of outfits it is a number.
+	void addLook(wxSizer* row, const rme::quest::QuestOutfit& outfit, size_t at);
+	void addAddon(wxSizer* row, std::optional<int64_t> addon);
 	/// Nothing for "Cancel", and when this editor is gone: then its members must not be touched.
 	[[nodiscard]] std::optional<uint32_t> chooseItem();
 	void addItem(wxSizer* row, uint32_t item, std::function<void(uint32_t)> set);

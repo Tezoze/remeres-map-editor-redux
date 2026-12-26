@@ -42,6 +42,11 @@ namespace rme::quest {
 						tryAll(number, *value, true, best);
 					}
 				}
+				if (!best) {
+					for (const auto& [number, amount] : step.adds) {
+						tryCounted(step, number, amount, best);
+					}
+				}
 				for (const std::vector<NumberTest>* tests : {&step.needs, &step.needs_before}) {
 					if (best) {
 						break;
@@ -57,6 +62,33 @@ namespace rme::quest {
 
 		private:
 			const std::vector<QuestMission>& missions_;
+
+			/// By the value it reaches, or the only mission with this number.
+			void tryCounted(const Step& step, uint32_t number, int64_t amount, std::optional<Match>& best) const {
+				if (const auto from = valueBefore(step, number)) {
+					tryAll(number, *from + amount, true, best);
+				} else if (std::ranges::count(missions_, number, &QuestMission::number) == 1) {
+					const auto only = std::ranges::find(missions_, number, &QuestMission::number);
+					const Match match{.kind = Kind::InIt, .distance = 0, .mission = static_cast<uint32_t>(only - missions_.begin())};
+					best = best ? std::min(*best, match) : match;
+				}
+			}
+
+			/// The least value that fits all the step asks for, else the greatest.
+			static std::optional<int64_t> valueBefore(const Step& step, uint32_t number) {
+				std::optional<int64_t> least;
+				std::optional<int64_t> greatest;
+				for (const std::vector<NumberTest>* tests : {&step.needs, &step.needs_before}) {
+					for (const NumberTest& test : *tests) {
+						if (test.number == number && (test.compare == Compare::Equal || test.compare == Compare::GreaterEqual)) {
+							least = std::max(least.value_or(test.value), test.value);
+						} else if (test.number == number && test.compare == Compare::LessEqual) {
+							greatest = std::min(greatest.value_or(test.value), test.value);
+						}
+					}
+				}
+				return least ? least : greatest;
+			}
 
 			/// `sets`: a value that is set ends the mission before rather than beginning the next one.
 			/// One that is needed is the other way round.

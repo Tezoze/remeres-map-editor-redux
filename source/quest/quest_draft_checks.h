@@ -8,7 +8,7 @@
 #include "quest/quest_file_writer.h"
 #include "quest/quest_form.h"
 #include "quest/quest_graph.h"
-#include "quest/worn_items.h"
+#include "quest/server_lists.h"
 
 #include <cstdint>
 #include <expected>
@@ -34,7 +34,7 @@ namespace rme::quest {
 		/// With their first own rule only.
 		NpcSet npcs;
 		/// Those of the book. Reading them again for every check would be too slow.
-		ServerItems items;
+		ServerLists lists;
 		/// Quest numbers that something in the book has to do with.
 		std::set<uint32_t> used_numbers;
 		/// ServerFile::relative of the quest files that are left out already.
@@ -50,7 +50,7 @@ namespace rme::quest {
 		bool stops = false;
 		/// `text` names something that is not filled in yet.
 		bool unfilled = false;
-		/// Of what stops saving, when it is one field of the form.
+		/// What it is about, when that is one field of the form.
 		std::optional<FieldId> field = std::nullopt;
 		bool operator==(const DraftMessage&) const = default;
 	};

@@ -51,7 +51,7 @@ namespace rme::quest {
 			}
 		}
 
-		void addDone(FileStepText& text, const QuestDoes& does) {
+		void addDone(FileStepText& text, const QuestDoes& does, const ServerOutfits& outfits) {
 			if (does.takes_money > 0) {
 				text.effects.push_back(std::format("takes {} gold", does.takes_money));
 			}
@@ -60,6 +60,9 @@ namespace rme::quest {
 			}
 			if (does.gives_experience > 0) {
 				text.effects.push_back(std::format("gives {} experience", does.gives_experience));
+			}
+			if (does.gives_outfit) {
+				text.effects.push_back(OutfitText(*does.gives_outfit, outfits));
 			}
 			if (does.teleport) {
 				text.effects.push_back(bringsText(*does.teleport));
@@ -109,7 +112,7 @@ namespace rme::quest {
 			const QuestAnswer& answer = talk.answers[of_file->answer];
 			text.where = "talk to " + talk.npc;
 			addAsked(text, answer.asks, item_name);
-			addDone(text, answer.does);
+			addDone(text, answer.does, book.lists.outfits);
 			addLog(text, quest, step.sets);
 		} else if (const auto* file = std::get_if<FileRef>(&step.from)) {
 			const QuestFile& quest = book.quest_files.quests[file->at.quest];
@@ -117,7 +120,7 @@ namespace rme::quest {
 			if (const auto* place = std::get_if<PlaceStep>(&written.what)) {
 				text.where = placeText(*place, item_name);
 				addAsked(text, place->asks, item_name);
-				addDone(text, place->does);
+				addDone(text, place->does, book.lists.outfits);
 				if (place->otherwise) {
 					addOtherwise(text, *place->otherwise);
 				}

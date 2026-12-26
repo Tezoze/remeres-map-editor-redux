@@ -69,3 +69,38 @@ TEST_CASE("upper_end_alone_says_nothing", "[missions]") {
 TEST_CASE("no_log_no_missions", "[missions]") {
 	CHECK(missionsOf(useStep("S", "sets = { a = 1 }"), "") == "-");
 }
+
+TEST_CASE("counting_belongs_to_the_mission_it_goes_on_in", "[missions]") {
+	const std::string only = "log = { starts = { a = 1 }, missions = { { name = \"M1\", number = \"b\", texts = { [1] = \"x\" } }, "
+							 "{ name = \"M2\", number = \"a\", texts = { [1] = \"x\", [2] = \"x\" } } } }";
+	CHECK(missionsOf(useStep("S", "adds = { a = 1 }"), only) == "2");
+	CHECK(missionsOf(useStep("S", "needs = { a = { max = 1 } }, adds = { a = 1 }"), only) == "2");
+	// Two missions with one number.
+	const std::string two
+		= "log = { starts = { a = 1 }, missions = { { name = \"M1\", number = \"a\", texts = { [1] = \"x\", [3] = \"x\" } }, "
+		  "{ name = \"M2\", number = \"a\", texts = { [4] = \"x\", [9] = \"x\" } } } }";
+	CHECK(missionsOf(useStep("S", "needs = { a = { min = 4, max = 8 } }, adds = { a = 1 }"), two) == "2");
+	CHECK(missionsOf(useStep("S", "needs = { a = { max = 2 } }, adds = { a = 1 }"), two) == "1");
+	CHECK(missionsOf(useStep("S", "adds = { a = 1 }"), two) == "-");
+	CHECK(missionsOf(useStep("S", "needs = { a = 5 }, sets = { a = 9 }, adds = { b = 1 }"), two) == "2");
+}
+
+TEST_CASE("counting_answer_looks_at_its_question", "[missions]") {
+	const std::string two
+		= "log = { starts = { a = 1 }, missions = { { name = \"M1\", number = \"a\", texts = { [1] = \"x\", [3] = \"x\" } }, "
+		  "{ name = \"M2\", number = \"a\", texts = { [4] = \"x\", [9] = \"x\" } } } }";
+	// The answer may ask for less than its question does.
+	for (const std::string needs : {"", "needs = { a = { min = 1 } }, ", "needs = { a = { max = 9 } }, "}) {
+		Sample sample;
+		sample.server.npc("Kevin", rule(GREETING, "{ say = \"Hello.\" }"));
+		const std::string question = "{ words = \"x\", needs = { a = { min = 4, max = 8 } }, asks = \"q\" }, ";
+		const std::string answer = "{ words = \"yes\", after = \"q\", " + needs + "adds = { a = 1 } }";
+		sample.server.quest("q.lua", questFile(talkStep("S", question + answer), two));
+		const QuestBook book = sample.book();
+		const Quest* quest = QuestOf(book, 40);
+		REQUIRE(quest);
+		const auto missions = MissionsOfSteps(book, *quest);
+		REQUIRE(missions.size() == 1);
+		CHECK(missions.begin()->second == 1);
+	}
+}

@@ -6,6 +6,7 @@
 #define RME_QUEST_QUEST_MOVES_H_
 
 #include "quest/npc_answer.h"
+#include "quest/quest_alike.h"
 #include "quest/quest_graph.h"
 
 #include <compare>
@@ -80,6 +81,8 @@ namespace rme::quest {
 		[[nodiscard]] std::vector<Given> givenFor(uint32_t step) const;
 		/// False for a script that computes a value.
 		[[nodiscard]] bool canBeWalked(uint32_t step) const;
+		/// The same for all states that nothing in the quest can tell apart, see AlikeStates.
+		[[nodiscard]] PlayState alike(PlayState state) const;
 		/// An answer that only changes numbers no other step has to do with, such as that an NPC has met the player.
 		[[nodiscard]] bool leavesOnlyAMark(uint32_t step) const;
 
@@ -97,6 +100,7 @@ namespace rme::quest {
 		std::map<uint32_t, std::set<uint32_t>> numbers_;
 		/// For a step of a quest file, those at the same place that come first.
 		std::map<uint32_t, std::vector<FilePlace>> before_;
+		AlikeStates alike_;
 
 		[[nodiscard]] std::vector<FilePlace> placesBefore(const QuestStepRef& at) const;
 		[[nodiscard]] bool fits(const PlaceStep& place, const Step& step, const PlayState& state, const Given& given) const;

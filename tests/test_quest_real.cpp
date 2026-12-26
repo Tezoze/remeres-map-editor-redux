@@ -98,12 +98,12 @@ namespace {
 		[[nodiscard]] QuestBook bookWith(uint32_t version, const Corrections& corrections) const {
 			const ServerFiles files = ListServerFiles(folder_, version);
 			NpcSet npcs = ReadNpcs(files, READ, {});
-			ServerItems items = ReadItemsOf(folder_, version, READ);
-			QuestFileSet quest_files = ReadQuestFiles(files, READ, npcs, items, {});
+			ServerLists lists = ReadListsOf(folder_, version, READ);
+			QuestFileSet quest_files = ReadQuestFiles(files, READ, npcs, lists, {});
 			JoinTalks(npcs, quest_files);
 			QuestBook book = BuildQuestBook(std::move(npcs), ReadScripts(files, READ, {}), std::move(quest_files), places_, corrections);
 			book.script_logs = ReadScriptLogs(files, READ, {});
-			book.items = std::move(items);
+			book.lists = std::move(lists);
 			return book;
 		}
 		[[nodiscard]] ServerFiles files(uint32_t version) const {
@@ -538,9 +538,9 @@ TEST_CASE("quest_files_can_be_written", "[.][real]") {
 
 TEST_CASE("shipped_quests_fit_the_item_list", "[.][real]") {
 	const QuestBook& book = realServer().book(GENERATE(772U, 800U, 860U));
-	INFO(book.items.error);
-	REQUIRE(book.items.isKnown());
-	CHECK(std::ranges::any_of(book.items.items, [](const auto& item) { return item.second.slots != 0; }));
+	INFO(book.lists.items.error);
+	REQUIRE(book.lists.items.isKnown());
+	CHECK(std::ranges::any_of(book.lists.items.items, [](const auto& item) { return item.second.slots != 0; }));
 	for (const FileProblem& problem : book.quest_files.problems) {
 		FAIL_CHECK(book.quest_files.files[problem.file].relative << ":" << problem.error.line << ": " << problem.error.message);
 	}
@@ -548,7 +548,7 @@ TEST_CASE("shipped_quests_fit_the_item_list", "[.][real]") {
 
 TEST_CASE("shipped_answers_can_be_told_apart", "[.][real]") {
 	const DraftSource source = realServer().draftSource(GENERATE(772U, 860U));
-	REQUIRE(source.items.isKnown());
+	REQUIRE(source.lists.items.isKnown());
 	for (const ServerFile& file : source.files.quests) {
 		INFO(file.path.string());
 		const auto opened = QuestFileStore::Open(file.path);
@@ -557,7 +557,8 @@ TEST_CASE("shipped_answers_can_be_told_apart", "[.][real]") {
 		for (uint32_t step = 0; step < quest.steps.size(); ++step) {
 			std::set<std::string> titles;
 			for (uint32_t i = 0; i < CountBeside(quest, {.kind = QuestNode::Kind::Answer, .index = step}); ++i) {
-				const std::string title = NodeTitle(quest, {.kind = QuestNode::Kind::Answer, .index = step, .answer = i}, source.items);
+				const std::string title
+					= NodeTitle(quest, {.kind = QuestNode::Kind::Answer, .index = step, .answer = i}, source.lists.items);
 				INFO(quest.steps[step].name << ": " << title);
 				CHECK(titles.insert(title).second);
 			}

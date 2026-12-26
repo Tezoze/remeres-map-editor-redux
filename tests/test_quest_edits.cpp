@@ -101,11 +101,16 @@ TEST_CASE("changed_number_follows_everywhere", "[quest]") {
 	QuestFile quest = everything();
 	quest = WithNumberChanged(quest, 50001, 60001).value();
 	quest = WithNumberChanged(quest, 50002, 60002).value();
+	quest = WithNumberChanged(quest, 50003, 60003).value();
 	quest = WithNumberChanged(quest, 7, 8).value();
 	const std::string text = WriteQuestFile(quest).text;
 	std::string wanted = WriteQuestFile(everything()).text;
-	for (const auto& [from, to] :
-		 std::vector<std::pair<std::string_view, std::string_view>>{{"50001", "60001"}, {"50002", "60002"}, {"other = 7", "other = 8"}}) {
+	for (const auto& [from, to] : std::vector<std::pair<std::string_view, std::string_view>>{
+			 {"50001", "60001"},
+			 {"50002", "60002"},
+			 {"50003", "60003"},
+			 {"other = 7", "other = 8"},
+		 }) {
 		wanted.replace(wanted.find(from), from.size(), to);
 	}
 	// The names are everywhere as before, so every use has followed.
@@ -134,9 +139,14 @@ TEST_CASE("number_must_be_free", "[quest]") {
 TEST_CASE("used_number_stays", "[quest]") {
 	QuestFile quest = everything();
 	CHECK(WithoutNumber(quest, 50002).error() == "\"chest\" is still used in the step \"Talk\".");
+	// Only "adds" has it.
+	CHECK(WithoutNumber(quest, 50003).error() == "\"count\" is still used in the step \"Talk\".");
+	CHECK(WriteQuestFile(WithNumberNamed(quest, 50003, "sum").value()).text.contains("adds = { sum = 1 }"));
+	std::erase_if(quest.steps, [](const QuestStep& step) { return !std::holds_alternative<PlaceStep>(step.what); });
+	CHECK(WithoutNumber(quest, 50003).error() == "\"count\" is still used in the step \"Tree\".");
 	quest.steps.clear();
 	CHECK(WithoutNumber(quest, 50001).error() == "\"key\" is still used in the quest log.");
-	CHECK(WithoutNumber(quest, 50002)->numbers.size() == 1);
+	CHECK(WithoutNumber(quest, 50002)->numbers.size() == 2);
 	CHECK(WithoutNumber(quest, 7)->uses.empty());
 }
 

@@ -38,7 +38,7 @@ namespace rme::quest {
 							.files = std::move(files_),
 							.npcs = std::move(book_->npcs),
 							.scripts = std::move(book_->scripts),
-							.items = std::move(book_->items),
+							.lists = std::move(book_->lists),
 							.quest_files = std::move(book_->quest_files),
 							.script_logs = std::move(book_->script_logs),
 						}
@@ -123,8 +123,8 @@ namespace rme::quest {
 		if (!files) {
 			ServerFiles list = ListServerFiles(source_.root, source_.version);
 			NpcSet npcs = ReadNpcs(list, ReadWholeFile, stop);
-			ServerItems items = ReadItemsOf(source_.root, source_.version, ReadWholeFile);
-			QuestFileSet quest_files = ReadQuestFiles(list, ReadWholeFile, npcs, items, stop);
+			ServerLists lists = ReadListsOf(source_.root, source_.version, ReadWholeFile);
+			QuestFileSet quest_files = ReadQuestFiles(list, ReadWholeFile, npcs, lists, stop);
 			JoinTalks(npcs, quest_files);
 			ScriptSet scripts = ReadScripts(list, ReadWholeFile, stop);
 			ScriptLogSet script_logs = ReadScriptLogs(list, ReadWholeFile, stop);
@@ -132,7 +132,7 @@ namespace rme::quest {
 				.files = std::move(list),
 				.npcs = std::move(npcs),
 				.scripts = std::move(scripts),
-				.items = std::move(items),
+				.lists = std::move(lists),
 				.quest_files = std::move(quest_files),
 				.script_logs = std::move(script_logs),
 			};
@@ -144,7 +144,7 @@ namespace rme::quest {
 			BuildQuestBook(std::move(files->npcs), std::move(files->scripts), std::move(files->quest_files), source_.places, corrections)
 		);
 		made->script_logs = std::move(files->script_logs);
-		made->items = std::move(files->items);
+		made->lists = std::move(files->lists);
 		// Nobody changes it while this thread runs.
 		const QuestBook& book = *made;
 		std::vector<Finding> findings = CheckBook(book);

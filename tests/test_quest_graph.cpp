@@ -1,7 +1,7 @@
 #include "quest/npc_links.h"
 #include "quest/quest_file_steps.h"
 #include "quest/quest_graph.h"
-#include "support/quest_samples.h"
+#include "support/walked.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -952,4 +952,23 @@ TEST_CASE("answer_for_a_lost_item_of_a_file", "[graph]") {
 	CHECK(lacks(ring + ", has = { { id = 8 } }", needs).empty());
 	CHECK(lacks(ring + ", wears = { { id = 8 } }", needs).empty());
 	CHECK(lacks(needs, needs).empty());
+}
+
+TEST_CASE("outfit_or_counter_makes_a_step", "[graph]") {
+	const auto steps_with = [](const std::string& does) {
+		const QuestBook book
+			= withFile(questFile(talkStep("Talk", "{ words = \"z\", sets = { b = 1 } }, { words = \"x\", says = \"Yes.\", " + does + " }")))
+				  .book();
+		return book.steps;
+	};
+	CHECK(steps_with("").size() == 1);
+	CHECK(steps_with("gives_outfit = { looks = { 1 } }").size() == 2);
+	const std::vector<Step> counting = steps_with("adds = { a = 3 }");
+	REQUIRE(counting.size() == 2);
+	CHECK(counting[1].sets == std::vector<NumberAssignment>{{40, std::nullopt}});
+	CHECK(counting[1].adds == std::vector<QuestNumberValue>{{40, 3}});
+	const QuestBook place = withFile(questFile(useStep("Dig", "sets = { b = 1 }, adds = { a = 3 }"))).book();
+	REQUIRE(place.steps.size() == 1);
+	CHECK(place.steps[0].sets == std::vector<NumberAssignment>{{41, 1}, {40, std::nullopt}});
+	CHECK(place.steps[0].adds == std::vector<QuestNumberValue>{{40, 3}});
 }

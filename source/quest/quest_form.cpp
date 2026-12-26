@@ -12,6 +12,7 @@
 #include <format>
 #include <iterator>
 #include <limits>
+#include <ranges>
 #include <string_view>
 
 namespace rme::quest {
@@ -55,6 +56,10 @@ namespace rme::quest {
 			return field(FieldId::Sets, "Sets", "New values for quest numbers", sets);
 		}
 
+		FormField addsField(const std::vector<QuestNumberValue>& adds) {
+			return field(FieldId::Adds, "Counts up", "Quest numbers that grow by an amount", adds);
+		}
+
 		std::vector<ItemId> itemFields(const std::vector<uint32_t>& ids) {
 			std::vector<ItemId> items;
 			std::ranges::transform(ids, std::back_inserter(items), itemField);
@@ -93,6 +98,7 @@ namespace rme::quest {
 				.fields = {
 					std::move(says),
 					setsField(does.sets),
+					addsField(does.adds),
 					field(FieldId::Gives, "Gives", "Items for the player", does.gives),
 					numberField(FieldId::GivesMoney, "Gives gold", "", moneyField(does.gives_money), MOST_AT_ONCE),
 					numberField(
@@ -101,6 +107,12 @@ namespace rme::quest {
 						"Experience points for the player",
 						moneyField(does.gives_experience),
 						MOST_AT_ONCE
+					),
+					field(
+						FieldId::GivesOutfit,
+						"Gives outfit",
+						"The player gets both, whatever their sex. An addon also gives the outfit",
+						does.gives_outfit
 					),
 					numberField(FieldId::Effect, "Effect", "A magic effect, by its number", does.effect, LAST_EFFECT),
 				},
@@ -292,6 +304,9 @@ namespace rme::quest {
 				case FieldId::GivesExperience:
 					does.gives_experience = std::get<Money>(value).value_or(0);
 					break;
+				case FieldId::GivesOutfit:
+					does.gives_outfit = std::get<std::optional<QuestOutfit>>(std::move(value));
+					break;
 				case FieldId::Drops:
 					does.drops = std::get<std::vector<QuestDrop>>(std::move(value));
 					break;
@@ -307,6 +322,9 @@ namespace rme::quest {
 					break;
 				case FieldId::Sets:
 					does.sets = std::get<std::vector<QuestNumberValue>>(std::move(value));
+					break;
+				case FieldId::Adds:
+					does.adds = std::get<std::vector<QuestNumberValue>>(std::move(value));
 					break;
 				case FieldId::Teleport:
 					does.teleport = std::get<std::optional<Position>>(value);
@@ -395,9 +413,15 @@ namespace rme::quest {
 		}
 
 		template <typename Row>
-		std::optional<uint32_t> firstUnused(std::span<const QuestNumber> numbers, std::span<const Row> rows, uint32_t Row::* number) {
-			const auto unused
-				= std::ranges::find_if(numbers, [&](const QuestNumber& one) { return !std::ranges::contains(rows, one.number, number); });
+		std::optional<uint32_t> firstUnused(
+			std::span<const QuestNumber> numbers,
+			std::span<const Row> rows,
+			uint32_t Row::* number,
+			std::span<const uint32_t> taken = {}
+		) {
+			const auto unused = std::ranges::find_if(numbers, [&](const QuestNumber& one) {
+				return !std::ranges::contains(rows, one.number, number) && !std::ranges::contains(taken, one.number);
+			});
 			return unused == numbers.end() ? std::nullopt : std::optional(unused->number);
 		}
 
@@ -484,8 +508,29 @@ namespace rme::quest {
 		return firstUnused(numbers, rows, &QuestNeed::number);
 	}
 
-	std::optional<uint32_t> FirstUnused(std::span<const QuestNumber> numbers, std::span<const QuestNumberValue> rows) {
-		return firstUnused(numbers, rows, &QuestNumberValue::first);
+	std::optional<uint32_t>
+	FirstUnused(std::span<const QuestNumber> numbers, std::span<const QuestNumberValue> rows, std::span<const uint32_t> taken) {
+		return firstUnused(numbers, rows, &QuestNumberValue::first, taken);
+	}
+
+	std::vector<uint32_t> NumbersTaken(const QuestFile& quest, const QuestNode& node, FieldId id) {
+		if (id != FieldId::Sets && id != FieldId::Adds) {
+			return {};
+		}
+		const FieldId other = id == FieldId::Sets ? FieldId::Adds : FieldId::Sets;
+		std::vector<uint32_t> taken;
+		for (const FormGroup& group : FormOf(quest, node)) {
+			for (const FormField& field : group.fields) {
+				if (field.id == other) {
+					taken.append_range(std::get<std::vector<QuestNumberValue>>(field.value) | std::views::keys);
+				} else if (field.id == FieldId::Once) {
+					if (const auto own = std::get<NumberName>(field.value).number) {
+						taken.push_back(*own);
+					}
+				}
+			}
+		}
+		return taken;
 	}
 
 	std::string DetailsOf(const QuestItem& item) {

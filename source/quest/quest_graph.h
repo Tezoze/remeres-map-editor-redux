@@ -10,7 +10,7 @@
 #include "quest/quest_places.h"
 #include "quest/quest_scripts.h"
 #include "quest/script_logs.h"
-#include "quest/worn_items.h"
+#include "quest/server_lists.h"
 
 #include <cstdint>
 #include <map>
@@ -64,6 +64,8 @@ namespace rme::quest {
 		/// Items a player must have too few of, such as one that got lost.
 		std::vector<uint32_t> lacks_items;
 		std::vector<NumberAssignment> sets;
+		/// How much a step of a quest file adds to a number. Each stands in `sets` too, without a value.
+		std::vector<QuestNumberValue> adds;
 		std::vector<ChestItem> gives;
 		std::vector<ChestItem> takes;
 		std::vector<Position> places;
@@ -132,7 +134,7 @@ namespace rme::quest {
 		/// Only shown, no quest is made of them. BuildQuestBook leaves it empty.
 		ScriptLogSet script_logs;
 		/// What the quest files were compared with. BuildQuestBook leaves it empty.
-		ServerItems items;
+		ServerLists lists;
 		QuestPlaces places;
 		std::vector<Step> steps;
 		/// By their lowest number.

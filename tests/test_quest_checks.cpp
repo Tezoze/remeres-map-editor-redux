@@ -51,7 +51,7 @@ namespace {
 	QuestBook brokenBook(const Sample& sample) {
 		const ServerFiles& files = sample.server.files();
 		NpcSet npcs = ReadNpcs(files, sample.server.reader(), {});
-		QuestFileSet quest_files = ReadQuestFiles(files, sample.server.reader(), npcs, sample.server.items(), {});
+		QuestFileSet quest_files = ReadQuestFiles(files, sample.server.reader(), npcs, sample.server.lists(), {});
 		JoinTalks(npcs, quest_files);
 		QuestBook book = BuildQuestBook(
 			std::move(npcs),
@@ -61,7 +61,7 @@ namespace {
 			sample.corrections
 		);
 		book.script_logs = ReadScriptLogs(files, sample.server.reader(), {});
-		book.items = sample.server.items();
+		book.lists = sample.server.lists();
 		return book;
 	}
 
@@ -621,7 +621,7 @@ TEST_CASE("unread_item_list_is_one_finding", "[checks]") {
 				+ asks + "sets = { a = 1 } }, { words = 'r', " + asks + "sets = { a = 1 } } } } } }"
 		);
 		QuestBook book = sample.book();
-		book.items = items;
+		book.lists.items = items;
 		std::vector<Finding> findings = CheckBook(book);
 		std::erase_if(findings, [](const Finding& finding) { return finding.kind != Kind::NotRead; });
 		return findings;
@@ -635,6 +635,30 @@ TEST_CASE("unread_item_list_is_one_finding", "[checks]") {
 	CHECK(GroupFindings(findings, {}, itemName).at(0).kind == Group::CannotBeRead);
 	CHECK(findings_with("", unread).empty());
 	CHECK(findings_with(wears, known).empty());
+}
+
+TEST_CASE("unread_outfit_list_is_one_finding", "[checks]") {
+	const auto findings_with = [](const std::string& does, const ServerOutfits& outfits) {
+		Sample sample = kevin("");
+		sample.server.quest(
+			"q.lua",
+			"return { name = 'Q', numbers = { a = 60 }, steps = { { name = 'S', npc = 'Kevin', answers = { { words = 'q', " + does
+				+ "sets = { a = 1 } } } }, { name = 'T', use = { on = 9, at = { 1, 1, 7 } }, " + does + "sets = { a = 1 } } } }"
+		);
+		QuestBook book = sample.book();
+		book.lists.outfits = outfits;
+		std::vector<Finding> findings = CheckBook(book);
+		std::erase_if(findings, [](const Finding& finding) { return finding.kind != Kind::NotRead; });
+		return findings;
+	};
+	const std::string gives = "gives_outfit = { looks = { 1 } }, ";
+	const ServerOutfits unread{.outfits = {}, .error = "outfits.xml: no"};
+	const std::vector<Finding> findings = findings_with(gives, unread);
+	REQUIRE(textsOf(findings) == Texts{"outfits were not checked: outfits.xml: no"});
+	CHECK(placesOf(findings[0]) == Texts{"Outfit list"});
+	CHECK(GroupFindings(findings, {}, itemName).at(0).kind == Group::CannotBeRead);
+	CHECK(findings_with("", unread).empty());
+	CHECK(findings_with(gives, {.outfits = {{1, {.name = "A"}}}, .error = {}}).empty());
 }
 
 TEST_CASE("findings_of_one_quest", "[checks]") {

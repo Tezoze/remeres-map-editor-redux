@@ -213,7 +213,7 @@ void QuestEditDialog::fillTree() {
 	tree_->DeleteAllItems();
 	items_.clear();
 	const auto add = [&](const wxTreeItemId& parent, const QuestNode& node) {
-		const wxString title = wxstr(NodeTitle(quest, node, task_.source.items));
+		const wxString title = wxstr(NodeTitle(quest, node, task_.source.lists.items));
 		auto* data = new NodeData(node);
 		return items_[node] = parent.IsOk() ? tree_->AppendItem(parent, title, -1, -1, data) : tree_->AddRoot(title, -1, -1, data);
 	};
@@ -241,7 +241,8 @@ void QuestEditDialog::fillTree() {
 
 void QuestEditDialog::showTitles() {
 	for (const auto& [node, item] : items_) {
-		if (const wxString title = wxstr(NodeTitle(task_.draft.quest(), node, task_.source.items)); tree_->GetItemText(item) != title) {
+		if (const wxString title = wxstr(NodeTitle(task_.draft.quest(), node, task_.source.lists.items));
+			tree_->GetItemText(item) != title) {
 			tree_->SetItemText(item, title);
 		}
 	}
@@ -263,7 +264,9 @@ FieldContext QuestEditDialog::context() {
 	}
 	context.ask_place = on_ask_place;
 	context.jump = on_jump;
-	context.can_wear = [this](uint32_t item) { return CanBeWorn(item, task_.source.items); };
+	context.can_wear = [this](uint32_t item) { return CanBeWorn(item, task_.source.lists.items); };
+	context.taken_numbers = [this](FieldId id) { return NumbersTaken(task_.draft.quest(), node_, id); };
+	context.outfits = &task_.source.lists.outfits;
 	context.look = [this]() -> std::vector<uint32_t> {
 		const QuestFile& now = task_.draft.quest();
 		const auto* place = node_.kind == Kind::Step ? std::get_if<PlaceStep>(&now.steps[node_.index].what) : nullptr;
@@ -609,7 +612,7 @@ void QuestEditDialog::showMessages() {
 void QuestEditDialog::markFields() {
 	for (const auto& [id, editor] : editors_) {
 		editor->SetWrong(std::ranges::any_of(messages_, [&](const DraftMessage& message) {
-			return message.at == node_ && message.field == id;
+			return message.stops && message.at == node_ && message.field == id;
 		}));
 	}
 }
@@ -713,7 +716,7 @@ bool QuestEditDialog::MayClose() {
 	Raise();
 	wxMessageDialog dialog(
 		this,
-		wxstr(std::format("Save the changes to \"{}\"?", NodeTitle(task_.draft.quest(), {}, task_.source.items))),
+		wxstr(std::format("Save the changes to \"{}\"?", NodeTitle(task_.draft.quest(), {}, task_.source.lists.items))),
 		"Edit quest",
 		wxYES_NO | wxCANCEL | wxICON_QUESTION
 	);

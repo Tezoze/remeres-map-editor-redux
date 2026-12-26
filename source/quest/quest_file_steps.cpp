@@ -34,7 +34,7 @@ namespace rme::quest {
 		bool doesSomething(const QuestAnswer& answer) {
 			const QuestDoes& does = answer.does;
 			return !does.sets.empty() || !does.gives.empty() || !does.takes.empty() || does.teleport || does.takes_money > 0
-				|| does.gives_money > 0 || does.gives_experience > 0;
+				|| does.gives_money > 0 || does.gives_experience > 0 || does.gives_outfit || !does.adds.empty();
 		}
 
 		/// The item that is all an answer takes and asks for, apart from quest numbers.
@@ -91,6 +91,10 @@ namespace rme::quest {
 		made.counts_always = true;
 		made.needs = TestsOf(place.asks.needs);
 		made.sets = assignments(place.does.sets);
+		made.adds = place.does.adds;
+		for (const uint32_t number : made.adds | std::views::keys) {
+			made.sets.emplace_back(number, std::nullopt);
+		}
 		if (place.once) {
 			made.needs.push_back({.number = *place.once, .compare = Compare::Equal, .value = 0});
 			made.sets.emplace_back(*place.once, 1);

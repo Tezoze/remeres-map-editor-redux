@@ -9,6 +9,7 @@
 #include <format>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 using namespace rme::quest;
@@ -57,7 +58,7 @@ namespace {
 TEST_CASE("reads_every_field", "[quest]") {
 	const QuestFile quest = parsed(samples::EVERYTHING);
 	CHECK(quest.name == "The lost key");
-	REQUIRE(quest.numbers.size() == 2);
+	REQUIRE(quest.numbers.size() == 3);
 	CHECK(quest.numbers[0].name == "key");
 	CHECK(quest.numbers[0].number == 50001);
 	CHECK(quest.numbers[0].line == 4);
@@ -102,6 +103,11 @@ TEST_CASE("reads_every_field", "[quest]") {
 	CHECK(first.does.gives[1].text == "read me");
 	CHECK(first.does.gives_money == 30);
 	CHECK(first.does.gives_experience == 40);
+	REQUIRE(first.does.gives_outfit);
+	CHECK(first.does.gives_outfit->looks == std::vector<uint32_t>{251, 252});
+	CHECK(first.does.gives_outfit->addon == 1);
+	CHECK(first.does.gives_outfit->line == 27);
+	CHECK(first.does.adds == std::vector<QuestNumberValue>{{50003, 1}});
 	CHECK(first.does.says == std::vector<std::string>{"One.", "Two."});
 	CHECK(first.does.effect == 15);
 	CHECK(first.does.sets == std::vector<std::pair<uint32_t, int64_t>>{{50001, 1}, {50002, 0}});
@@ -109,6 +115,8 @@ TEST_CASE("reads_every_field", "[quest]") {
 	CHECK(second.words == std::vector<std::string>{"yes$"});
 	CHECK(second.does.says == std::vector<std::string>{"Bye."});
 	CHECK(second.ends);
+	CHECK_FALSE(second.does.gives_outfit);
+	CHECK(second.does.adds.empty());
 	CHECK(second.does.teleport == Position(10, 20, 7));
 
 	const auto& tree = std::get<PlaceStep>(quest.steps[1].what);
@@ -137,6 +145,15 @@ TEST_CASE("reads_every_field", "[quest]") {
 	CHECK(barrier.does.teleport == Position(110, 100, 7));
 	REQUIRE(barrier.otherwise);
 	CHECK(barrier.otherwise->teleport == Position(99, 101, 7));
+
+	for (const auto& [step, look, addon] :
+		 std::vector<std::tuple<size_t, uint32_t, std::optional<int64_t>>>{{1, 128, {}}, {2, 289, {}}, {3, 288, 2}, {4, 130, {}}}) {
+		const QuestDoes& does = std::get<PlaceStep>(quest.steps[step].what).does;
+		REQUIRE(does.gives_outfit);
+		CHECK(does.gives_outfit->looks == std::vector{look});
+		CHECK(does.gives_outfit->addon == addon);
+		CHECK(does.adds == std::vector<QuestNumberValue>{{50003, static_cast<int64_t>(step) + 1}});
+	}
 
 	const auto& script = std::get<ScriptStep>(quest.steps[5].what);
 	CHECK(script.file == "scripts/rake.lua");
@@ -248,6 +265,22 @@ TEST_CASE("wrong_values_are_mistakes", "[quest]") {
 		{"walk = { at = { 1, 1, 7 } }, otherwise = {}", "needs \"says\" or \"teleport\""},
 		{"walk = { at = { 1, 1, 7 } }, says = { 'a' }", "must be a text"},
 		{"colour = 1", "a step needs one of"},
+		{"walk = { at = { 1, 1, 7 } }, gives_outfit = 5", "\"gives_outfit\" must be a table, not a number"},
+		{"walk = { at = { 1, 1, 7 } }, gives_outfit = {}", "\"looks\" is missing"},
+		{"walk = { at = { 1, 1, 7 } }, gives_outfit = { looks = 5 }", "\"looks\" must be a list, not a number"},
+		{"walk = { at = { 1, 1, 7 } }, gives_outfit = { looks = {} }", "\"looks\" needs one or two outfits"},
+		{"walk = { at = { 1, 1, 7 } }, gives_outfit = { looks = { 1, 2, 3 } }", "\"looks\" needs one or two outfits"},
+		{"walk = { at = { 1, 1, 7 } }, gives_outfit = { looks = { 0 } }", "\"looks\" must be 1 to 65535, not 0"},
+		{"walk = { at = { 1, 1, 7 } }, gives_outfit = { looks = { 65536 } }", "\"looks\" must be 1 to 65535, not 65536"},
+		{"walk = { at = { 1, 1, 7 } }, gives_outfit = { looks = { 1 }, addon = 3 }", "\"addon\" must be 1 to 2, not 3"},
+		{"walk = { at = { 1, 1, 7 } }, gives_outfit = { looks = { 1 }, addon = 0 }", "\"addon\" must be 1 to 2, not 0"},
+		{"walk = { at = { 1, 1, 7 } }, gives_outfit = { looks = { 1 }, male = 1 }", "there is no field \"male\" here"},
+		{"walk = { at = { 1, 1, 7 } }, adds = { a = 0 }", "\"a\" must be 1 to 2147483647, not 0"},
+		{"walk = { at = { 1, 1, 7 } }, adds = { a = 2147483648 }", "\"a\" must be 1 to 2147483647, not 2147483648"},
+		{"walk = { at = { 1, 1, 7 } }, adds = { z = 1 }", "\"z\" is neither in \"numbers\" nor in \"uses\""},
+		{"walk = { at = { 1, 1, 7 } }, adds = 1", "\"adds\" must be a table, not a number"},
+		{"script = 'a.lua', gives_outfit = { looks = { 1 } }", "there is no field \"gives_outfit\" here"},
+		{"script = 'a.lua', adds = { a = 1 }", "there is no field \"adds\" here"},
 	};
 	for (const auto& [step, part] : steps) {
 		INFO(step);
@@ -268,7 +301,10 @@ TEST_CASE("unfilled_fields_have_a_name", "[quest]") {
 		{"walk = { at = { 1, 1, 7 } }, otherwise = { says = 'a', teleport = { 0, 1, 7 } }", {"otherwise.teleport"}},
 		{"walk = { at = { 1, 1, 7 } }, otherwise = ' '", {"otherwise"}},
 		{"walk = { at = { 1, 1, 7 } }, otherwise = { says = ' ', teleport = { 1, 1, 7 } }", {"otherwise"}},
+		{"walk = { at = { 1, 1, 7 } }, gives_outfit = { looks = {} }", {"looks"}},
+		{"walk = { at = { 1, 1, 7 } }, gives_outfit = {}", {"looks"}},
 		// Filled in, but wrong.
+		{"walk = { at = { 1, 1, 7 } }, gives_outfit = { looks = { 1, 2, 3 } }", {""}},
 		{"npc = 5, answers = {}", {""}},
 		{"npc = 'X', answers = { { words = 'a', gives = { { id = 70000 } }, sets = { a = -1 } } }", {"", ""}},
 	};

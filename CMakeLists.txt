@@ -408,6 +408,7 @@ set(RME_QUEST_SOURCES
 	source/quest/npc_answer.cpp
 	source/quest/npc_dialogue.cpp
 	source/quest/npc_links.cpp
+	source/quest/quest_alike.cpp
 	source/quest/quest_checks.cpp
 	source/quest/quest_draft.cpp
 	source/quest/quest_draft_checks.cpp
@@ -434,8 +435,11 @@ set(RME_QUEST_SOURCES
 	source/quest/script_log_words.cpp
 	source/quest/script_logs.cpp
 	source/quest/server_files.cpp
+	source/quest/server_lists.cpp
+	source/quest/server_outfits.cpp
 	source/quest/whole_file.cpp
 	source/quest/worn_items.cpp
+	source/ext/pugixml.cpp
 	source/io/tfs_rust_data.cpp
 	source/item_definitions/formats/ron/ron_item_catalog.cpp
 )
@@ -471,6 +475,7 @@ rme_add_quest_test(test_quest_values)
 rme_add_quest_test(test_quest_walk)
 rme_add_quest_test(test_quest_words)
 rme_add_quest_test(test_script_logs)
+rme_add_quest_test(test_server_outfits)
 rme_add_quest_test(test_worn_items)
 foreach(target test_npc_dialogue test_quest_scripts)
 	add_test(NAME ${target}_real COMMAND ${target} "[real]")

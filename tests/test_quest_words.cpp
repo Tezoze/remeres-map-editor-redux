@@ -473,6 +473,42 @@ TEST_CASE("describes_a_step_of_a_file", "[words]") {
 	CHECK(describe(walked, 40, walked.step("Walk")).lines.front() == "walk to 5, 5, 7");
 }
 
+TEST_CASE("describes_counting_and_outfits", "[words]") {
+	const auto sample_of = [] {
+		return withFile(questFile(
+			talkStep(
+				"Ask",
+				"{ words = \"a\", adds = { a = 1, b = 25 }, sets = { c = 3 }, gives_experience = 40, gives_outfit = { looks = { 251, 252 } "
+				"} },"
+				"{ words = \"b\", gives_outfit = { looks = { 136, 128 }, addon = 1 } }"
+			)
+			+ useStep("Dig", "adds = { a = 2 }, gives_outfit = { looks = { 128 }, addon = 2 }")
+		));
+	};
+	Sample sample = sample_of();
+	sample.server.outfits(
+		"<outfits>"
+		"<outfit type=\"0\" looktype=\"136\" name=\"Citizen\" /><outfit type=\"1\" looktype=\"128\" name=\"Citizen\" />"
+		"<outfit type=\"1\" looktype=\"251\" name=\"Norseman\" /><outfit type=\"0\" looktype=\"252\" name=\"Norsewoman\" />"
+		"</outfits>"
+	);
+	const Walked walked(sample, 40);
+	const StepText counts = describe(walked, 40, walked.step("Ask"));
+	CHECK(says(counts, "adds 1 to 40"));
+	CHECK(says(counts, "adds 25 to 41"));
+	CHECK(says(counts, "sets 42 to 3"));
+	CHECK(says(counts, "gives the outfit Norseman / Norsewoman"));
+	CHECK_FALSE(std::ranges::any_of(counts.lines, [](const std::string& line) { return line.contains("changes"); }));
+	CHECK(says(describe(walked, 40, walked.step("Ask", 1)), "gives the first addon of Citizen"));
+	const StepText dig = describe(walked, 40, walked.step("Dig"));
+	CHECK(says(dig, "adds 2 to 40"));
+	CHECK(says(dig, "gives the second addon of Citizen"));
+
+	// Without the list only the numbers are known.
+	const Walked unknown(sample_of(), 40);
+	CHECK(says(describe(unknown, 40, unknown.step("Ask")), "gives the outfit 251 / 252"));
+}
+
 TEST_CASE("search_finds_npc_and_step", "[words]") {
 	const Walked walked(
 		withFile(questFile(talkStep("Ask Him", "{ words = \"a\", sets = { a = 1 } }") + useStep("Dig Here", "sets = { a = 2 }"))),

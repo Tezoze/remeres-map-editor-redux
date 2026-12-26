@@ -7,7 +7,7 @@
 
 #include "quest/npc_dialogue.h"
 #include "quest/quest_file.h"
-#include "quest/worn_items.h"
+#include "quest/server_lists.h"
 
 #include <cstdint>
 #include <stop_token>
@@ -26,6 +26,8 @@ namespace rme::quest {
 		/// The name of the step, or empty.
 		std::string step;
 		std::string text;
+		/// As ReadError::field.
+		std::string field;
 		/// Nothing looks wrong, but something could not be read.
 		bool unread = false;
 	};
@@ -50,7 +52,7 @@ namespace rme::quest {
 	[[nodiscard]] NpcSet FirstRules(const NpcSet& npcs);
 
 	[[nodiscard]] QuestFileSet
-	ReadQuestFiles(const ServerFiles& files, const ReadFile& read, const NpcSet& npcs, const ServerItems& items, std::stop_token stop);
+	ReadQuestFiles(const ServerFiles& files, const ReadFile& read, const NpcSet& npcs, const ServerLists& lists, std::stop_token stop);
 
 } // namespace rme::quest
 

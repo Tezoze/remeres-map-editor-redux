@@ -165,6 +165,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_answer.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_dialogue.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_links.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_alike.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_checks.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_draft.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_draft_checks.h
@@ -195,6 +196,8 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/quest/script_logs.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/server_files.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/whole_file.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/server_lists.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/server_outfits.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/worn_items.h
     ${CMAKE_CURRENT_LIST_DIR}/io/xml_file_loader.h
     ${CMAKE_CURRENT_LIST_DIR}/io/otbm/item_serialization_otbm.h
@@ -768,6 +771,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_answer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_dialogue.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_links.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/quest_alike.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_checks.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_draft.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_draft_checks.cpp
@@ -797,6 +801,8 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/quest/script_logs.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/server_files.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/whole_file.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/server_lists.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/server_outfits.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/worn_items.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/xml_file_loader.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/otbm/item_serialization_otbm.cpp

@@ -43,21 +43,26 @@ namespace rme::quest {
 
 		/// Calls `visit` for every use of a quest number, with the step or nullptr for the log.
 		void visitNumbers(QuestFile& quest, const std::function<void(uint32_t& number, const QuestStep* step)>& visit) {
-			const auto visit_all = [&](auto& needs, auto& sets, const QuestStep& step) {
+			const auto visit_values = [&](std::vector<QuestNumberValue>& values, const QuestStep& step) {
+				for (QuestNumberValue& value : values) {
+					visit(value.first, &step);
+				}
+			};
+			const auto visit_all = [&](std::vector<QuestNeed>& needs, std::vector<QuestNumberValue>& sets, const QuestStep& step) {
 				for (QuestNeed& need : needs) {
 					visit(need.number, &step);
 				}
-				for (QuestNumberValue& set : sets) {
-					visit(set.first, &step);
-				}
+				visit_values(sets, step);
 			};
 			for (QuestStep& step : quest.steps) {
 				if (auto* talk = std::get_if<QuestTalk>(&step.what)) {
 					for (QuestAnswer& answer : talk->answers) {
 						visit_all(answer.asks.needs, answer.does.sets, step);
+						visit_values(answer.does.adds, step);
 					}
 				} else if (auto* place = std::get_if<PlaceStep>(&step.what)) {
 					visit_all(place->asks.needs, place->does.sets, step);
+					visit_values(place->does.adds, step);
 					if (place->once) {
 						visit(*place->once, &step);
 					}

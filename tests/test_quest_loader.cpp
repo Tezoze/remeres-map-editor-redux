@@ -294,7 +294,7 @@ TEST_CASE("items_of_the_chosen_version", "[loader]") {
 	loader.read(folder.source(860), {});
 	REQUIRE(waitFor(loader));
 	REQUIRE(loader.book());
-	CHECK(loader.book()->items.items.size() == 2);
+	CHECK(loader.book()->lists.items.items.size() == 2);
 	CHECK(loader.book()->quest_files.quests.size() == 1);
 
 	loader.read(folder.source(772), {});
@@ -320,11 +320,11 @@ TEST_CASE("items_are_read_again", "[loader]") {
 	loader.rebuild({});
 	REQUIRE(waitFor(loader));
 	REQUIRE(loader.book());
-	CHECK(loader.book()->items.items.size() == 1);
+	CHECK(loader.book()->lists.items.items.size() == 1);
 	loader.readAgain({});
 	REQUIRE(waitFor(loader));
 	REQUIRE(loader.book());
-	CHECK(loader.book()->items.items.size() == 2);
+	CHECK(loader.book()->lists.items.items.size() == 2);
 	CHECK(loader.book()->quest_files.quests.size() == 1);
 }
 
@@ -337,7 +337,7 @@ TEST_CASE("unread_item_files_leave_the_quest_and_say_so", "[loader]") {
 		loader.read(folder.source(860), {});
 		REQUIRE(waitFor(loader));
 		REQUIRE(loader.book());
-		CHECK_FALSE(loader.book()->items.isKnown());
+		CHECK_FALSE(loader.book()->lists.items.isKnown());
 		CHECK(loader.book()->quest_files.quests.size() == 1);
 		std::string text;
 		for (const Finding& finding : loader.findings()) {
@@ -351,4 +351,31 @@ TEST_CASE("unread_item_files_leave_the_quest_and_say_so", "[loader]") {
 	folder.file("items/items.ron", BASE_ITEMS);
 	folder.file("versions/860/item_changes.ron", "ItemChanges(added: [");
 	CHECK(finding_after_reading().starts_with("worn items were not checked: item_changes.ron: "));
+}
+
+TEST_CASE("outfits_are_read_again", "[loader]") {
+	const DataFolder folder;
+	folder.npc("Kevin", TWO_QUESTS);
+	folder.file(
+		"quests/q.lua",
+		"return { name = 'Q', numbers = { a = 60 }, steps = { { name = 'S', npc = 'Kevin', "
+		"answers = { { words = 'q', sets = { a = 1 }, gives_outfit = { looks = { 7 } } } } } } }"
+	);
+	QuestLoader loader([] {});
+	loader.read(folder.source(860), {});
+	REQUIRE(waitFor(loader));
+	REQUIRE(loader.book());
+	CHECK_FALSE(loader.book()->lists.outfits.isKnown());
+	CHECK(loader.book()->quest_files.quests.size() == 1);
+	CHECK(std::ranges::any_of(loader.findings(), [](const Finding& finding) {
+		return finding.text.starts_with("outfits were not checked: ");
+	}));
+
+	folder.file("XML/outfits.xml", "<outfits><outfit type=\"1\" looktype=\"8\" name=\"Eight\" /></outfits>");
+	loader.readAgain({});
+	REQUIRE(waitFor(loader));
+	REQUIRE(loader.book());
+	CHECK(loader.book()->lists.outfits.outfits.size() == 1);
+	REQUIRE(loader.book()->quest_files.problems.size() == 1);
+	CHECK(loader.book()->quest_files.problems[0].error.message.contains("there is no outfit 7"));
 }

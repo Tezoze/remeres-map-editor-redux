@@ -6,7 +6,7 @@
 #include "quest/quest_graph.h"
 #include "quest/quest_talk.h"
 #include "quest/script_logs.h"
-#include "quest/worn_items.h"
+#include "quest/server_lists.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -70,14 +70,22 @@ namespace rme::quest::samples {
 		/// The text of an items.ron. Without it nothing is known about items.
 		Server& items(std::string text) {
 			texts_["items.ron"] = std::move(text);
-			items_ = ReadItemList(std::vector<std::filesystem::path>{"items.ron"}, reader());
-			INFO(items_.error);
-			REQUIRE(items_.isKnown());
+			lists_.items = ReadItemList(std::vector<std::filesystem::path>{"items.ron"}, reader());
+			INFO(lists_.items.error);
+			REQUIRE(lists_.items.isKnown());
 			return *this;
 		}
 
-		[[nodiscard]] const ServerItems& items() const {
-			return items_;
+		/// The text of an outfits.xml. Without it nothing is known about outfits.
+		Server& outfits(const std::string& text) {
+			lists_.outfits = ReadOutfitList(text);
+			INFO(lists_.outfits.error);
+			REQUIRE(lists_.outfits.isKnown());
+			return *this;
+		}
+
+		[[nodiscard]] const ServerLists& lists() const {
+			return lists_;
 		}
 		[[nodiscard]] const ServerFiles& files() const {
 			return files_;
@@ -104,14 +112,14 @@ namespace rme::quest::samples {
 		}
 		/// Their mistakes are part of the set.
 		[[nodiscard]] QuestFileSet questFiles() const {
-			return ReadQuestFiles(files_, reader(), ReadNpcs(files_, reader(), {}), items_, {});
+			return ReadQuestFiles(files_, reader(), ReadNpcs(files_, reader(), {}), lists_, {});
 		}
 		[[nodiscard]] std::string cut(const ServerFile& file, const SourcePlace& place) const {
 			return texts_.at(file.path.string()).substr(place.begin, place.end - place.begin);
 		}
 
 	private:
-		ServerItems items_;
+		ServerLists lists_;
 		ServerFiles files_;
 		std::map<std::string, std::string> texts_;
 	};
@@ -229,7 +237,7 @@ namespace rme::quest::samples {
 			JoinTalks(npcs, quest_files);
 			QuestBook made = BuildQuestBook(std::move(npcs), server.scripts(), std::move(quest_files), places, corrections);
 			made.script_logs = ReadScriptLogs(server.files(), server.reader(), {});
-			made.items = server.items();
+			made.lists = server.lists();
 			return made;
 		}
 	};

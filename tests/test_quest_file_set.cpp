@@ -333,3 +333,123 @@ TEST_CASE("notes_do_not_stop_a_quest", "[quest]") {
 		CHECK(notesOf(scripted, text).empty());
 	}
 }
+
+TEST_CASE("mistakes_of_counting", "[quest]") {
+	struct Case {
+		std::string text;
+		std::string part;
+	};
+	const std::string chest = "chest = { item = 5, at = { 1, 1, 7 } }, once = \"a\", ";
+	const std::vector<Case> cases{
+		{withAnswer("adds = { c = 1 }"), "step \"One\": \"c\" is only in \"uses\" and cannot be set"},
+		{withAnswer("sets = { a = 1 }, adds = { a = 1 }"), "step \"One\": \"a\" is in \"sets\" and in \"adds\""},
+		{withStep(chest + "adds = { a = 1 }"), "step \"One\": \"a\" is in \"once\" and in \"adds\""},
+	};
+	for (const auto& [text, part] : cases) {
+		INFO(text);
+		const QuestFileSet set = withKevin().quest("key.lua", text).questFiles();
+		REQUIRE(set.problems.size() == 1);
+		CHECK_THAT(set.problems[0].error.message, ContainsSubstring(part));
+		CHECK(set.problems[0].error.field == "adds");
+		CHECK(set.problems[0].error.line == 4);
+	}
+	for (const std::string& fine : {withAnswer("sets = { b = 1 }, adds = { a = 1 }"), withStep(chest + "adds = { b = 1 }")}) {
+		INFO(fine);
+		CHECK(withKevin().quest("key.lua", fine).questFiles().problems.empty());
+	}
+}
+
+TEST_CASE("counting_for_ever", "[quest]") {
+	const auto counts = [](const std::string& text) {
+		INFO(text);
+		const std::vector<QuestFileNote> notes = notesOf(withKevin(), text);
+		if (notes.empty()) {
+			return false;
+		}
+		REQUIRE(notes.size() == 1);
+		CHECK(notes[0].text == "nothing stops this from counting");
+		CHECK(notes[0].field == "adds");
+		CHECK(notes[0].line == 4);
+		CHECK(notes[0].step == "One");
+		return true;
+	};
+	const std::string use = "use = { on = 5, at = { 1, 1, 7 } }, ";
+	for (const auto& step :
+		 {+[](const std::string& fields) { return withAnswer(fields); },
+		  +[](const std::string& fields) { return withStep("use = { on = 5, at = { 1, 1, 7 } }, " + fields); }}) {
+		CHECK(counts(step("adds = { a = 1 }")));
+		CHECK(counts(step("needs = { a = { min = 1 } }, adds = { a = 1 }")));
+		CHECK(counts(step("needs = { a = { max = 2147483647 } }, adds = { a = 1 }")));
+		CHECK(counts(step("needs = { b = { max = 5 } }, adds = { a = 1 }")));
+		CHECK(counts(step("needs = { b = 1 }, sets = { b = 1 }, adds = { a = 1 }")));
+		CHECK_FALSE(counts(step("needs = { a = { max = 5 } }, adds = { a = 1 }")));
+		CHECK_FALSE(counts(step("needs = { a = 3 }, adds = { a = 1 }")));
+		CHECK_FALSE(counts(step("needs = { b = 0 }, sets = { b = 1 }, adds = { a = 1 }")));
+		CHECK_FALSE(counts(step("takes = { { id = 7 } }, adds = { a = 1 }")));
+		CHECK_FALSE(counts(step("takes_money = 1, adds = { a = 1 }")));
+	}
+	CHECK_FALSE(counts(withStep("chest = { item = 5, at = { 1, 1, 7 } }, once = \"a\", adds = { b = 1 }")));
+	// Money again and again until the counter is full.
+	CHECK_FALSE(counts(withStep(use + "needs = { a = { max = 5 } }, gives_money = 1, adds = { a = 1 }")));
+
+	const auto asked_by = [](const std::string& askers) {
+		return withStep(
+			"npc = \"Kevin\", answers = { " + askers + " { words = \"yes\", after = \"q\", sets = { b = 1 }, adds = { a = 1 } } }"
+		);
+	};
+	const std::string ends = "{ words = \"x\", needs = { b = 0 }, asks = \"q\" },";
+	const std::string goes_on = "{ words = \"y\", asks = \"q\" },";
+	CHECK_FALSE(counts(asked_by(ends)));
+	CHECK(counts(asked_by(goes_on)));
+	CHECK(counts(asked_by(ends + goes_on)));
+}
+
+TEST_CASE("repeated_steps_with_outfit_or_counter", "[quest]") {
+	const std::string use = "use = { on = 5, at = { 1, 1, 7 } }, ";
+	CHECK(notesOf(withKevin(), withStep(use + "gives_outfit = { looks = { 1 } }")).empty());
+	const std::vector<QuestFileNote> both = notesOf(withKevin(), withStep(use + "gives_money = 1, adds = { a = 1 }"));
+	REQUIRE(both.size() == 2);
+	CHECK(both[0].text == "players can repeat this step and get its things every time");
+	CHECK(both[1].text == "nothing stops this from counting");
+}
+
+TEST_CASE("log_says_nothing_about_counted_values", "[quest]") {
+	const std::string text = quest(
+		NUMBERS
+		+ "steps = { { name = \"One\", npc = \"Kevin\", answers = { { words = \"x\", needs = { a = { max = 3 } }, adds = { a = 1 } } } } "
+		  "},\n"
+		  "log = { starts = { a = 1 }, missions = { { name = \"M\", number = \"a\", texts = { [1] = \"t\", [4] = \"u\" } } } }"
+	);
+	CHECK(notesOf(withKevin(), text).empty());
+}
+
+TEST_CASE("outfits_are_compared_with_the_list", "[quest]") {
+	const std::string xml = "<outfits><outfit type=\"1\" looktype=\"289\" name=\"Hunter\" /><outfit type=\"0\" looktype=\"288\" "
+							"name=\"Hunter\" /></outfits>";
+	const auto with_looks = [](const std::string& looks) {
+		return std::vector{
+			withAnswer("\ngives_outfit = { looks = { " + looks + " } }"),
+			withStep("use = { on = 5, at = { 1, 1, 7 } },\ngives_outfit = { looks = { " + looks + " } }")
+		};
+	};
+	for (const std::string& text : with_looks("999")) {
+		INFO(text);
+		const QuestFileSet set = withKevin().outfits(xml).quest("key.lua", text).questFiles();
+		REQUIRE(set.problems.size() == 1);
+		CHECK_THAT(set.problems[0].error.message, ContainsSubstring("step \"One\": there is no outfit 999"));
+		CHECK(set.problems[0].error.line == 5);
+		CHECK(set.problems[0].error.field == "gives_outfit");
+		CHECK(withKevin().quest("key.lua", text).questFiles().problems.empty());
+	}
+	for (const std::string& text : with_looks("289")) {
+		INFO(text);
+		const std::vector<QuestFileNote> notes = notesOf(withKevin().outfits(xml), text);
+		REQUIRE(notes.size() == 1);
+		CHECK(notes[0].text == "only one sex gets the outfit 289 (Hunter), the other one is 288");
+		CHECK(notes[0].line == 5);
+		CHECK(notes[0].field == "gives_outfit");
+	}
+	for (const std::string& text : with_looks("289, 288")) {
+		CHECK(notesOf(withKevin().outfits(xml), text).empty());
+	}
+}

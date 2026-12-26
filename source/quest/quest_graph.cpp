@@ -271,6 +271,7 @@ namespace rme::quest {
 					.needs_items = std::move(facts.needs_items),
 					.lacks_items = std::move(facts.lacks_items),
 					.sets = std::move(facts.sets),
+					.adds = {},
 					.gives = std::move(facts.gives),
 					.takes = std::move(facts.takes),
 					.places = {},
@@ -397,6 +398,7 @@ namespace rme::quest {
 					candidate.file = at.quest;
 					candidate.step.title = step.name;
 					candidate.step.counts_always = true;
+					candidate.step.adds = talk.answers[answer].does.adds;
 					candidate.uses.insert_range(asked);
 					if (const auto item = LostItem(book_.quest_files.quests[at.quest], {.at = at, .answer = answer})) {
 						candidate.step.lacks_items.push_back(*item);

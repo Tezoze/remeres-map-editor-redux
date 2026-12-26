@@ -658,7 +658,7 @@ namespace rme::quest {
 				return {
 					.file = textOf(&file, "script").value_or(""),
 					.needs = readNeeds(fields.take("needs")),
-					.sets = readSets(fields.take("sets")),
+					.sets = readValues(fields.take("sets"), "sets", 0),
 				};
 			}
 
@@ -773,7 +773,9 @@ namespace rme::quest {
 				does.gives = readItems(fields.take("gives"), "gives", 0);
 				does.gives_money = numberOf(fields.take("gives_money"), "gives_money", 1, LARGEST_VALUE).value_or(0);
 				does.gives_experience = numberOf(fields.take("gives_experience"), "gives_experience", 1, LARGEST_VALUE).value_or(0);
-				does.sets = readSets(fields.take("sets"));
+				does.gives_outfit = readOutfit(fields.take("gives_outfit"));
+				does.sets = readValues(fields.take("sets"), "sets", 0);
+				does.adds = readValues(fields.take("adds"), "adds", 1);
 				does.effect = numberOf(fields.take("effect"), "effect", 1, std::numeric_limits<uint8_t>::max());
 				does.teleport = placeOf(fields.take("teleport"), "teleport", "teleport");
 				return does;
@@ -813,17 +815,41 @@ namespace rme::quest {
 				}
 			}
 
-			std::vector<QuestNumberValue> readSets(const LuaValue* value) {
-				std::vector<QuestNumberValue> sets;
-				const auto fields = value ? fieldsOf(*value, "sets") : std::nullopt;
+			/// Quest numbers, each with a value of at least `least`.
+			std::vector<QuestNumberValue> readValues(const LuaValue* value, std::string_view field, int64_t least) {
+				std::vector<QuestNumberValue> values;
+				const auto fields = value ? fieldsOf(*value, field) : std::nullopt;
 				for (const auto& [name, wanted] : fields ? fields->left : std::vector<NamedFields::Field>()) {
 					const auto number = knownNumber(name, wanted->place.line);
-					const auto to = numberOf(wanted, name, 0, LARGEST_VALUE);
-					if (number && to) {
-						sets.emplace_back(*number, *to);
+					const auto amount = numberOf(wanted, name, least, LARGEST_VALUE);
+					if (number && amount) {
+						values.emplace_back(*number, *amount);
 					}
 				}
-				return sets;
+				return values;
+			}
+
+			std::optional<QuestOutfit> readOutfit(const LuaValue* value) {
+				auto fields = value ? fieldsOf(*value, "gives_outfit") : std::nullopt;
+				if (!fields) {
+					return std::nullopt;
+				}
+				QuestOutfit outfit{.line = value->place.line, .looks = {}, .addon = {}};
+				if (const LuaValue* looks = needed(*fields, "looks")) {
+					const std::vector<const LuaValue*> list = listOf(*looks, "looks");
+					const auto* entries = std::get_if<Fields>(&looks->data);
+					if (entries && (list.empty() || list.size() > 2)) {
+						report(looks->place.line, "\"looks\" needs one or two outfits", entries->empty() ? "looks" : "");
+					}
+					for (const LuaValue* look : list) {
+						if (const auto number = numberOf(look, "looks", 1, LARGEST_ID)) {
+							outfit.looks.push_back(static_cast<uint32_t>(*number));
+						}
+					}
+				}
+				outfit.addon = numberOf(fields->take("addon"), "addon", 1, 2);
+				noMore(*fields);
+				return outfit;
 			}
 
 			std::vector<QuestDrop> readDrops(const LuaValue* value) {
@@ -921,6 +947,9 @@ namespace rme::quest {
 			forgetLines(asks.has);
 			forgetLines(does.takes);
 			forgetLines(does.gives);
+			if (does.gives_outfit) {
+				does.gives_outfit->line = 0;
+			}
 			for (QuestDrop& drop : does.drops) {
 				drop.item.line = 0;
 				forgetLines(drop.item.inside);

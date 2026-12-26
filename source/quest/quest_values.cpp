@@ -54,6 +54,8 @@ namespace rme::quest {
 			Values& values = numbers_[number];
 			if (value) {
 				values.known.insert(*value);
+			} else if (std::ranges::contains(one.adds, number, &QuestNumberValue::first)) {
+				values.every = true;
 			} else if (const auto* answer = std::get_if<AnswerRef>(&one.from); answer && computesReadably(book, *answer, number)) {
 				values.every = true;
 			} else {

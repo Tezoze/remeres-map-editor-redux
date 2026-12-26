@@ -391,3 +391,19 @@ TEST_CASE("chest_of_a_file_behind_a_door", "[play]") {
 	make(play, walked.step("Start"));
 	CHECK(possibleSteps(play) == Steps{walked.step("Chest"), walked.step("Door")});
 }
+
+TEST_CASE("counts_while_playing", "[play]") {
+	const Walked walked(withFile(questFile(useStep("Dig", "adds = { a = 1, b = 5 }"))), 40);
+	QuestPlay play(walked.book, walked.quest(40), {});
+	for (int i = 0; i < 3; ++i) {
+		REQUIRE(possibleSteps(play) == Steps{walked.step("Dig")});
+		play.make(0);
+	}
+	CHECK(play.state().numbers == Numbers{{40, 3}, {41, 15}});
+	CHECK(play.undo());
+	CHECK(play.state().numbers == Numbers{{40, 2}, {41, 10}});
+	QuestPlay full(walked.book, walked.quest(40), {.numbers = {{40, INT32_MAX}, {41, INT32_MAX - 2}}, .facts = {}});
+	REQUIRE_FALSE(full.possible().empty());
+	full.make(0);
+	CHECK(full.state().numbers == Numbers{{41, INT32_MAX}});
+}

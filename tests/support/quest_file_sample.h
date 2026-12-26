@@ -9,7 +9,7 @@ namespace rme::quest::samples {
 	inline const std::string EVERYTHING = R"(-- a comment
 return {
 	name = "The lost key",
-	numbers = { key = 50001, chest = 50002 },
+	numbers = { key = 50001, chest = 50002, count = 50003 },
 	uses = { other = 7 },
 	steps = {
 		{
@@ -32,9 +32,11 @@ return {
 					},
 					gives_money = 30,
 					gives_experience = 40,
+					gives_outfit = { looks = { 251, 252 }, addon = 1 },
 					says = { "One.", "Two." },
 					effect = 15,
 					sets = { key = 1, chest = 0 },
+					adds = { count = 1 },
 					asks = "key found",
 				},
 				{ words = "yes$", says = "Bye.", ends = true, teleport = { 10, 20, 7 } },
@@ -46,16 +48,20 @@ return {
 			needs = { key = 0 },
 			wears = { { id = 103 } },
 			gives_experience = 60,
+			gives_outfit = { looks = { 128 } },
 			drops = { { id = 3004, at = { 102, 100, 7 } } },
 			says = "Something falls.",
 			otherwise = "Nothing.",
+			adds = { count = 2 },
 		},
-		{ name = "Chest", chest = { item = 2472, at = { 100, 101, 7 } }, once = "chest", gives_money = 50 },
-		{ name = "Door", door = { item = 1642, at = { 99, 100, 7 } } },
+		{ name = "Chest", chest = { item = 2472, at = { 100, 101, 7 } }, once = "chest", gives_money = 50, gives_outfit = { looks = { 289 } }, adds = { count = 3 } },
+		{ name = "Door", door = { item = 1642, at = { 99, 100, 7 } }, gives_outfit = { looks = { 288 }, addon = 2 }, adds = { count = 4 } },
 		{
 			name = "Barrier",
 			walk = { at = { 98, 100, 0 } },
 			teleport = { 110, 100, 7 },
+			gives_outfit = { looks = { 130 } },
+			adds = { count = 5 },
 			otherwise = { says = "No.", teleport = { 99, 101, 7 } },
 		},
 		{ name = "Script", script = "scripts/rake.lua", needs = { other = 1 }, sets = { key = 2 } },

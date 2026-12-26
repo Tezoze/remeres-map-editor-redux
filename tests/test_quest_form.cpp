@@ -82,6 +82,9 @@ namespace {
 		if (std::holds_alternative<std::vector<QuestNumberValue>>(field.value)) {
 			return std::vector<QuestNumberValue>{{50002, 6}};
 		}
+		if (std::holds_alternative<std::optional<QuestOutfit>>(field.value)) {
+			return std::optional(QuestOutfit{.line = 0, .looks = {7, 8}, .addon = 2});
+		}
 		QuestItem item;
 		item.id = 556;
 		item.count = 3;
@@ -97,8 +100,23 @@ namespace {
 } // namespace
 
 TEST_CASE("each_kind_has_its_fields", "[quest]") {
-	const std::set<FieldId>
-		common{Needs, Level, Premium, Has, Wears, Takes, TakesMoney, Gives, GivesMoney, GivesExperience, Says, Effect, Sets};
+	const std::set<FieldId> common{
+		Needs,
+		Level,
+		Premium,
+		Has,
+		Wears,
+		Takes,
+		TakesMoney,
+		Gives,
+		GivesMoney,
+		GivesExperience,
+		GivesOutfit,
+		Says,
+		Effect,
+		Sets,
+		Adds
+	};
 	const auto with = [&](std::set<FieldId> more) {
 		more.insert(common.begin(), common.end());
 		return more;
@@ -212,7 +230,22 @@ TEST_CASE("next_number_is_not_there_yet", "[quest]") {
 	const std::vector<QuestNumber> numbers{{.name = "a", .number = 5}, {.name = "b", .number = 6}};
 	CHECK(FirstUnused(numbers, std::vector<QuestNeed>()) == 5);
 	CHECK(FirstUnused(numbers, std::vector<QuestNeed>{{.number = 5}}) == 6);
-	CHECK(FirstUnused(numbers, std::vector<QuestNumberValue>{{6, 1}}) == 5);
-	CHECK_FALSE(FirstUnused(numbers, std::vector<QuestNumberValue>{{6, 1}, {5, 1}}));
+	CHECK(FirstUnused(numbers, std::vector<QuestNumberValue>{{6, 1}}, {}) == 5);
+	CHECK_FALSE(FirstUnused(numbers, std::vector<QuestNumberValue>{{6, 1}, {5, 1}}, {}));
+	CHECK(FirstUnused(numbers, std::vector<QuestNumberValue>(), std::vector<uint32_t>{5}) == 6);
+	CHECK_FALSE(FirstUnused(numbers, std::vector<QuestNumberValue>{{6, 1}}, std::vector<uint32_t>{5}));
 	CHECK_FALSE(FirstUnused({}, std::vector<QuestNeed>()));
+}
+
+TEST_CASE("number_is_set_or_counted", "[quest]") {
+	using Numbers = std::vector<uint32_t>;
+	const QuestFile quest = everything();
+	const QuestNode answer{.kind = Kind::Answer, .index = 0, .answer = 0};
+	const QuestNode chest{.kind = Kind::Step, .index = 2};
+	CHECK(NumbersTaken(quest, answer, Sets) == Numbers{50003});
+	CHECK(NumbersTaken(quest, answer, Adds) == Numbers{50001, 50002});
+	CHECK(NumbersTaken(quest, answer, Needs).empty());
+	// The chest sets its own number.
+	CHECK(NumbersTaken(quest, chest, Adds) == Numbers{50002});
+	CHECK(NumbersTaken(quest, {.kind = Kind::Log}, Starts).empty());
 }

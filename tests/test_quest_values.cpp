@@ -106,3 +106,19 @@ TEST_CASE("door_that_never_opens_is_in_the_way", "[values]") {
 	CHECK(steps.size() == 2);
 	CHECK(steps.contains(step(book, 2)));
 }
+
+TEST_CASE("place_that_counts", "[values]") {
+	const QuestBook book
+		= withFile(questFile(useStep("Dig", "adds = { a = 1 }") + useStep("Set", "sets = { b = 1 }", ", tool = 6"))).book();
+	const QuestValues values(book);
+	CHECK(canHold(values, Compare::Equal, 28, 40) == Possible::Yes);
+	CHECK(values.isSet(40));
+	CHECK(canHold(values, Compare::Equal, 28, 41) == Possible::No);
+	const Walked walked(
+		withFile(questFile(
+			useStep("Dig", "needs = { a = { max = 27 } }, adds = { a = 1 }") + useStep("End", "needs = { a = 28 }, sets = { b = 1 }")
+		)),
+		40
+	);
+	CHECK(StepsOutOfReach(walked.book, walked.quest(40)).empty());
+}

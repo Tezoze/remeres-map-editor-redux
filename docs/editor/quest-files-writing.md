@@ -12,7 +12,7 @@ The quest window edits [quest files](quest-files.md) of a TFS-RUST server. Every
 
 ## 2. When to Use It
 Do:
-- Add a new field of the format in this order: `quest_file` (read), `quest_file_writer` (write), `tests/support/quest_file_sample.h` (every field), `quest_form` (`FieldId`, `FormOf`, `WithField`). The dialog shows it by itself when its type is one of `FieldValue`. A list of items without counts is `std::vector<ItemId>`, one with counts `std::vector<QuestItem>`.
+- Add a new field of the format in this order: `quest_file` (read), `quest_file_writer` (write), `tests/support/quest_file_sample.h` (every field), `quest_form` (`FieldId`, `FormOf`, `WithField`). The dialog shows it by itself when its type is one of `FieldValue`. A list of items without counts is `std::vector<ItemId>`, one with counts `std::vector<QuestItem>`. An outfit is `std::optional<QuestOutfit>`; what its lists offer comes from `server_outfits.h`, through `FieldContext::outfits`.
 - Give a new field that must be filled in its words in `nameOfUnfilled` (`quest_draft_checks.cpp`), and let the reader set `ReadError::unfilled` for it. Otherwise the edit window shows the words of the reader, which speak of Lua.
 - When a check in `quest_file_set` only knows the line of a whole step or answer, name the field in its report (`ReadError::field`). Otherwise the edit window shows the part but no red frame.
 - Begin a new row of items with `addItemAdder`: it asks for the item first, so the quest never has an empty one.
@@ -35,10 +35,11 @@ if (std::ranges::none_of(messages, &DraftMessage::stops) && opened->store.save(d
 ## 4. Invariants & Pitfalls
 - Comments are kept at the top of the file, and before or right behind the opening brace of a step, an answer or a mission; they move with it. A comment anywhere else, or something that would read differently, locks the file.
 - A quest that the server would leave out, or that pushes out another one, is not saved. Notes do not stop saving. "Save" checks again and never trusts an older result.
-- A draft is checked for the version of the window only. Of what needs the items of the server only `wears` is checked; the rest stays with its `--check-data`; places are compared with the map after saving, in the findings.
+- A draft is checked for the version of the window only. Of what needs the lists of the server only `wears` and `gives_outfit` are checked; the rest stays with its `--check-data`; places are compared with the map after saving, in the findings.
 - `DraftSource` is a copy, so reading again or choosing another quest does not touch an open dialog.
 - `ReadError::message` has the words of the server and stays so for the findings. Never put a name that the user gave to a number into `unfilled`.
-- Only a mistake that stops saving has a `DraftMessage::field` to mark (`QuestFieldEditor::SetWrong`). A mistake in the numbers of the quest has none, its page is shown.
+- `DraftMessage::field` is where a click on the message leads. Only a mistake that stops saving gets the red frame (`QuestFieldEditor::SetWrong`). A mistake in the numbers of the quest has none, its page is shown.
+- A number is set or counted, not both: a new row of "Sets" or "Counts up" skips what `NumbersTaken` names.
 - `AnswerTitle` only describes. It must not claim which answer the server takes.
 - `FindItemDialog::KeepOnly` limits the picker. For `wears` it offers what can be worn at all; what does not go together is a mistake afterwards.
 - After a form is made again, something must have the focus (`setCursor`), or the window gets no keys.

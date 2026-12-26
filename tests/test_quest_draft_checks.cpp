@@ -43,10 +43,10 @@ namespace {
 
 	DraftSource sourceOf(const Server& server) {
 		NpcSet npcs = ReadNpcs(server.files(), server.reader(), {});
-		QuestFileSet quests = ReadQuestFiles(server.files(), server.reader(), npcs, server.items(), {});
+		QuestFileSet quests = ReadQuestFiles(server.files(), server.reader(), npcs, server.lists(), {});
 		JoinTalks(npcs, quests);
 		QuestBook book = BuildQuestBook(std::move(npcs), server.scripts(), std::move(quests), {}, {});
-		book.items = server.items();
+		book.lists = server.lists();
 		DraftSource source = MakeDraftSource("/no/such/folder", server.files(), book, server.reader());
 		source.all_quests = server.files().quests;
 		source.all_script_logs = server.files().script_logs;
@@ -325,6 +325,8 @@ TEST_CASE("unfilled_fields_lead_to_their_part", "[quest]") {
 	CHECK(messages_with(FieldId::Words, std::vector<std::string>{""}) == missing("what the player says", FieldId::Words));
 	CHECK(messages_with(FieldId::Has, std::vector<QuestItem>(2)) == missing("the item in an empty row", FieldId::Has));
 
+	CHECK(messages_with(FieldId::GivesOutfit, std::optional(QuestOutfit())) == missing("the outfit", FieldId::GivesOutfit));
+
 	// Filled in, but wrong: the words of the reader.
 	const auto wrong = messages_with(FieldId::Wears, std::vector<ItemId>{{70000}});
 	REQUIRE(wrong.size() == 1);
@@ -406,6 +408,49 @@ TEST_CASE("mistakes_know_their_field", "[quest]") {
 	CHECK(with(FieldId::Teleport, std::optional(Position(0, 0, 7))) == Fields{{answer(1), FieldId::Teleport}});
 	// A note is no mistake.
 	CHECK(in_answers("{ words = 'a', asks = 'who' }") == Fields{{answer(0), std::nullopt}});
+}
+
+TEST_CASE("wrong_outfits_and_counts_know_their_field", "[quest]") {
+	Server server;
+	server.npc("X", HELLO_RULE);
+	server.outfits(
+		"<outfits><outfit type=\"0\" looktype=\"136\" name=\"Citizen\" /><outfit type=\"1\" looktype=\"128\" name=\"Citizen\" />"
+		"<outfit type=\"1\" looktype=\"251\" name=\"Norseman\" /></outfits>"
+	);
+	const DraftSource source = sourceOf(server);
+	const QuestNode answer{.kind = Kind::Answer};
+	const QuestFile good = parsed(talk("X", "{ words = 'a', needs = { a = { max = 5 } }, sets = { a = 9 } }"));
+	const uint32_t number = good.numbers[0].number;
+	const auto wrong = [&](FieldId field, const FieldValue& value) {
+		const auto messages = CheckDraft(source, file("q.lua"), WithField(good, answer, field, value));
+		REQUIRE(messages.size() == 1);
+		INFO(messages[0].text);
+		CHECK(messages[0].stops);
+		CHECK(messages[0].at == answer);
+		CHECK(messages[0].field == field);
+	};
+	const auto outfit = [](std::vector<uint32_t> looks, std::optional<int64_t> addon = {}) {
+		return std::optional(QuestOutfit{.line = 0, .looks = std::move(looks), .addon = addon});
+	};
+	CHECK(CheckDraft(source, file("q.lua"), WithField(good, answer, FieldId::GivesOutfit, outfit({128, 136}, 1))).empty());
+	wrong(FieldId::Adds, std::vector<QuestNumberValue>{{number, 1}});
+	wrong(FieldId::Adds, std::vector<QuestNumberValue>{{number, 0}});
+	wrong(FieldId::GivesOutfit, outfit({999}));
+	wrong(FieldId::GivesOutfit, outfit({128, 251}));
+	wrong(FieldId::GivesOutfit, outfit({128, 136}, 3));
+	wrong(FieldId::GivesOutfit, outfit({128, 136, 251}));
+
+	// A warning leads to its field too, and does not stop saving.
+	const auto warned = [&](const QuestFile& quest, FieldId field) {
+		const auto messages = CheckDraft(source, file("q.lua"), quest);
+		REQUIRE(messages.size() == 1);
+		INFO(messages[0].text);
+		CHECK_FALSE(messages[0].stops);
+		CHECK(messages[0].at == answer);
+		CHECK(messages[0].field == field);
+	};
+	warned(WithField(good, answer, FieldId::GivesOutfit, outfit({128})), FieldId::GivesOutfit);
+	warned(parsed(talk("X", "{ words = 'a', adds = { a = 1 } }")), FieldId::Adds);
 }
 
 TEST_CASE("mistakes_at_a_place_know_their_field", "[quest]") {

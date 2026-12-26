@@ -29,6 +29,9 @@ namespace rme::quest {
 	/// The server drops a longer text without a word.
 	inline constexpr size_t LONGEST_SPOKEN_TEXT = 255;
 
+	/// Of a quest number. Counting stops there.
+	inline constexpr int64_t HIGHEST_QUEST_VALUE = INT32_MAX;
+
 	struct QuestItem {
 		uint32_t line = 0;
 		uint32_t id = 0;
@@ -71,14 +74,27 @@ namespace rme::quest {
 		bool operator==(const QuestDrop&) const = default;
 	};
 
+	/// The player gets every outfit in `looks`, whatever their sex.
+	struct QuestOutfit {
+		uint32_t line = 0;
+		/// One or two.
+		std::vector<uint32_t> looks;
+		/// 1 or 2. Without it only the outfit.
+		std::optional<int64_t> addon;
+		bool operator==(const QuestOutfit&) const = default;
+	};
+
 	struct QuestDoes {
 		std::vector<QuestItem> takes;
 		int64_t takes_money = 0;
 		std::vector<QuestItem> gives;
 		int64_t gives_money = 0;
 		int64_t gives_experience = 0;
+		std::optional<QuestOutfit> gives_outfit;
 		std::vector<QuestDrop> drops;
 		std::vector<QuestNumberValue> sets;
+		/// How much a number grows. It stops at INT32_MAX.
+		std::vector<QuestNumberValue> adds;
 		std::vector<std::string> says;
 		std::optional<int64_t> effect;
 		std::optional<Position> teleport;

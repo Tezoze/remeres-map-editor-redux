@@ -315,9 +315,9 @@ namespace rme::quest {
 				return texts;
 			}
 
-			[[nodiscard]] std::vector<std::string> setTexts(const std::vector<QuestNumberValue>& sets) const {
+			[[nodiscard]] std::vector<std::string> valueTexts(const std::vector<QuestNumberValue>& values) const {
 				std::vector<std::string> texts;
-				for (const auto& [number, value] : sets) {
+				for (const auto& [number, value] : values) {
 					if (const auto name = nameOf(number)) {
 						texts.push_back(std::format("{} = {}", key(*name), value));
 					}
@@ -343,6 +343,7 @@ namespace rme::quest {
 				fields.addTable("gives", itemTexts(does.gives));
 				fields.addMoney("gives_money", does.gives_money);
 				fields.addMoney("gives_experience", does.gives_experience);
+				addOutfit(fields, does.gives_outfit);
 				std::vector<std::string> drops;
 				for (const QuestDrop& drop : does.drops) {
 					drops.push_back(itemText(drop.item, drop.at));
@@ -350,7 +351,22 @@ namespace rme::quest {
 				fields.addTable("drops", drops);
 				fields.addTexts("says", does.says);
 				fields.addNumber("effect", does.effect);
-				fields.addTable("sets", setTexts(does.sets));
+				fields.addTable("sets", valueTexts(does.sets));
+				fields.addTable("adds", valueTexts(does.adds));
+			}
+
+			static void addOutfit(Fields& fields, const std::optional<QuestOutfit>& outfit) {
+				if (!outfit) {
+					return;
+				}
+				Fields inner;
+				std::vector<std::string> looks;
+				for (const uint32_t look : outfit->looks) {
+					looks.push_back(std::to_string(look));
+				}
+				inner.add("looks", braced(looks));
+				inner.addNumber("addon", outfit->addon);
+				fields.add("gives_outfit", inner.onOneLine());
 			}
 
 			void writeSteps() {
@@ -451,14 +467,14 @@ namespace rme::quest {
 				Fields fields;
 				fields.addText("script", step.file);
 				fields.addTable("needs", needTexts(step.needs));
-				fields.addTable("sets", setTexts(step.sets));
+				fields.addTable("sets", valueTexts(step.sets));
 				writeFields(fields);
 			}
 
 			void writeLog(const QuestLog& log) {
 				begin({.kind = QuestNode::Kind::Log});
 				block("log", [&] {
-					field("starts", braced(setTexts({log.starts})));
+					field("starts", braced(valueTexts({log.starts})));
 					if (log.missions.empty()) {
 						field("missions", "{}");
 						return;

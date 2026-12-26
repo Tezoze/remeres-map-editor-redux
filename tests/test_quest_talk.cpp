@@ -246,3 +246,29 @@ TEST_CASE("bags_in_bags_have_a_largest_count", "[quest]") {
 		CHECK(all[i].count == MOST_OF_ONE_ITEM);
 	}
 }
+
+TEST_CASE("an_answer_gives_an_outfit_and_counts", "[quest]") {
+	Server server;
+	server.npc("Kevin", HELLO);
+	server.quest(
+		"q.lua",
+		"return { name = \"Q\", numbers = { a = 50, c = 51 }, steps = { { name = \"First\", npc = \"Kevin\", answers = { { words = \"x\", "
+		"gives_experience = 5, gives_outfit = { looks = { 1 } }, says = \"Yes.\", sets = { c = 7 }, adds = { a = 2 } } } } } }"
+	);
+	Talk talk(server);
+	const std::vector<NpcAction>& actions = talk.set.npcs[0].rules[0].actions;
+	std::vector<std::string> names;
+	for (const NpcAction& action : actions) {
+		names.push_back(action.name);
+		CHECK(IsReadable(action));
+	}
+	CHECK(names == std::vector<std::string>{"addExperience", "addOutfit", "say", "setQuestValue", "setQuestValue"});
+	const auto effect = talk.say("x");
+	REQUIRE(effect);
+	CHECK(talk.state.numbers == std::map<uint32_t, int64_t>{{50, 2}, {51, 7}, {60, 0}});
+	talk.say("x");
+	CHECK(talk.state.numbers.at(50) == 4);
+	talk.state.numbers[50] = INT32_MAX - 1;
+	talk.say("x");
+	CHECK(talk.state.numbers.at(50) == INT32_MAX);
+}

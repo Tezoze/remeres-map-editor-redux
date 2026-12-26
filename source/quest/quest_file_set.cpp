@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <format>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -24,6 +25,7 @@ namespace rme::quest {
 		/// The longest name of a player.
 		constexpr size_t LONGEST_NAME = 30;
 		constexpr size_t LONGEST_TIME = std::string_view("12:00 am").size();
+		constexpr const char* COUNTS = "nothing stops this from counting";
 		constexpr std::array<uint32_t, 3> COINS = {3031, 3035, 3043};
 
 		bool isAsciiLetterOrDigit(char c) {
@@ -101,12 +103,51 @@ namespace rme::quest {
 			return known == quest.numbers.end() ? std::string_view() : known->name;
 		}
 
+		/// Things worth coming back for. A second outfit is nothing.
+		bool givesThings(const QuestDoes& does) {
+			return !does.gives.empty() || does.gives_money > 0 || does.gives_experience > 0 || !does.drops.empty();
+		}
+
+		bool takes(const QuestDoes& does) {
+			return !does.takes.empty() || does.takes_money > 0;
+		}
+
+		/// Whether a player for whom `asks` fits comes to an end with `does`: it sets a number to a value that does not fit, or
+		/// counts one that has a highest value.
+		bool ends(const QuestAsks& asks, const QuestDoes& does) {
+			return std::ranges::any_of(asks.needs, [&](const QuestNeed& need) {
+				const bool sets_other = std::ranges::any_of(does.sets, [&](const QuestNumberValue& set) {
+					return set.first == need.number && (set.second < need.min || set.second > need.max);
+				});
+				return sets_other
+					|| (need.max < HIGHEST_QUEST_VALUE && std::ranges::contains(does.adds, need.number, &QuestNumberValue::first));
+			});
+		}
+
+		/// Whether players can have the answer count again and again. What the answers need that ask its question ends it as well,
+		/// when all of them do. `all`: those of the NPC.
+		bool countsForEver(const QuestAnswer& answer, const std::vector<const QuestAnswer*>& all) {
+			if (answer.does.adds.empty() || takes(answer.does) || ends(answer.asks, answer.does)) {
+				return false;
+			}
+			bool is_asked = false;
+			for (const QuestAnswer* asker : all) {
+				if (answer.after && asker->asks_question == answer.after) {
+					is_asked = true;
+					if (!ends(asker->asks, answer.does)) {
+						return true;
+					}
+				}
+			}
+			return !is_asked;
+		}
+
 		/// Finds the reasons not to run a quest.
 		class MistakeFinder {
 		public:
 			/// `before`: the quests before it that run.
-			MistakeFinder(const QuestFile& quest, const NpcSet& npcs, const ServerItems& items, std::span<const QuestFile> before) :
-				quest_(quest), npcs_(npcs), items_(items), before_(before) {}
+			MistakeFinder(const QuestFile& quest, const NpcSet& npcs, const ServerLists& lists, std::span<const QuestFile> before) :
+				quest_(quest), npcs_(npcs), lists_(lists), before_(before) {}
 
 			std::vector<ReadError> find() {
 				checkNumbers();
@@ -131,7 +172,7 @@ namespace rme::quest {
 		private:
 			const QuestFile& quest_;
 			const NpcSet& npcs_;
-			const ServerItems& items_;
+			const ServerLists& lists_;
 			std::span<const QuestFile> before_;
 			/// Nullptr for a mistake that belongs to no step.
 			const QuestStep* step_ = nullptr;
@@ -199,6 +240,23 @@ namespace rme::quest {
 				}
 			}
 
+			void checkAdds(uint32_t line, const QuestDoes& does) {
+				checkSets(line, does.adds, "adds");
+				for (const uint32_t number : does.adds | std::views::keys) {
+					if (std::ranges::contains(does.sets, number, &QuestNumberValue::first)) {
+						report(line, std::format("\"{}\" is in \"sets\" and in \"adds\"", nameOf(quest_, number)), "adds");
+					}
+				}
+			}
+
+			void checkOutfit(const QuestDoes& does) {
+				if (does.gives_outfit) {
+					for (std::string& mistake : OutfitMistakes(*does.gives_outfit, lists_.outfits)) {
+						report(does.gives_outfit->line, std::move(mistake), "gives_outfit");
+					}
+				}
+			}
+
 			void checkAnswer(const std::string& npc, const QuestAnswer& answer) {
 				for (const std::string& word : answer.words) {
 					if (!isAsciiLetterOrDigit(word.front())) {
@@ -216,20 +274,30 @@ namespace rme::quest {
 					}
 				}
 				checkSets(answer.line, answer.does.sets);
+				checkAdds(answer.line, answer.does);
 				if (answer.asks_question && (answer.does.teleport || answer.ends)) {
 					report(answer.line, "\"asks\" does not go with \"ends\" or \"teleport\", which end the talk", "asks");
 				}
+				checkOutfit(answer.does);
 				checkGoods(answer.line, answer.asks, answer.does);
 			}
 
 			void checkPlace(const PlaceStep& place) {
 				checkSets(step_->line, place.does.sets);
+				checkAdds(step_->line, place.does);
 				if (place.once) {
 					checkSets(step_->line, {{*place.once, 1}}, "once");
-					if (std::ranges::contains(place.does.sets, *place.once, &QuestNumberValue::first)) {
-						report(step_->line, std::format("\"{}\" is in \"once\" and in \"sets\"", nameOf(quest_, *place.once)), "once");
+					for (const auto& [field, values] : {std::pair("sets", &place.does.sets), std::pair("adds", &place.does.adds)}) {
+						if (std::ranges::contains(*values, *place.once, &QuestNumberValue::first)) {
+							report(
+								step_->line,
+								std::format("\"{}\" is in \"once\" and in \"{}\"", nameOf(quest_, *place.once), field),
+								std::string_view(field) == "adds" ? "adds" : "once"
+							);
+						}
 					}
 				}
+				checkOutfit(place.does);
 				checkGoods(step_->line, place.asks, place.does);
 			}
 
@@ -321,7 +389,7 @@ namespace rme::quest {
 					}
 					if (std::ranges::contains(std::span(asks.wears).first(i), item)) {
 						report(line, std::format("the item {} is worn twice", item), "wears");
-					} else if (auto mistake = WornMistake(asks.wears, i, items_)) {
+					} else if (auto mistake = WornMistake(asks.wears, i, lists_.items)) {
 						report(line, std::move(*mistake), "wears");
 					}
 				}
@@ -351,7 +419,8 @@ namespace rme::quest {
 		/// Finds what looks wrong in a quest that can run.
 		class NoteFinder {
 		public:
-			NoteFinder(const QuestFile& quest, const NpcSet& npcs, const ServerFiles& files) : quest_(quest), npcs_(npcs), files_(files) {}
+			NoteFinder(const QuestFile& quest, const NpcSet& npcs, const ServerOutfits& outfits, const ServerFiles& files) :
+				quest_(quest), npcs_(npcs), outfits_(outfits), files_(files) {}
 
 			std::vector<QuestFileNote> find() {
 				for (const QuestStep& step : quest_.steps) {
@@ -380,21 +449,31 @@ namespace rme::quest {
 		private:
 			const QuestFile& quest_;
 			const NpcSet& npcs_;
+			const ServerOutfits& outfits_;
 			const ServerFiles& files_;
 			const QuestStep* step_ = nullptr;
 			std::vector<QuestFileNote> notes_;
 			/// The NPCs with a note about themselves.
 			std::vector<std::string> noted_npcs_;
 
-			void note(uint32_t line, std::string text) {
-				notes_.push_back({.file = quest_.file, .line = line, .step = step_ ? step_->name : "", .text = std::move(text)});
+			/// `field`: QuestFileNote::field.
+			void note(uint32_t line, std::string text, std::string_view field = {}) {
+				notes_.push_back(
+					{.file = quest_.file,
+					 .line = line,
+					 .step = step_ ? step_->name : "",
+					 .text = std::move(text),
+					 .field = std::string(field)}
+				);
 			}
 
 			/// Once for the whole quest, at its first step with that NPC.
 			void noteNpc(const std::string& npc, std::string text, bool unread) {
 				if (std::ranges::none_of(noted_npcs_, [&](const std::string& noted) { return SameName(noted, npc); })) {
 					noted_npcs_.push_back(npc);
-					notes_.push_back({.file = quest_.file, .line = step_->line, .step = {}, .text = std::move(text), .unread = unread});
+					notes_.push_back(
+						{.file = quest_.file, .line = step_->line, .step = {}, .text = std::move(text), .field = {}, .unread = unread}
+					);
 				}
 			}
 
@@ -419,6 +498,10 @@ namespace rme::quest {
 				const std::vector<const QuestAnswer*> all = answersOf(quest_, talk.npc);
 				for (const QuestAnswer& answer : talk.answers) {
 					checkLogTexts(answer.line, answer.does.sets);
+					checkOutfit(answer.does);
+					if (countsForEver(answer, all)) {
+						note(answer.line, COUNTS, "adds");
+					}
 					if (answer.asks_question && !std::ranges::contains(all, answer.asks_question, &QuestAnswer::after)) {
 						note(answer.line, std::format("nobody can answer the question \"{}\"", *answer.asks_question));
 					}
@@ -432,9 +515,15 @@ namespace rme::quest {
 				checkLogTexts(step_->line, place.does.sets);
 				if (place.once) {
 					checkLogTexts(step_->line, {{*place.once, 1}});
-				} else if (repeats(place)) {
-					note(step_->line, "players can repeat this step and get its things every time");
+				} else if (!takes(place.does) && !ends(place.asks, place.does)) {
+					if (givesThings(place.does)) {
+						note(step_->line, "players can repeat this step and get its things every time");
+					}
+					if (!place.does.adds.empty()) {
+						note(step_->line, COUNTS, "adds");
+					}
 				}
+				checkOutfit(place.does);
 				for (const std::string& text : place.does.says) {
 					checkText(step_->line, text);
 				}
@@ -450,17 +539,12 @@ namespace rme::quest {
 				}
 			}
 
-			/// It takes nothing, and nothing that it sets ends what it asks for.
-			static bool repeats(const PlaceStep& step) {
-				const QuestDoes& does = step.does;
-				const bool gives = !does.gives.empty() || does.gives_money > 0 || does.gives_experience > 0 || !does.drops.empty();
-				const bool takes = !does.takes.empty() || does.takes_money > 0;
-				const bool ends = std::ranges::any_of(step.asks.needs, [&](const QuestNeed& need) {
-					return std::ranges::any_of(does.sets, [&](const QuestNumberValue& set) {
-						return set.first == need.number && (set.second < need.min || set.second > need.max);
-					});
-				});
-				return gives && !takes && !ends;
+			void checkOutfit(const QuestDoes& does) {
+				if (does.gives_outfit) {
+					if (auto warning = OutfitWarning(*does.gives_outfit, outfits_)) {
+						note(does.gives_outfit->line, std::move(*warning), "gives_outfit");
+					}
+				}
 			}
 
 			/// Values between the first and the last text of a mission that have none themselves: the log goes on with the
@@ -494,7 +578,7 @@ namespace rme::quest {
 			const ServerFile& file,
 			const ReadFile& read,
 			const NpcSet& npcs,
-			const ServerItems& items,
+			const ServerLists& lists,
 			std::span<const QuestFile> before
 		) {
 			const auto text = read(file.path);
@@ -503,7 +587,7 @@ namespace rme::quest {
 			}
 			auto quest = ReadQuestFile(*text);
 			if (quest) {
-				std::vector<ReadError> mistakes = MistakeFinder(*quest, npcs, items, before).find();
+				std::vector<ReadError> mistakes = MistakeFinder(*quest, npcs, lists, before).find();
 				if (!mistakes.empty()) {
 					return std::unexpected(std::move(mistakes));
 				}
@@ -536,11 +620,11 @@ namespace rme::quest {
 	}
 
 	QuestFileSet
-	ReadQuestFiles(const ServerFiles& files, const ReadFile& read, const NpcSet& npcs, const ServerItems& items, std::stop_token stop) {
+	ReadQuestFiles(const ServerFiles& files, const ReadFile& read, const NpcSet& npcs, const ServerLists& lists, std::stop_token stop) {
 		QuestFileSet set;
 		set.files = files.quests;
 		for (uint32_t file = 0; file < set.files.size() && !stop.stop_requested(); ++file) {
-			auto quest = readOne(set.files[file], read, npcs, items, set.quests);
+			auto quest = readOne(set.files[file], read, npcs, lists, set.quests);
 			if (!quest) {
 				for (ReadError& mistake : quest.error()) {
 					mistake.message += LEFT_OUT;
@@ -549,7 +633,7 @@ namespace rme::quest {
 				continue;
 			}
 			quest->file = file;
-			set.notes.append_range(NoteFinder(*quest, npcs, files).find());
+			set.notes.append_range(NoteFinder(*quest, npcs, lists.outfits, files).find());
 			set.quests.push_back(std::move(*quest));
 		}
 		return set;

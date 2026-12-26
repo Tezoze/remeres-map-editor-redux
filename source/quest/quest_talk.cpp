@@ -46,6 +46,15 @@ namespace rme::quest {
 			return expr;
 		}
 
+		/// The value of a quest number plus an amount.
+		Expr sumOf(uint32_t number, int64_t amount) {
+			Expr sum;
+			sum.kind = Expr::Kind::Binary;
+			sum.op = Operator::Plus;
+			sum.parts = {valueOf(Expr::Kind::QuestValue, number), literal(amount)};
+			return sum;
+		}
+
 		Condition named(Condition::Kind kind, std::vector<std::string> texts = {}) {
 			Condition condition;
 			condition.kind = kind;
@@ -124,6 +133,9 @@ namespace rme::quest {
 			if (does.gives_experience > 0) {
 				actions.push_back(action(ActionKind::Other, "addExperience", {}, literal(does.gives_experience)));
 			}
+			if (does.gives_outfit) {
+				actions.push_back(action(ActionKind::Other, "addOutfit"));
+			}
 			for (const std::string& text : does.says) {
 				actions.push_back(action(ActionKind::Say, "say"));
 				actions.back().text = text;
@@ -133,6 +145,9 @@ namespace rme::quest {
 			}
 			for (const auto& [number, value] : does.sets) {
 				actions.push_back(action(ActionKind::SetQuestValue, "setQuestValue", literal(number), literal(value)));
+			}
+			for (const auto& [number, amount] : does.adds) {
+				actions.push_back(action(ActionKind::SetQuestValue, "setQuestValue", literal(number), sumOf(number, amount)));
 			}
 			if (topics.asks) {
 				actions.push_back(action(ActionKind::Set, "set", {}, literal(*topics.asks)));

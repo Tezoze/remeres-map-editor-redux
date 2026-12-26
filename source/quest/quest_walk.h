@@ -33,6 +33,8 @@ namespace rme::quest {
 		std::map<uint32_t, Move> offered;
 		/// Of WalkOnce: those that were possible and change nothing, see Step::counts_always.
 		std::set<uint32_t> in_passing;
+		/// Of WalkOnce: it has as many moves as a walk can have.
+		bool stopped = false;
 	};
 
 	/// What a walk leaves out, to see where another way leads.

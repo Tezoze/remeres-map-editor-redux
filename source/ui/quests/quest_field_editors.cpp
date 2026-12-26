@@ -16,6 +16,7 @@
 #include "ui/position_paste.h"
 #include "ui/theme.h"
 #include "util/number_input.h"
+#include "quest/server_outfits.h"
 
 #include <wx/dcclient.h>
 #include <wx/menu.h>
@@ -380,12 +381,16 @@ void QuestFieldEditor::build(const std::vector<QuestNumberValue>& values, const 
 	const auto entry = [this](size_t i) -> QuestNumberValue& { return std::get<std::vector<QuestNumberValue>>(value_)[i]; };
 	// The log starts with exactly one.
 	const bool is_list = field.id != FieldId::Starts;
+	// Counting by nothing is a mistake.
+	const bool counts = field.id == FieldId::Adds;
+	const int64_t when_empty = counts ? 1 : 0;
 	for (size_t i = 0; i < values.size(); ++i) {
 		wxBoxSizer* row = addRow();
 		addNumberName(row, values[i].first, [entry, i](uint32_t number) { entry(i).first = number; });
-		addLabel(row, is_list ? "to" : "from");
-		addNumber(row, values[i].second, "0", LARGEST_VALUE, false, [entry, i](std::optional<int64_t> typed) {
-			entry(i).second = typed.value_or(0);
+		addLabel(row, counts ? "by" : is_list ? "to" : "from");
+		const wxString hint = wxstr(std::format("{}", when_empty));
+		addNumber(row, values[i].second, hint, LARGEST_VALUE, false, [entry, i, when_empty](std::optional<int64_t> typed) {
+			entry(i).second = typed.value_or(when_empty);
 		});
 		if (is_list) {
 			addRemover(row, [this, i] {
@@ -395,9 +400,15 @@ void QuestFieldEditor::build(const std::vector<QuestNumberValue>& values, const 
 		}
 	}
 	if (is_list) {
-		addAdder("Add a number", values.size() < context_.numbers.size(), [this] {
-			auto& all = std::get<std::vector<QuestNumberValue>>(value_);
-			all.emplace_back(FirstUnused(context_.numbers, all).value_or(context_.numbers.front().number), 1);
+		const auto unused = [this] {
+			const std::vector<uint32_t> taken = context_.taken_numbers ? context_.taken_numbers(id_) : std::vector<uint32_t>();
+			return FirstUnused(context_.numbers, std::get<std::vector<QuestNumberValue>>(value_), taken);
+		};
+		addAdder("Add a number", unused().has_value(), [this, unused] {
+			// The other field can have changed since.
+			if (const auto number = unused()) {
+				std::get<std::vector<QuestNumberValue>>(value_).emplace_back(*number, 1);
+			}
 		});
 	}
 }
@@ -424,6 +435,23 @@ void QuestFieldEditor::build(const std::vector<ItemId>& items, const FormField&)
 		});
 	}
 	addItemAdder([this](uint32_t id) { std::get<std::vector<ItemId>>(value_).push_back({id}); });
+}
+
+void QuestFieldEditor::build(const std::optional<QuestOutfit>& outfit, const FormField&) {
+	if (!outfit) {
+		addAdder("Add an outfit", true, [this] { value_ = std::optional(QuestOutfit()); });
+		return;
+	}
+	wxBoxSizer* row = addRow();
+	addLook(row, *outfit, 0);
+	if (!outfit->looks.empty()) {
+		addLabel(row, "and");
+		addLook(row, *outfit, 1);
+	}
+	addRemover(row, [this] { value_ = std::optional<QuestOutfit>(); });
+	if (outfit->addon || !context_.outfits || context_.outfits->has_addons) {
+		addAddon(addRow(), outfit->addon);
+	}
 }
 
 void QuestFieldEditor::build(const std::vector<QuestDrop>& drops, const FormField&) {
@@ -559,10 +587,14 @@ void QuestFieldEditor::addNumber(
 
 	if (when_finished) {
 		const auto commit = [this, control, number, largest, set = std::move(set)] {
-			const auto typed = numberIn(control->GetValue(), largest);
+			const wxString text = control->GetValue();
+			const auto typed
+				= text.empty() ? std::nullopt : std::optional<int64_t>(ResolveNumberInput(text.utf8_string(), 0, largest, largest));
 			if (typed != number) {
 				set(typed);
 				tell(FieldChange::Redraw);
+			} else {
+				control->ChangeValue(number ? wxstr(std::format("{}", *number)) : wxString());
 			}
 		};
 		addCommit(control, commit);
@@ -606,6 +638,56 @@ void QuestFieldEditor::addNumberName(wxSizer* row, std::optional<uint32_t> numbe
 		tell(FieldChange::Done);
 	});
 	row->Add(choice, wxSizerFlags(1).CentreVertical());
+}
+
+void QuestFieldEditor::addLook(wxSizer* row, const QuestOutfit& outfit, size_t at) {
+	const std::optional<uint32_t> now = at < outfit.looks.size() ? std::optional(outfit.looks[at]) : std::nullopt;
+	const auto set = [this, at](std::optional<uint32_t> look) {
+		auto& value = std::get<std::optional<QuestOutfit>>(value_).value();
+		value = WithLook(std::move(value), at, look, context_.outfits ? *context_.outfits : ServerOutfits());
+	};
+	if (!context_.outfits || !context_.outfits->isKnown()) {
+		addNumber(row, now, "outfit", std::numeric_limits<uint16_t>::max(), true, [set](std::optional<int64_t> typed) {
+			set(narrowed<uint32_t>(typed));
+		});
+		return;
+	}
+	auto* choice = new wxChoice(this, wxID_ANY);
+	DisableMouseWheelOnDropdown(choice);
+	std::vector<std::optional<uint32_t>> looks;
+	const auto add = [&](std::optional<uint32_t> look, const std::string& label) {
+		const int index = choice->Append(wxstr(label));
+		looks.push_back(look);
+		if (look == now) {
+			choice->SetSelection(index);
+		}
+	};
+	if (at > 0 || !now) {
+		add(std::nullopt, at > 0 ? "(no other outfit)" : "Choose...");
+	}
+	for (const uint32_t look : OutfitChoices(*context_.outfits, outfit.looks)) {
+		add(look, OutfitLabel(look, *context_.outfits));
+	}
+	choice->Bind(wxEVT_CHOICE, [this, looks = std::move(looks), set](wxCommandEvent& event) {
+		set(looks[static_cast<size_t>(event.GetSelection())]);
+		tell(FieldChange::Redraw);
+	});
+	row->Add(choice, wxSizerFlags(1).CentreVertical());
+}
+
+void QuestFieldEditor::addAddon(wxSizer* row, std::optional<int64_t> addon) {
+	auto* choice = new wxChoice(this, wxID_ANY);
+	DisableMouseWheelOnDropdown(choice);
+	for (const char* const label : {"outfit only", "first addon", "second addon"}) {
+		choice->Append(label);
+	}
+	choice->SetSelection(static_cast<int>(addon.value_or(0)));
+	choice->Bind(wxEVT_CHOICE, [this](wxCommandEvent& event) {
+		const int chosen = event.GetSelection();
+		std::get<std::optional<QuestOutfit>>(value_).value().addon = chosen > 0 ? std::optional<int64_t>(chosen) : std::nullopt;
+		tell(FieldChange::Done);
+	});
+	row->Add(choice, wxSizerFlags().CentreVertical());
 }
 
 std::optional<uint32_t> QuestFieldEditor::chooseItem() {

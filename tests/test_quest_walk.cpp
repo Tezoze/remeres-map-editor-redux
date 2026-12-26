@@ -1,3 +1,4 @@
+#include "quest/quest_checks.h"
 #include "quest/quest_play.h"
 #include "quest/quest_walk.h"
 #include "support/walked.h"
@@ -306,7 +307,8 @@ TEST_CASE("endless_quest_ends", "[walk]") {
 		kevin(rule(words("a"), "{ setQuestValue = { id = 5, value = { binary = { op = \"+\", lhs = { questValue = 5 }, rhs = 1 } } } }")),
 		5
 	);
-	CHECK(counter.steps().size() == 500);
+	CHECK(counter.steps() == Steps{counter.step(1)});
+	CHECK(counter.walks.complete);
 }
 
 TEST_CASE("repeats_are_moves", "[walk]") {
@@ -705,4 +707,241 @@ TEST_CASE("no_talk_for_an_unreadable_npc_without_a_quest_file", "[walk]") {
 	const Walked walked(sample, 40);
 	CHECK(walked.steps().empty());
 	CHECK(walked.walks.not_reached.size() == 1);
+}
+
+namespace {
+
+	/// A question for each of the ingredients and the answer that takes it, counting `a`.
+	std::string ingredients(uint32_t count, const std::string& reward) {
+		std::string numbers;
+		std::string steps;
+		for (uint32_t i = 0; i < count; ++i) {
+			numbers += std::format("n{} = {}, ", i, 100 + i);
+			steps += talkStep(
+				std::format("Bring {}", i),
+				std::format(
+					"{{ words = \"i{0}$\", needs = {{ a = {{ max = {1} }}, n{0} = 0 }}, asks = \"q{0}\" }}, {{ words = \"yes$\", after = "
+					"\"q{0}\", takes = {{ {{ id = {2} }} }}, sets = {{ n{0} = 1 }}, adds = {{ a = 1 }} }}",
+					i,
+					count - 1,
+					500 + i
+				)
+			);
+		}
+		return "return { name = \"Q\", numbers = { a = 40, " + numbers + "}, steps = {" + steps
+			+ talkStep("Reward", "{ words = \"mission$\", needs = " + reward + ", gives_outfit = { looks = { 1 } }, sets = { a = 50 } }")
+			+ "} }";
+	}
+
+} // namespace
+
+TEST_CASE("counts_ingredients_in_any_order", "[walk]") {
+	for (const uint32_t count : {2U, 7U}) {
+		INFO(count);
+		const Walked walked(withFile(ingredients(count, std::format("{{ a = {} }}", count))), 40);
+		CHECK(walked.walks.not_reached.empty());
+		CHECK(walked.walks.complete);
+		REQUIRE(walked.walks.walks.size() == 1);
+		const std::vector<WalkedMove>& moves = walked.walks.walks[0].moves;
+		REQUIRE(moves.size() == count + 1);
+		CHECK(moves[count - 1].after.numbers.at(40) == count);
+		CHECK(moves.back().step == walked.step("Reward"));
+	}
+	// The other way round, by hand.
+	const Walked walked(withFile(ingredients(2, "{ a = 2 }")), 40);
+	MoveFinder finder(walked.book, walked.quest(40));
+	const auto after = [&](const PlayState& state, std::string_view title) {
+		for (const Move& move : finder.find(state, {})) {
+			if (move.step == walked.step(title)) {
+				return move.after;
+			}
+		}
+		FAIL("not possible: " << title);
+		return state;
+	};
+	const PlayState both = after(after({}, "Bring 1"), "Bring 0");
+	CHECK(both.numbers == std::map<uint32_t, int64_t>{{40, 2}, {100, 1}, {101, 1}});
+	CHECK(after(both, "Reward").numbers.at(40) == 50);
+}
+
+TEST_CASE("place_counts_in_a_walk", "[walk]") {
+	const Walked walked(
+		withFile(questFile(
+			useStep("Dig", "needs = { a = { max = 1 } }, adds = { a = 1 }") + useStep("End", "needs = { a = 2 }, sets = { b = 1 }")
+		)),
+		40
+	);
+	CHECK(walked.steps() == Steps{walked.step("Dig"), walked.step("Dig"), walked.step("End")});
+	const std::vector<WalkedMove>& moves = walked.walks.walks[0].moves;
+	REQUIRE(moves[1].numbers.size() == 1);
+	CHECK(moves[1].numbers[0].before == 1);
+	CHECK(moves[1].numbers[0].after == 2);
+	CHECK(walked.walks.not_reached.empty());
+	CHECK(CheckBook(walked.book).empty());
+}
+
+TEST_CASE("counting_ends_after_the_last_test", "[walk]") {
+	const Walked walked(
+		withFile(questFile(useStep("Dig", "adds = { a = 1 }") + walkStep("End", 1, "needs = { a = 5 }, sets = { b = 1 }"))),
+		40
+	);
+	CHECK(walked.walks.not_reached.empty());
+	CHECK(walked.walks.complete);
+	CHECK(std::ranges::count(walked.steps(), walked.step("Dig")) <= 7);
+}
+
+TEST_CASE("counter_that_is_reset_ends", "[walk]") {
+	const Walked walked(
+		withFile(questFile(
+			useStep("Count", "needs = { a = 0 }, adds = { a = 1 }")
+			+ walkStep("Hand in", 1, "needs = { a = 1 }, sets = { a = 0 }, adds = { b = 1 }")
+		)),
+		40
+	);
+	CHECK(walked.walks.not_reached.empty());
+	CHECK(walked.walks.complete);
+	CHECK(walked.steps().size() < 10);
+}
+
+TEST_CASE("counting_step_still_collects", "[walk]") {
+	const Walked walked(
+		withFile(questFile(
+			useStep("Dig", "gives = { { id = 5 } }, adds = { a = 1 }")
+			+ talkStep("Reward", "{ words = \"r\", takes = { { id = 5, count = 10 } }, sets = { b = 1 } }")
+		)),
+		40
+	);
+	CHECK(walked.walks.not_reached.empty());
+	CHECK(walked.walks.complete);
+	CHECK(walked.steps().size() < 50);
+}
+
+TEST_CASE("counting_answer_opens_its_question_again", "[walk]") {
+	const Walked walked(
+		withFile(questFile(
+			talkStep(
+				"Talk",
+				"{ words = \"a\", sets = { b = 1 }, adds = { a = 1 }, asks = \"q\" }, { words = \"yes\", after = \"q\", needs = { c = 1 }, "
+				"sets = "
+				"{ c = 2 } }"
+			)
+			+ useStep("Use", "needs = { b = 1, c = 0 }, sets = { c = 1 }")
+		)),
+		40
+	);
+	CHECK(walked.walks.not_reached.empty());
+	CHECK(walked.walks.complete);
+}
+
+namespace {
+
+	/// An answer that gives the number the value of `lhs op rhs`.
+	std::string computes(int number, const std::string& lhs, const std::string& op, const std::string& rhs) {
+		return std::format(
+			"{{ setQuestValue = {{ id = {}, value = {{ binary = {{ op = \"{}\", lhs = {}, rhs = {} }} }} }} }},",
+			number,
+			op,
+			lhs,
+			rhs
+		);
+	}
+	std::string valueOf(int number) {
+		return std::format("{{ questValue = {} }}", number);
+	}
+	std::string counts(int number) {
+		return computes(number, valueOf(number), "+", "1");
+	}
+	std::string hasFewer(int item, int count) {
+		return std::format("{{ expr = {{ count = {} }}, op = \"<\", rhs = {} }},", item, count);
+	}
+
+} // namespace
+
+TEST_CASE("counting_down_is_exact", "[walk]") {
+	const Walked walked(
+		kevin(
+			rule(words("start") + asks(40, "=", 0), sets(40, 10))
+			+ rule(words("less") + asks(40, ">", 0), computes(40, valueOf(40), "-", "1"))
+			+ rule(words("five") + asks(40, "=", 5), sets(41, 1))
+		),
+		40
+	);
+	CHECK(walked.walks.not_reached.empty());
+}
+
+TEST_CASE("delivers_one_by_one", "[walk]") {
+	const Walked walked(
+		kevin(
+			rule(words("start") + asks(40, "=", 0), "{ create = { item = 500, count = 10 } }," + sets(40, 1))
+			+ rule(words("give") + asks(40, "=", 1) + has(500), takes("500") + counts(41))
+			+ rule(words("done") + asks(40, "=", 1) + hasFewer(500, 1), sets(40, 2))
+		),
+		40
+	);
+	CHECK(walked.walks.not_reached.empty());
+	CHECK(walked.walks.complete);
+}
+
+TEST_CASE("compared_items_are_collected", "[walk]") {
+	const Walked walked(
+		kevin(
+			rule(words("dig") + asks(40, "=", 0), gives("500") + counts(41))
+			+ rule(words("done") + asks(40, "=", 0) + "{ expr = { count = 500 }, op = \">\", rhs = 3 },", takes("500") + sets(40, 1))
+		),
+		40
+	);
+	CHECK(walked.walks.not_reached.empty());
+	CHECK(walked.walks.complete);
+}
+
+TEST_CASE("two_steps_take_the_same_item", "[walk]") {
+	const Walked walked(
+		withFile(questFile(
+			talkStep("Start", "{ words = \"a\", needs = { a = 0 }, gives = { { id = 5, count = 20 } }, sets = { a = 3 } }")
+			+ useStep("Dig", "needs = { a = 3 }, takes = { { id = 5 } }, gives = { { id = 6 } }, adds = { b = 1 }")
+			+ walkStep("X", 1, "needs = { a = 3 }, takes = { { id = 6, count = 10 } }, sets = { a = 2 }")
+			+ walkStep("Y", 2, "needs = { a = 2 }, takes = { { id = 6, count = 10 } }, sets = { a = 9 }")
+		)),
+		40
+	);
+	CHECK(walked.walks.not_reached.empty());
+	CHECK(walked.walks.complete);
+}
+
+TEST_CASE("place_of_another_quest_counts", "[walk]") {
+	Sample sample;
+	sample.server.quest(
+		"a.lua",
+		"return { name = \"A\", numbers = { z = 80 }, uses = { n = 40 }, steps = { "
+			+ useStep("Other", "needs = { n = { max = 9 } }, sets = { z = 1 }") + " } }"
+	);
+	sample.server.quest("b.lua", questFile(walkStep("Count", 1, "adds = { a = 1 }") + useStep("Last", "sets = { b = 1 }")));
+	const Walked walked(sample, 40);
+	CHECK(walked.walks.not_reached.empty());
+	CHECK(walked.walks.complete);
+}
+
+TEST_CASE("counted_number_compared_with_another", "[walk]") {
+	// The first way is the wrong one for "last", which only a walk without it finds.
+	const Walked walked(
+		kevin(
+			rule(words("up"), counts(40) + counts(41))
+			+ rule(words("more") + "{ expr = " + valueOf(40) + ", op = \">\", rhs = " + valueOf(41) + " },", sets(42, 1))
+			+ rule(words("left") + asks(42, "=", 0), sets(42, 2)) + rule(words("right") + asks(42, "=", 0) + asks(40, ">", 0), sets(42, 3))
+			+ rule(words("last") + asks(42, "=", 3), sets(42, 4))
+		),
+		40
+	);
+	CHECK(walked.walks.walks.at(0).stopped);
+	CHECK_FALSE(walked.walks.complete);
+	CHECK_FALSE(std::ranges::contains(walked.walks.not_reached, walked.step(5)));
+}
+
+TEST_CASE("count_to_1000", "[walk]") {
+	const Walked walked(
+		withFile(questFile(useStep("Dig", "adds = { a = 1 }") + walkStep("End", 1, "needs = { a = 1000 }, sets = { b = 1 }"))),
+		40
+	);
+	CHECK(walked.walks.not_reached == Steps{walked.step("End")});
+	CHECK_FALSE(walked.walks.complete);
 }

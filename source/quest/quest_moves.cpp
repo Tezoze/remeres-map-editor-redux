@@ -182,6 +182,15 @@ namespace rme::quest {
 			}
 		}
 
+		/// Every rule of these NPCs, also those that are no step.
+		void addTo(AlikeStates& states) const {
+			for (const Speaker& speaker : speakers_) {
+				for (const NpcRule& rule : speaker.npc->rules) {
+					states.add(rule);
+				}
+			}
+		}
+
 		[[nodiscard]] bool isComplete() const {
 			return complete_;
 		}
@@ -527,9 +536,11 @@ namespace rme::quest {
 
 	MoveFinder::MoveFinder(const QuestBook& book, const Quest& quest, std::stop_token stop) :
 		book_(book), quest_(quest), talks_(std::make_unique<Talks>(book, quest, std::move(stop))) {
+		talks_->addTo(alike_);
 		std::map<uint32_t, std::vector<RuleFacts>> facts;
 		for (const uint32_t index : quest.steps) {
 			const Step& step = book.steps[index];
+			alike_.add(step);
 			std::set<uint32_t>& numbers = numbers_[index];
 			numbers.insert_range(step.sets | std::views::transform(&NumberAssignment::first));
 			numbers.insert_range(step.needs | std::views::transform(&NumberTest::number));
@@ -539,6 +550,7 @@ namespace rme::quest {
 			if (const auto* file = std::get_if<FileRef>(&step.from)) {
 				before_[index] = placesBefore(file->at);
 				for (const FilePlace& other : before_[index]) {
+					alike_.add(other.step);
 					numbers.insert_range(other.step.needs | std::views::transform(&NumberTest::number));
 				}
 			}
@@ -584,6 +596,10 @@ namespace rme::quest {
 
 	const std::set<uint32_t>& MoveFinder::numbersOf(uint32_t step) const {
 		return numbers_.at(step);
+	}
+
+	PlayState MoveFinder::alike(PlayState state) const {
+		return alike_.alike(std::move(state));
 	}
 
 	bool MoveFinder::canBeWalked(uint32_t step) const {
@@ -636,12 +652,20 @@ namespace rme::quest {
 		move.step = step;
 		move.after = state;
 		move.certain = one.isCertain();
-		for (const auto& [number, value] : one.sets) {
+		const auto set = [&](uint32_t number, int64_t value) {
 			const int64_t before = ValueOf(number, move.after, given, not_set);
-			if (before != *value) {
-				move.numbers.push_back({.number = number, .before = std::max<int64_t>(before, 0), .after = *value});
-				move.after.numbers[number] = *value;
+			if (before != value) {
+				move.numbers.push_back({.number = number, .before = std::max<int64_t>(before, 0), .after = value});
+				move.after.numbers[number] = value;
 			}
+		};
+		for (const auto& [number, value] : one.sets) {
+			if (value) {
+				set(number, *value);
+			}
+		}
+		for (const auto& [number, amount] : one.adds) {
+			set(number, std::min(ValueOf(number, move.after, given, NOT_SET_FOR_NPCS) + amount, HIGHEST_QUEST_VALUE));
 		}
 		const auto change = [&](uint32_t item, int64_t count) {
 			move.items.push_back({.item = item, .count = count});

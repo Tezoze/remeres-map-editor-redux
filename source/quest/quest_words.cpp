@@ -427,6 +427,10 @@ namespace rme::quest {
 		const Step& step = book.steps[index];
 		std::vector<std::string> effects;
 		for (const auto& [number, value] : step.sets) {
+			if (const auto added = std::ranges::find(step.adds, number, &QuestNumberValue::first); added != step.adds.end()) {
+				effects.push_back(std::format("adds {} to {}", added->second, number));
+				continue;
+			}
 			effects.push_back(
 				value ? std::format("sets {} to {}", number, *value)
 					  : std::format("changes {}{}", number, IsComputed(step) ? ", see script" : "")
