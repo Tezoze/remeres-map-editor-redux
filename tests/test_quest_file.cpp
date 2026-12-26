@@ -41,6 +41,11 @@ namespace {
 		);
 	}
 
+	/// A quest with this in its log.
+	std::string withLog(std::string_view log) {
+		return std::format("return {{ name = 'Q', numbers = {{ a = 1 }}, uses = {{ b = 2 }}, steps = {{}}, log = {{ {} }} }}", log);
+	}
+
 	std::string repeated(std::string_view text, size_t times) {
 		std::string all;
 		for (size_t i = 0; i < times; ++i) {
@@ -165,7 +170,8 @@ TEST_CASE("reads_every_field", "[quest]") {
 	REQUIRE(quest.log->missions.size() == 1);
 	CHECK(quest.log->missions[0].name == "The key");
 	CHECK(quest.log->missions[0].number == 50001);
-	CHECK(quest.log->missions[0].texts == std::map<int64_t, std::string>{{1, "Find it."}, {3, "Done."}});
+	CHECK(quest.log->missions[0].texts == std::map<int64_t, std::string>{{1, "Find it, {key} of 3."}, {3, "Done."}});
+	CHECK(quest.log->one_completes);
 }
 
 TEST_CASE("refuses_what_the_server_refuses", "[quest]") {
@@ -367,6 +373,60 @@ TEST_CASE("limits_of_the_client", "[quest]") {
 	CHECK_FALSE(isRight(bags(9)));
 }
 
+TEST_CASE("log_without_a_start", "[quest]") {
+	const std::string missions = "missions = { { name = 'M', number = 'a', texts = { [1] = 'x' } } }";
+	const QuestFile bare = parsed(withLog(missions));
+	CHECK_FALSE(bare.log->starts);
+	CHECK_FALSE(bare.log->one_completes);
+	CHECK(parsed(withLog("one_completes = true, " + missions)).log->one_completes);
+	CHECK_FALSE(parsed(withLog("one_completes = false, " + missions)).log->one_completes);
+
+	const std::vector<ReadError> mistakes = mistakesOf(withLog("missions = {}, one_completes = 1, starts = {}"));
+	REQUIRE(mistakes.size() == 3);
+	CHECK_THAT(mistakes[0].message, ContainsSubstring("\"starts\" needs exactly one number"));
+	CHECK(mistakes[1].message == "\"one_completes\" must be true or false, not a number");
+	CHECK_THAT(mistakes[2].message, ContainsSubstring("missions"));
+	CHECK_FALSE(isRight(withLog("starts = { a = 0 }, " + missions)));
+	CHECK_FALSE(isRight(withLog("starts = { z = 1 }, " + missions)));
+}
+
+TEST_CASE("names_in_the_texts_of_the_log", "[quest]") {
+	const auto with_text = [](std::string_view text) {
+		return withLog(std::format("missions = {{ {{ name = '{{z', number = 'a', texts = {{\n[1] = 'x',\n[2] = '{}' }} }} }}", text));
+	};
+	const std::string unknown = "\"z\" is neither in \"numbers\" nor in \"uses\"";
+	const std::string open = "a \"{\" in a text of the log needs a \"}\"";
+	const std::vector<std::pair<std::string, std::vector<std::string>>> cases{
+		{"{a} of 3, {b}", {}},
+		{"a } b", {}},
+		{"{z} of 3", {unknown}},
+		{"{z} {z}", {unknown, unknown}},
+		{"{a} {b", {open}},
+		{"{z} {", {unknown, open}},
+	};
+	for (const auto& [text, wanted] : cases) {
+		INFO(text);
+		std::vector<std::string> messages;
+		if (const auto read = ReadQuestFile(with_text(text)); !read) {
+			for (const ReadError& mistake : read.error()) {
+				CHECK(mistake.line == 3);
+				messages.push_back(mistake.message);
+			}
+		}
+		CHECK(messages == wanted);
+	}
+	CHECK(isRight(withStep("walk = { at = { 1, 1, 7 } }, says = 'a {z} {'")));
+
+	// Each name has room for the longest number.
+	CHECK(isRight(with_text(repeated("x", 199))));
+	CHECK_FALSE(isRight(with_text(repeated("x", 200))));
+	CHECK(isRight(with_text(repeated("x", 189) + "{a}")));
+	const std::vector<ReadError> mistakes = mistakesOf(with_text("{a}" + repeated("x", 190)));
+	REQUIRE(mistakes.size() == 1);
+	CHECK_THAT(mistakes[0].message, ContainsSubstring("has 200 characters"));
+	CHECK_THAT(mistakes[0].message, ContainsSubstring("2147483647xxx"));
+}
+
 TEST_CASE("counts_characters", "[quest]") {
 	CHECK(CharacterCount("") == 0U);
 	CHECK(CharacterCount("a\xC3\xA4\xE2\x82\xAC\xF0\x9F\x98\x80") == 4U);
@@ -439,7 +499,8 @@ TEST_CASE("keeps_the_head", "[quest]") {
 TEST_CASE("compares_without_lines", "[quest]") {
 	const QuestFile quest = parsed(samples::EVERYTHING);
 	std::string longer = samples::EVERYTHING;
-	for (size_t at = longer.find('{'); at != std::string::npos; at = longer.find('{', at + 2)) {
+	// Not the "{key}" in a text.
+	for (size_t at = longer.find("{ "); at != std::string::npos; at = longer.find("{ ", at + 2)) {
 		longer.insert(at + 1, "\n");
 	}
 	const QuestFile same = parsed(longer);

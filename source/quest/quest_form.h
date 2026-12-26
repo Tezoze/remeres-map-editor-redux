@@ -54,6 +54,7 @@ namespace rme::quest {
 		OtherwiseTeleport,
 		Script,
 		Starts,
+		OneCompletes,
 		Number,
 		LogTexts,
 	};

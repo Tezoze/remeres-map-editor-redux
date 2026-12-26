@@ -10,12 +10,15 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <span>
 #include <string>
 #include <vector>
 
 // Says in words what quests and their steps are. All texts are UTF-8.
 namespace rme::quest {
+
+	struct PlayedLog;
 
 	using ItemName = std::function<std::string(uint32_t item)>;
 
@@ -47,8 +50,13 @@ namespace rme::quest {
 	[[nodiscard]] std::string PlayStatus(const QuestPlay& play);
 	/// The results of moves of one step, to choose from. Where two look the same, what is said tells them apart.
 	[[nodiscard]] std::vector<std::string> ResultChoices(std::span<const Move* const> moves, const ItemName& item_name);
+	/// The quest numbers a player has. What is given stays until something changes it.
+	[[nodiscard]] std::map<uint32_t, int64_t> NumbersNow(const PlayState& state, const Given& given);
 	/// What a player has: "227 = 3", "has present".
 	[[nodiscard]] std::vector<std::string> StateLines(const PlayState& state, const Given& given, const ItemName& item_name);
+
+	/// "Quest log: The cure (completed)", then "The cactus: You brought it." for each mission that is shown.
+	[[nodiscard]] std::vector<std::string> LogLines(const PlayedLog& log);
 
 	/// A script sets a number to a value it computes, so no walk can include the step.
 	[[nodiscard]] bool IsComputed(const Step& step);

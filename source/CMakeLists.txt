@@ -158,6 +158,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/io/tfs_rust_data.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/answer_titles.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/compare.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/log_text.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/lua_code.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/lua_reader.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/lua_statements.h
@@ -165,6 +166,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_answer.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_dialogue.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_links.h
+    ${CMAKE_CURRENT_LIST_DIR}/quest/played_log.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_alike.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_checks.h
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_draft.h
@@ -764,6 +766,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/io/spawn_home_xml.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/tfs_rust_data.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/answer_titles.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/log_text.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/lua_code.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/lua_reader.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/lua_statements.cpp
@@ -771,6 +774,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_answer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_dialogue.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/npc_links.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/quest/played_log.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_alike.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_checks.cpp
     ${CMAKE_CURRENT_LIST_DIR}/quest/quest_draft.cpp

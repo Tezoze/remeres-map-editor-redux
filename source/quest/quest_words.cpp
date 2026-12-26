@@ -4,6 +4,7 @@
 
 #include "quest/quest_words.h"
 
+#include "quest/played_log.h"
 #include "quest/quest_file_steps.h"
 #include "quest/quest_file_words.h"
 #include "quest/quest_values.h"
@@ -516,18 +517,30 @@ namespace rme::quest {
 		return choices;
 	}
 
-	std::vector<std::string> StateLines(const PlayState& state, const Given& given, const ItemName& item_name) {
+	std::map<uint32_t, int64_t> NumbersNow(const PlayState& state, const Given& given) {
 		std::map<uint32_t, int64_t> numbers = state.numbers;
-		// What is given stays until something changes it.
 		numbers.insert(given.numbers.begin(), given.numbers.end());
+		return numbers;
+	}
+
+	std::vector<std::string> StateLines(const PlayState& state, const Given& given, const ItemName& item_name) {
 		std::vector<std::string> lines;
-		for (const auto& [number, value] : numbers) {
+		for (const auto& [number, value] : NumbersNow(state, given)) {
 			lines.push_back(std::format("{} = {}", number, value));
 		}
 		for (const auto& [item, count] : state.items) {
 			lines.push_back("has " + counted(item, count, item_name));
 		}
 		lines.append_range(factsText(given.facts));
+		return lines;
+	}
+
+	std::vector<std::string> LogLines(const PlayedLog& log) {
+		const auto title = [](const std::string& name, bool completed) { return completed ? name + " (completed)" : name; };
+		std::vector<std::string> lines{"Quest log: " + title(log.name, log.completed)};
+		for (const PlayedMission& mission : log.missions) {
+			lines.push_back(std::format("{}: {}", title(mission.name, mission.completed), mission.text));
+		}
 		return lines;
 	}
 

@@ -24,6 +24,7 @@
 #include "util/file_system.h"
 #include "util/nanovg_table_ctrl.h"
 #include "quest/map_quest_places.h"
+#include "quest/played_log.h"
 #include "quest/quest_draft_checks.h"
 #include "quest/quest_file_store.h"
 #include "quest/script_log_words.h"
@@ -558,12 +559,11 @@ void QuestWindow::showStep(uint32_t step) {
 	const QuestWalks* walks = quest ? loader_.walksOf(static_cast<size_t>(quest - book.quests.data())) : nullptr;
 	const Step& one = book.steps[step];
 	const bool has_door_choice = names_ && std::holds_alternative<ChestRef>(one.from) && !one.places.empty() && !book.places.doors.empty();
-	details_->ShowStep(
-		DescribeStep(book, quest ? *quest : Quest(), walks ? *walks : QuestWalks(), step, itemNameAndId),
-		one.places.size(),
-		DestinationsOf(book, step),
-		has_door_choice
-	);
+	StepText text = DescribeStep(book, quest ? *quest : Quest(), walks ? *walks : QuestWalks(), step, itemNameAndId);
+	if (std::string log = playedLogText(); !log.empty()) {
+		text.lines.push_back(std::move(log));
+	}
+	details_->ShowStep(text, one.places.size(), DestinationsOf(book, step), has_door_choice);
 	if (!play_) {
 		details_->HidePlay();
 		return;
@@ -573,6 +573,19 @@ void QuestWindow::showStep(uint32_t step) {
 		moves.push_back(&play_->possible()[index]);
 	}
 	details_->ShowPlay(ResultChoices(moves, itemName), moves.empty() ? MissingText(play_->missingFor(step), itemName) : "");
+}
+
+std::string QuestWindow::playedLogText() const {
+	const Quest* quest = play_ ? selectedQuest() : nullptr;
+	if (!quest || !quest->file) {
+		return {};
+	}
+	const auto log = PlayedLogOf(loader_.book()->quest_files.quests[*quest->file], NumbersNow(play_->state(), play_->given()));
+	std::string text;
+	for (const std::string& line : log ? LogLines(*log) : std::vector<std::string>()) {
+		text += (text.empty() ? "" : "\n") + line;
+	}
+	return text;
 }
 
 void QuestWindow::showNoStep() {
@@ -593,6 +606,9 @@ void QuestWindow::showNoStep() {
 	text += lines.empty() ? "The player has done nothing yet." : "The player now:";
 	for (const std::string& line : lines) {
 		text += "\n" + line;
+	}
+	if (const std::string log = playedLogText(); !log.empty()) {
+		text += "\n\n" + log;
 	}
 	details_->ShowNothing(text);
 }

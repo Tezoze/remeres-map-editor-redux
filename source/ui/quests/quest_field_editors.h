@@ -93,10 +93,21 @@ private:
 	void build(const std::vector<rme::quest::QuestDrop>& drops, const rme::quest::FormField& field);
 	void build(const std::map<int64_t, std::string>& texts, const rme::quest::FormField& field);
 
+	/// 0 for what is no UTF-8.
+	[[nodiscard]] static size_t charactersOf(const std::string& text);
+
 	wxBoxSizer* addRow();
 	void addLabel(wxSizer* row, const wxString& label);
 	/// `when_finished`: not while the user types. Only for a field that is one text.
-	void addText(wxSizer* row, const std::string& text, size_t longest, bool when_finished, std::function<void(std::string)> set);
+	/// `characters` counts what "Characters left" goes down by.
+	void addText(
+		wxSizer* row,
+		const std::string& text,
+		size_t longest,
+		bool when_finished,
+		std::function<void(std::string)> set,
+		const std::function<size_t(const std::string&)>& characters = charactersOf
+	);
 	/// An empty text is no number. `when_finished`: not while the user types, and the field is shown again.
 	void addNumber(
 		wxSizer* row,
@@ -106,6 +117,8 @@ private:
 		bool when_finished,
 		std::function<void(std::optional<int64_t>)> set
 	);
+	/// Whether the log begins with a mission, or from a value of a number on.
+	void addStartChoice(bool has_value);
 	void addNumberName(wxSizer* row, std::optional<uint32_t> number, std::function<void(uint32_t)> set);
 	/// The first or the second outfit. Without a list of outfits it is a number.
 	void addLook(wxSizer* row, const rme::quest::QuestOutfit& outfit, size_t at);

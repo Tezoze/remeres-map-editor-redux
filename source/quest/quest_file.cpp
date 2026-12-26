@@ -4,6 +4,8 @@
 
 #include "quest/quest_file.h"
 
+#include "quest/log_text.h"
+
 #include <algorithm>
 #include <array>
 #include <format>
@@ -521,9 +523,10 @@ namespace rme::quest {
 				}
 				QuestLog log;
 				log.line = value.place.line;
-				if (const LuaValue* starts = needed(*fields, "starts")) {
+				if (const LuaValue* starts = fields->take("starts")) {
 					log.starts = readStarts(*starts);
 				}
+				log.one_completes = yes(fields->take("one_completes"), "one_completes");
 				if (const LuaValue* missions = needed(*fields, "missions")) {
 					const std::vector<const LuaValue*> list = listOf(*missions, "missions");
 					if (const auto* entries = std::get_if<Fields>(&missions->data); entries && entries->empty()) {
@@ -598,13 +601,23 @@ namespace rme::quest {
 					if (!text) {
 						continue;
 					}
-					checkLength(field.value, *text, LONGEST_LOG_TEXT);
+					checkNames(field.value.place.line, *text);
+					checkLength(field.value, LongestLogText(*text), LONGEST_LOG_TEXT);
 					if (*key < 1 || *key > LARGEST_VALUE) {
 						report(field.value.place.line, std::format("a text needs a value from 1 to {}, not {}", LARGEST_VALUE, *key));
 					}
 					texts.emplace(*key, *text);
 				}
 				return texts;
+			}
+
+			void checkNames(uint32_t line, std::string_view log_text) {
+				for (const std::string_view name : NamesInLogText(log_text)) {
+					static_cast<void>(knownNumber(name, line));
+				}
+				if (HasOpenBrace(log_text)) {
+					report(line, "a \"{\" in a text of the log needs a \"}\"");
+				}
 			}
 
 			std::optional<QuestStep> readStep(const LuaValue& value) {

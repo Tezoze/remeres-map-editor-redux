@@ -5,6 +5,7 @@ The quest window edits [quest files](quest-files.md) of a TFS-RUST server. Every
 - `quest_file_writer.h`: a `QuestFile` to text in one fixed layout, and which line belongs to which part (`QuestNode`). `QuestLayout::OneFieldPerLine` is only for the check: there `FieldAt` also gives the field of a line. The saved file never has this layout.
 - `quest_file_store.h`: opens, makes and saves one file. `whole_file.h`: writes a file whole or not at all; `quest_names` uses it too.
 - `quest_edits.h`: adds, removes, moves and renames parts and numbers. Each gives a new quest, or a sentence that says why not.
+- `log_text.h`: everything about `{name}` in the texts of the quest log.
 - `quest_form.h`: the fields of each part (`FormOf`), setting one (`WithField`), and its line in the tree (`NodeTitle`). `answer_titles.h`: what tells answers with the same words apart.
 - `quest_draft.h`: the quest that is edited, with 200 steps of undo. The undo of the map knows nothing of it.
 - `quest_draft_checks.h`: what is wrong with a draft (`CheckDraft`, `LineOf`, `SaveHint`), a free number, and the place of a new file.
@@ -40,6 +41,7 @@ if (std::ranges::none_of(messages, &DraftMessage::stops) && opened->store.save(d
 - `ReadError::message` has the words of the server and stays so for the findings. Never put a name that the user gave to a number into `unfilled`.
 - `DraftMessage::field` is where a click on the message leads. Only a mistake that stops saving gets the red frame (`QuestFieldEditor::SetWrong`). A mistake in the numbers of the quest has none, its page is shown.
 - A number is set or counted, not both: a new row of "Sets" or "Counts up" skips what `NumbersTaken` names.
+- A text of the log holds the name of a number, not the number. So renaming goes through `WithNumberNamed`, which changes the texts too. Each `{name}` counts as 10 characters, the longest number: count with `LongestLogText`.
 - `AnswerTitle` only describes. It must not claim which answer the server takes.
 - `FindItemDialog::KeepOnly` limits the picker. For `wears` it offers what can be worn at all; what does not go together is a mistake afterwards.
 - After a form is made again, something must have the focus (`setCursor`), or the window gets no keys.

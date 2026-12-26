@@ -16,6 +16,7 @@
 #include "ui/position_paste.h"
 #include "ui/theme.h"
 #include "util/number_input.h"
+#include "quest/log_text.h"
 #include "quest/server_outfits.h"
 
 #include <wx/dcclient.h>
@@ -379,8 +380,11 @@ void QuestFieldEditor::build(const std::vector<QuestNeed>& needs, const FormFiel
 
 void QuestFieldEditor::build(const std::vector<QuestNumberValue>& values, const FormField& field) {
 	const auto entry = [this](size_t i) -> QuestNumberValue& { return std::get<std::vector<QuestNumberValue>>(value_)[i]; };
-	// The log starts with exactly one.
+	// The log starts with at most one.
 	const bool is_list = field.id != FieldId::Starts;
+	if (!is_list) {
+		addStartChoice(!values.empty());
+	}
 	// Counting by nothing is a mistake.
 	const bool counts = field.id == FieldId::Adds;
 	const int64_t when_empty = counts ? 1 : 0;
@@ -486,13 +490,24 @@ void QuestFieldEditor::build(const std::map<int64_t, std::string>& texts, const 
 				all.insert(std::move(moved));
 			}
 		});
-		addText(row, text, field.longest, false, [this, from](std::string typed) { std::get<Texts>(value_)[from] = std::move(typed); });
+		addText(
+			row,
+			text,
+			field.longest,
+			false,
+			[this, from](std::string typed) { std::get<Texts>(value_)[from] = std::move(typed); },
+			[](const std::string& typed) { return charactersOf(LongestLogText(typed)); }
+		);
 		addRemover(row, [this, from] { std::get<Texts>(value_).erase(from); });
 	}
 	addAdder("Add a text", texts.empty() || texts.rbegin()->first < LARGEST_VALUE, [this] {
 		auto& all = std::get<Texts>(value_);
 		all.emplace(all.empty() ? 1 : all.rbegin()->first + 1, "");
 	});
+}
+
+size_t QuestFieldEditor::charactersOf(const std::string& text) {
+	return CharacterCount(text).value_or(0);
 }
 
 wxBoxSizer* QuestFieldEditor::addRow() {
@@ -512,7 +527,8 @@ void QuestFieldEditor::addText(
 	const std::string& text,
 	size_t longest,
 	bool when_finished,
-	std::function<void(std::string)> set
+	std::function<void(std::string)> set,
+	const std::function<size_t(const std::string&)>& characters
 ) {
 	const bool is_long = longest >= LONG_TEXT;
 	auto* control = new wxTextCtrl(
@@ -531,9 +547,8 @@ void QuestFieldEditor::addText(
 		auto* left = new wxStaticText(this, wxID_ANY, "", wxDefaultPosition, FromDIP(wxSize(34, -1)), wxALIGN_RIGHT | wxST_NO_AUTORESIZE);
 		left->SetToolTip("Characters left");
 		row->Add(left, wxSizerFlags().CentreVertical().Border(wxLEFT, FromDIP(4)));
-		show_left = [control, left, longest] {
-			const auto count
-				= static_cast<int64_t>(longest) - static_cast<int64_t>(CharacterCount(control->GetValue().utf8_string()).value_or(0));
+		show_left = [control, left, longest, characters] {
+			const auto count = static_cast<int64_t>(longest) - static_cast<int64_t>(characters(control->GetValue().utf8_string()));
 			left->SetForegroundColour(Theme::Get(count < 0 ? Theme::Role::Error : Theme::Role::TextSubtle));
 			left->SetLabel(wxstr(std::format("{}", count)));
 			left->Refresh();
@@ -620,6 +635,28 @@ void QuestFieldEditor::addNumber(
 			control->SetValue(wxstr(std::format("{}", ResolveNumberInput(text.utf8_string(), 0, largest, largest))));
 		}
 	});
+}
+
+void QuestFieldEditor::addStartChoice(bool has_value) {
+	auto* choice = new wxChoice(this, wxID_ANY);
+	DisableMouseWheelOnDropdown(choice);
+	choice->Append("with its first mission");
+	choice->Append("from a value on");
+	choice->SetSelection(has_value ? 1 : 0);
+	choice->Bind(wxEVT_CHOICE, [this, has_value](wxCommandEvent& event) {
+		const bool wants_value = event.GetSelection() == 1;
+		if (wants_value == has_value) {
+			return;
+		}
+		auto& starts = std::get<std::vector<QuestNumberValue>>(value_);
+		starts.clear();
+		if (wants_value) {
+			// Without a number the check says that one is missing.
+			starts.emplace_back(context_.numbers.empty() ? 0 : context_.numbers.front().number, 1);
+		}
+		tell(FieldChange::Redraw);
+	});
+	addRow()->Add(choice, wxSizerFlags(1));
 }
 
 void QuestFieldEditor::addNumberName(wxSizer* row, std::optional<uint32_t> number, std::function<void(uint32_t)> set) {

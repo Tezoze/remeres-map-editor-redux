@@ -1,3 +1,4 @@
+#include "quest/played_log.h"
 #include "quest/quest_words.h"
 #include "support/walked.h"
 
@@ -6,6 +7,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <format>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -113,6 +115,26 @@ TEST_CASE("given_says_where_it_comes_from", "[words]") {
 	PlayerFacts knight;
 	knight.promoted = false;
 	CHECK(GivenText(book, {.numbers = {{327, 1}}, .facts = knight}, itemName) == "needs first: 327 = 1, from The Queen; not promoted");
+}
+
+TEST_CASE("log_of_a_player_in_lines", "[words]") {
+	using Texts = std::vector<std::string>;
+	PlayedLog log{.name = "The cure", .completed = false, .missions = {}};
+	CHECK(LogLines(log) == Texts{"Quest log: The cure"});
+	log.completed = true;
+	log.missions = {
+		{.name = "The cactus", .text = "You brought it.", .completed = true},
+		{.name = "The herb", .text = "Bring 2 of 3.", .completed = false},
+	};
+	CHECK(LogLines(log) == Texts{"Quest log: The cure (completed)", "The cactus (completed): You brought it.", "The herb: Bring 2 of 3."});
+}
+
+TEST_CASE("given_numbers_count_until_they_change", "[words]") {
+	PlayState state;
+	state.numbers = {{8, 2}};
+	Given given;
+	given.numbers = {{8, 1}, {9, 5}};
+	CHECK(NumbersNow(state, given) == std::map<uint32_t, int64_t>{{8, 2}, {9, 5}});
 }
 
 TEST_CASE("details_of_an_answer", "[words]") {

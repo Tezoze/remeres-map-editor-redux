@@ -227,8 +227,11 @@ TEST_CASE("unnamed_number_is_left_out", "[quest]") {
 		"return { name = 'Q', numbers = { a = 1 }, steps = { { name = 'S', chest = { item = 1, at = { 1, 1, 7 } }, once = 'a' } } }"
 	);
 	std::get<PlaceStep>(quest.steps[0].what).once = 9;
-	quest.log
-		= QuestLog{.line = 0, .starts = {9, 1}, .missions = {{.line = 0, .comments = {}, .name = "M", .number = 9, .texts = {{1, "t"}}}}};
+	quest.log = QuestLog{
+		.line = 0,
+		.starts = QuestNumberValue{9, 1},
+		.missions = {{.line = 0, .comments = {}, .name = "M", .number = 9, .texts = {{1, "t"}}}}
+	};
 	const auto again = ReadQuestFile(WriteQuestFile(quest).text);
 	REQUIRE_FALSE(again);
 	const auto has = [&](std::string_view part) {
@@ -237,6 +240,28 @@ TEST_CASE("unnamed_number_is_left_out", "[quest]") {
 	CHECK(has("\"once\" is missing"));
 	CHECK(has("\"starts\" needs exactly one number"));
 	CHECK(has("\"number\" is missing"));
+}
+
+TEST_CASE("log_has_only_what_is_there", "[quest]") {
+	const auto quest_with = [](std::string_view log) {
+		return parsed(
+			std::format(
+				"return {{ name = 'Q', numbers = {{ a = 1 }}, steps = {{}}, log = {{ {} "
+				"missions = {{ {{ name = 'M', number = 'a', texts = {{ [1] = '{{a}} of 3' }} }} }} }} }}",
+				log
+			)
+		);
+	};
+	const auto written = [&](std::string_view log) { return WriteQuestFile(quest_with(log)).text; };
+	for (const std::string_view log : {"", "one_completes = true,", "starts = { a = 2 },", "starts = { a = 2 }, one_completes = true,"}) {
+		comesBack(quest_with(log));
+	}
+	const std::string bare = written("one_completes = false, ");
+	CHECK_FALSE(bare.contains("starts"));
+	CHECK_FALSE(bare.contains("one_completes"));
+	const std::string full = written("one_completes = true, starts = { a = 2 }, ");
+	CHECK(full.find("starts = ") < full.find("one_completes = true"));
+	CHECK(full.find("one_completes = true") < full.find("missions = "));
 }
 
 TEST_CASE("line_leads_to_its_part", "[quest]") {

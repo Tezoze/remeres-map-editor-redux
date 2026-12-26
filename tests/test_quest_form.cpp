@@ -130,7 +130,7 @@ TEST_CASE("each_kind_has_its_fields", "[quest]") {
 	CHECK(idsOf({.kind = Kind::Step, .index = 3}) == with({Name, At, Thing, Drops, OtherwiseSays, OtherwiseTeleport}));
 	CHECK(idsOf({.kind = Kind::Step, .index = 4}) == with({Name, At, Drops, Teleport, OtherwiseSays, OtherwiseTeleport}));
 	CHECK(idsOf({.kind = Kind::Step, .index = 5}) == std::set{Name, Script, Needs, Sets});
-	CHECK(idsOf({.kind = Kind::Log}) == std::set{Starts});
+	CHECK(idsOf({.kind = Kind::Log}) == std::set{Starts, OneCompletes});
 	CHECK(idsOf({.kind = Kind::Mission}) == std::set{Name, Number, LogTexts});
 }
 
@@ -153,6 +153,14 @@ TEST_CASE("every_field_can_be_set", "[quest]") {
 			CHECK(WithoutLines(*read) == edited);
 		}
 	}
+}
+
+TEST_CASE("log_can_do_without_a_start", "[quest]") {
+	const QuestNode log{.kind = Kind::Log};
+	const QuestFile bare = WithField(everything(), log, Starts, std::vector<QuestNumberValue>());
+	CHECK_FALSE(bare.log->starts);
+	CHECK(fieldsOf(bare, log)[0].value == FieldValue(std::vector<QuestNumberValue>()));
+	CHECK(WithField(bare, log, Starts, std::vector<QuestNumberValue>{{50001, 1}}) == everything());
 }
 
 TEST_CASE("otherwise_goes_away_when_empty", "[quest]") {

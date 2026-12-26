@@ -4,12 +4,15 @@
 
 #include "quest/quest_edits.h"
 
+#include "quest/log_text.h"
 #include "quest/npc_dialogue.h"
 
 #include <algorithm>
 #include <format>
 #include <functional>
 #include <optional>
+#include <ranges>
+#include <string_view>
 #include <utility>
 #include <variant>
 
@@ -72,7 +75,9 @@ namespace rme::quest {
 				}
 			}
 			if (quest.log) {
-				visit(quest.log->starts.first, nullptr);
+				if (quest.log->starts) {
+					visit(quest.log->starts->first, nullptr);
+				}
 				for (QuestMission& mission : quest.log->missions) {
 					visit(mission.number, nullptr);
 				}
@@ -109,6 +114,14 @@ namespace rme::quest {
 			return std::nullopt;
 		}
 
+		bool isInLogText(const QuestFile& quest, std::string_view name) {
+			return quest.log && std::ranges::any_of(quest.log->missions, [&](const QuestMission& mission) {
+					   return std::ranges::any_of(mission.texts | std::views::values, [&](const std::string& text) {
+						   return std::ranges::contains(NamesInLogText(text), name);
+					   });
+				   });
+		}
+
 		QuestNumber* entryOf(QuestFile& quest, uint32_t number) {
 			return findNumber(quest, [&](const QuestNumber& one) { return one.number == number; });
 		}
@@ -142,7 +155,7 @@ namespace rme::quest {
 		if (quest.log) {
 			return quest;
 		}
-		quest.log.emplace().starts = {firstNumber(quest), 1};
+		quest.log.emplace();
 		return WithMission(std::move(quest), 0);
 	}
 
@@ -242,6 +255,16 @@ namespace rme::quest {
 		if (auto wrong = whyNotThisName(quest, name)) {
 			return std::unexpected(std::move(*wrong));
 		}
+		if (isInLogText(quest, entry->name)) {
+			if (name.contains('}')) {
+				return std::unexpected("A name in a text of the log cannot have a \"}\".");
+			}
+			for (QuestMission& mission : quest.log->missions) {
+				for (std::string& text : mission.texts | std::views::values) {
+					text = WithNameInLogText(text, entry->name, name);
+				}
+			}
+		}
 		entry->name = std::move(name);
 		return quest;
 	}
@@ -288,6 +311,9 @@ namespace rme::quest {
 				user = step ? std::format("the step \"{}\"", step->name) : "the quest log";
 			}
 		});
+		if (user.empty() && isInLogText(quest, entry->name)) {
+			user = "the quest log";
+		}
 		if (!user.empty()) {
 			return std::unexpected(std::format("\"{}\" is still used in {}.", entry->name, user));
 		}

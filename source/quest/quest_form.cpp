@@ -244,7 +244,13 @@ namespace rme::quest {
 			return {{
 				.title = "Quest log",
 				.fields = {
-					field(FieldId::Starts, "Starts with", "The quest is in the log from this value on, at least 1", std::vector{log.starts})
+					field(
+						FieldId::Starts,
+						"Listed",
+						"From when on the player sees the quest in the log",
+						log.starts ? std::vector{*log.starts} : std::vector<QuestNumberValue>()
+					),
+					field(FieldId::OneCompletes, "Completed", "With any one of its missions", log.one_completes),
 				},
 			}};
 		}
@@ -258,7 +264,8 @@ namespace rme::quest {
 				   textField(
 					   FieldId::LogTexts,
 					   "Texts",
-					   "What the log says from each value on. With the last one the mission is completed",
+					   "What the log says from each value on. With the last one the mission is completed. {name} shows the value of a "
+					   "quest number",
 					   mission.texts,
 					   LONGEST_LOG_TEXT
 				   )},
@@ -471,11 +478,14 @@ namespace rme::quest {
 				}
 				setAnswerField(std::get<QuestTalk>(quest.steps.at(node.index).what).answers.at(node.answer), id, value);
 				break;
-			case Kind::Log: {
-				const auto& starts = std::get<std::vector<QuestNumberValue>>(value);
-				quest.log.value().starts = starts.empty() ? QuestNumberValue() : starts.front();
+			case Kind::Log:
+				if (id == FieldId::OneCompletes) {
+					quest.log.value().one_completes = std::get<bool>(value);
+				} else {
+					const auto& starts = std::get<std::vector<QuestNumberValue>>(value);
+					quest.log.value().starts = starts.empty() ? std::nullopt : std::optional(starts.front());
+				}
 				break;
-			}
 			case Kind::Mission:
 				setMissionField(quest.log.value().missions.at(node.index), id, value);
 				break;

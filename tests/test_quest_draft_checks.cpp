@@ -306,6 +306,8 @@ TEST_CASE("new_parts_say_what_is_missing", "[quest]") {
 	QuestFile bare = NewQuest("Q", 50000);
 	bare.numbers.clear();
 	bare = WithLog(std::move(bare));
+	CHECK_FALSE(std::ranges::contains(lines_of(bare), "Missing: the number and the value the log starts with"));
+	bare.log->starts = QuestNumberValue(0, 1);
 	CHECK(std::ranges::contains(lines_of(bare), "Missing: the number and the value the log starts with"));
 	CHECK(lines_of(Without(WithLog(NewQuest("Q", 50000)), {.kind = Kind::Mission})) == Lines{"Missing: a mission for the log"});
 }
@@ -406,6 +408,16 @@ TEST_CASE("mistakes_know_their_field", "[quest]") {
 	CHECK(with(FieldId::Takes, std::vector<QuestItem>(1)) == Fields{{answer(1), FieldId::Takes}});
 	CHECK(with(FieldId::Says, std::vector<std::string>{"One.", ""}) == Fields{{answer(1), FieldId::Says}});
 	CHECK(with(FieldId::Teleport, std::optional(Position(0, 0, 7))) == Fields{{answer(1), FieldId::Teleport}});
+	QuestFile logged = WithMission(WithLog(parsed(talk("X", "{ words = 'a' }"))), 1);
+	for (QuestMission& mission : logged.log->missions) {
+		mission.name = "M";
+		mission.texts = {{1, "{a} of 3"}};
+	}
+	CHECK(fields_of(logged).empty());
+	for (const char* const wrong : {"{z}", "{a"}) {
+		logged.log->missions[1].texts = {{1, "x"}, {2, wrong}};
+		CHECK(fields_of(logged) == Fields{{{.kind = Kind::Mission, .index = 1}, FieldId::LogTexts}});
+	}
 	// A note is no mistake.
 	CHECK(in_answers("{ words = 'a', asks = 'who' }") == Fields{{answer(0), std::nullopt}});
 }

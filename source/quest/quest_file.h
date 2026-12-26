@@ -176,15 +176,17 @@ namespace rme::quest {
 		std::vector<std::string> comments;
 		std::string name;
 		uint32_t number = 0;
-		/// The text for each value.
+		/// The text for each value. For the {name}s in them see log_text.h.
 		std::map<int64_t, std::string> texts;
 		bool operator==(const QuestMission&) const = default;
 	};
 
 	struct QuestLog {
 		uint32_t line = 0;
-		/// The quest is listed from this value of this number on.
-		QuestNumberValue starts;
+		/// The quest is listed from this value of this number on. Without it, as soon as one of its missions is.
+		std::optional<QuestNumberValue> starts;
+		/// Any one mission completes the quest, else only all of them.
+		bool one_completes = false;
 		std::vector<QuestMission> missions;
 		bool operator==(const QuestLog&) const = default;
 	};

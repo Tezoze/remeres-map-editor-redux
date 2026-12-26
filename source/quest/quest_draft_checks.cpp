@@ -155,6 +155,7 @@ namespace rme::quest {
 				{"otherwise.teleport", FieldId::OtherwiseTeleport},
 				{"script", FieldId::Script},
 				{"starts", FieldId::Starts},
+				{"one_completes", FieldId::OneCompletes},
 				{"number", FieldId::Number},
 				{"texts", FieldId::LogTexts},
 			};

@@ -68,7 +68,8 @@ return {
 	},
 	log = {
 		starts = { key = 1 },
-		missions = { { name = "The key", number = "key", texts = { [1] = "Find it.", [3] = "Done." } } },
+		one_completes = true,
+		missions = { { name = "The key", number = "key", texts = { [1] = "Find it, {key} of 3.", [3] = "Done." } } },
 	},
 };
 )";

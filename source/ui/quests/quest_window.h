@@ -123,6 +123,8 @@ private:
 	void drawSelected();
 	void selectQuest(uint64_t id);
 	void showStep(uint32_t step);
+	/// What the player reads in the quest log now. Empty without a game, and when the quest is not listed.
+	[[nodiscard]] std::string playedLogText() const;
 	/// Without a selected box: what to do, or what the player has.
 	void showNoStep();
 

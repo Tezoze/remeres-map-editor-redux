@@ -4,6 +4,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -87,7 +88,7 @@ TEST_CASE("adds_moves_and_removes", "[quest]") {
 	quest = Without(quest, {.kind = Kind::Log});
 	CHECK_FALSE(quest.log);
 	quest = WithLog(quest);
-	CHECK(quest.log->starts == QuestNumberValue(50001, 1));
+	CHECK_FALSE(quest.log->starts);
 	CHECK(quest.log->missions.size() == 1);
 	CHECK(WithLog(quest) == quest);
 
@@ -148,6 +149,28 @@ TEST_CASE("used_number_stays", "[quest]") {
 	CHECK(WithoutNumber(quest, 50001).error() == "\"key\" is still used in the quest log.");
 	CHECK(WithoutNumber(quest, 50002)->numbers.size() == 2);
 	CHECK(WithoutNumber(quest, 7)->uses.empty());
+}
+
+TEST_CASE("number_in_a_text_of_the_log", "[quest]") {
+	QuestFile quest = WithNumber(everything(), "counts", 50004, true).value();
+	quest = WithMission(quest, 1);
+	quest.log->missions[1].name = "{count}";
+	quest.log->missions[1].texts = {{1, "count {count} {counts} {other}"}, {2, "{count}{count}"}};
+	const QuestFile renamed = WithNumberNamed(quest, 50003, "sum").value();
+	CHECK(renamed.log->missions[0] == quest.log->missions[0]);
+	CHECK(renamed.log->missions[1].name == "{count}");
+	CHECK(renamed.log->missions[1].texts == std::map<int64_t, std::string>{{1, "count {sum} {counts} {other}"}, {2, "{sum}{sum}"}});
+	CHECK(WithoutLines(ReadQuestFile(WriteQuestFile(renamed).text).value()) == renamed);
+	CHECK(WithNumberNamed(renamed, 50003, "count") == quest);
+
+	CHECK(WithNumberNamed(quest, 50003, "a}b").error() == "A name in a text of the log cannot have a \"}\".");
+	CHECK(WithNumberNamed(quest, 50002, "a}b"));
+	CHECK(WithNumberChanged(quest, 50003, 60003)->log->missions[1].texts == quest.log->missions[1].texts);
+
+	// Only a text has it.
+	std::erase_if(quest.steps, [](const QuestStep&) { return true; });
+	CHECK(WithoutNumber(quest, 7).error() == "\"other\" is still used in the quest log.");
+	CHECK(WithoutNumber(quest, 50002));
 }
 
 TEST_CASE("number_changes_its_owner", "[quest]") {

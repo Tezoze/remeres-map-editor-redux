@@ -5,7 +5,7 @@ A quest file is a Lua table of a TFS-RUST server that holds one whole quest. The
 - `quest_file.h`: one file to typed data, or its mistakes. `quest_file_set.h`: all files of a version, compared with the NPCs and with each other.
 - `quest_talk.h`: `JoinTalks` puts the answers before the rules of the NPC, as the server does.
 - `quest_file_steps.h`: what a file means for steps, quests, doors and scripts, and where a step leads (`DestinationsOf`). `quest_file_words.h`: what only a file knows about a step.
-- `quest_missions.h`: which mission of the quest log a step belongs to. `quest_flow.h` groups the picture by it.
+- `quest_missions.h`: which mission of the quest log a step belongs to. `quest_flow.h` groups the picture by it. `played_log.h`: what the log says for the numbers of a player, shown while playing.
 - `server_lists.h`: the lists of the server that files are compared with: `worn_items.h` (items and where they are worn, for `wears`) and `server_outfits.h` (`outfits.xml`, for `gives_outfit`).
 - `quest_place_checks.h`: compares the places with a map through `LookAt`; `LookAtTile` in `map_quest_places.h` is the real one.
 
@@ -41,7 +41,7 @@ const std::vector<Finding> findings = CheckPlaces(book, [&](const Position& at) 
 - `adds` counts: `Step::adds` has the amounts, and `Step::sets` the same numbers without a value. The search takes states that differ only in a counter nobody asks for as one (`AlikeStates`), and stops after 500 moves of one player, so an endless counter ends. A counter that nothing asks for is therefore shown once or twice, also when the log has texts for more values.
 - A talk with an NPC whose own rules cannot be read begins with "hi", but only when a quest file speaks for it. The quest says so once per NPC, as a `QuestFileNote` with `unread`: no mistake.
   An NPC that is not found stays a mistake, also when it may be in a file nobody can read: the server refuses such a quest.
-- A quest log that a quest file and a script both make under one name is a finding.
+- A quest log that a quest file and a script both make under one name is a finding. The log of a file lists its quest from the value of `starts` on, or without `starts` as soon as one mission is shown. All missions complete it, or any one with `one_completes`. In its texts `{name}` is the value of a number, 0 when it was never set.
 - A step belongs to the mission whose text fits a number that the step sets, else a number that it needs. A step that has neither follows the step before it in the file. What fits no mission stands in "Other steps", and what the walks do not need and sets no number of a mission in "Also possible"; both begin folded. `Quest::rows` is not changed by this, so a mission or group has no `FlowRow::row` and no row menu.
 - Of several steps at one place the first that fits is done, also across files.
 - Known limits: a quest value that only a helper of a library writes, or a function called by another one, is not seen in the script of an NPC. A number named by a library, such as `Isles.OUTFIT`, is not known either, so "nothing sets it" can be wrong there.

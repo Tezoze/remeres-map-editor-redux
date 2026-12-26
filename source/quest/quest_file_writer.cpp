@@ -474,7 +474,12 @@ namespace rme::quest {
 			void writeLog(const QuestLog& log) {
 				begin({.kind = QuestNode::Kind::Log});
 				block("log", [&] {
-					field("starts", braced(valueTexts({log.starts})));
+					if (log.starts) {
+						field("starts", braced(valueTexts({*log.starts})));
+					}
+					if (log.one_completes) {
+						field("one_completes", "true");
+					}
 					if (log.missions.empty()) {
 						field("missions", "{}");
 						return;
